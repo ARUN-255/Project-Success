@@ -101,14 +101,16 @@ public class TripService {
         trip.setStartedAt(OffsetDateTime.now(clock));
 
         try{
-            return TripResponse.from(tripRepository.saveAndFlush(trip));
+            Trip saved = tripRepository.saveAndFlush(trip);
+            alertRepository.resolveBusNotRunning(routeId, today, tripType, Alert.AlertType.BUS_NOT_RUNNING);
+            return TripResponse.from(saved);
         }catch (DataIntegrityViolationException e) {
-        if (tripRepository.findByRouteIdAndStatus(routeId, Trip.TripStatus.RUNNING).isPresent()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "A trip is already running on this route");
+            if (tripRepository.findByRouteIdAndStatus(routeId, Trip.TripStatus.RUNNING).isPresent()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "A trip is already running on this route");
+            }
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Driver already has another running trip");
         }
-        throw new ResponseStatusException(HttpStatus.CONFLICT, "Driver already has another running trip");
     }
-}
 
 
     @Transactional

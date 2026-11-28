@@ -10,8 +10,6 @@ import com.bronzera.mybus.trip.TripRepository;
 
 import jakarta.persistence.EntityManager;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -26,8 +24,6 @@ import java.util.List;
 
 @Service
 public class RequestService {
-
-    private static final Logger log = LoggerFactory.getLogger(RequestService.class);
 
     private final RequestRepository requestRepository;
     private final AlertRepository alertRepository;
@@ -113,29 +109,29 @@ public class RequestService {
         }
 
         long count = requestRepository.countByRouteIdAndRequestDateAndTripType(routeId, today, tripType);
-        upsertBusNotRunningAlert(route, today, tripType, count);
+        upsertBusNotRunningAlert(route, today, tripType);
         return RequestResponse.from(saved, count);
     }
 
-    private void upsertBusNotRunningAlert(Route route, LocalDate day, Trip.TripType tripType, long count) {
-        Alert alert = alertRepository
-                .findByRouteIdAndAlertTypeAndAlertDateAndTripType(
-                    route.getId(), Alert.AlertType.BUS_NOT_RUNNING, day, tripType)
-                .orElseGet(() -> {
-                    Alert a = new Alert();
-                    a.setAlertType(Alert.AlertType.BUS_NOT_RUNNING);
-                    a.setRoute(route);
-                    a.setAlertDate(day);
-                    a.setTripType(tripType);
-                    return a;
-                });
-        alert.setRequestCount((int) count);
-        try {
-            alertRepository.saveAndFlush(alert);
-        } catch (DataIntegrityViolationException e) {
-            log.debug("BUS_NOT_RUNNING alert already created for route {} on {}: {}", route.getId(), day, e.getMessage());
-        }
-    }
+    private void upsertBusNotRunningAlert(Route route, LocalDate day, Trip.TripType tripType) {
+    entityManager.createNativeQuery(
+        "INSERT INTO alert (alert_type, route_id, alert_date, trip_type, request_count) "
+      + "VALUES ('BUS_NOT_RUNNING', :rid, :day, :tt, 0) ON CONFLICT DO NOTHING")
+        .setParameter("rid", route.getId())
+        .setParameter("day", day)
+        .setParameter("tt", tripType.name())
+        .executeUpdate();
+
+    entityManager.createNativeQuery(
+        "UPDATE alert SET request_count = "
+      + "(SELECT COUNT(*) FROM bus_request WHERE route_id = :rid AND request_date = :day AND trip_type = :tt), "
+      + "resolved = FALSE "
+      + "WHERE alert_type = 'BUS_NOT_RUNNING' AND route_id = :rid AND alert_date = :day AND trip_type = :tt")
+        .setParameter("rid", route.getId())
+        .setParameter("day", day)
+        .setParameter("tt", tripType.name())
+        .executeUpdate();
+}
 
     @Transactional(readOnly = true)
     public long getRouteCount(Long routeId, LocalDate date, Trip.TripType tripType) {
