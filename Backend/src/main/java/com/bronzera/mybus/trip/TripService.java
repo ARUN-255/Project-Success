@@ -93,6 +93,13 @@ public class TripService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Trip cannot start outside the scheduled run window");
         }
 
+        if (tripRepository.findByRouteIdAndStatus(routeId, Trip.TripStatus.RUNNING).isPresent()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A trip is already running on this route");
+        }
+        if (tripRepository.findByDriverIdAndStatus(driverId, Trip.TripStatus.RUNNING).isPresent()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Driver already has another running trip");
+        }
+
         Trip trip = new Trip();
         trip.setRoute(route);
         trip.setDriver(driver);
@@ -100,15 +107,12 @@ public class TripService {
         trip.setStatus(Trip.TripStatus.RUNNING);
         trip.setStartedAt(OffsetDateTime.now(clock));
 
-        try{
+        try {
             Trip saved = tripRepository.saveAndFlush(trip);
             alertRepository.resolveBusNotRunning(routeId, today, tripType, Alert.AlertType.BUS_NOT_RUNNING);
             return TripResponse.from(saved);
-        }catch (DataIntegrityViolationException e) {
-            if (tripRepository.findByRouteIdAndStatus(routeId, Trip.TripStatus.RUNNING).isPresent()) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "A trip is already running on this route");
-            }
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Driver already has another running trip");
+        } catch (DataIntegrityViolationException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Trip already running");
         }
     }
 

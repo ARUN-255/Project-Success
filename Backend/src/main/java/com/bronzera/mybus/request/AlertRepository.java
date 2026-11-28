@@ -9,7 +9,6 @@ import org.springframework.data.jpa.repository.Modifying;
 
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Optional;
 
 public interface AlertRepository extends JpaRepository<Alert, Long> {
 
@@ -25,12 +24,7 @@ public interface AlertRepository extends JpaRepository<Alert, Long> {
         Trip.TripType tripType
     );
 
-    Optional<Alert> findByRouteIdAndAlertTypeAndAlertDateAndTripType(
-        Long routeId,
-        Alert.AlertType alertType,
-        LocalDate alertDate,
-        Trip.TripType tripType
-    );
+    
 
     @Modifying
     @Query("UPDATE Alert a SET a.resolved = true "
