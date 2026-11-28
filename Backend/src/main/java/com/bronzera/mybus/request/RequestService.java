@@ -2,11 +2,16 @@ package com.bronzera.mybus.request;
 
 import com.bronzera.mybus.route.Route;
 import com.bronzera.mybus.route.RouteRepository;
+import com.bronzera.mybus.schedule.ScheduleService;
 import com.bronzera.mybus.student.Student;
 import com.bronzera.mybus.student.StudentRepository;
 import com.bronzera.mybus.trip.Trip;
 import com.bronzera.mybus.trip.TripRepository;
 
+import jakarta.persistence.EntityManager;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -15,17 +20,22 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.util.List;
 
 @Service
 public class RequestService {
 
+    private static final Logger log = LoggerFactory.getLogger(RequestService.class);
+
     private final RequestRepository requestRepository;
     private final AlertRepository alertRepository;
     private final StudentRepository studentRepository;
     private final RouteRepository routeRepository;
     private final TripRepository tripRepository;
+    private final ScheduleService scheduleService;
+    private final EntityManager entityManager;
     private final Clock clock;
 
     public RequestService(
@@ -34,6 +44,8 @@ public class RequestService {
         StudentRepository studentRepository,
         RouteRepository routeRepository,
         TripRepository tripRepository,
+        ScheduleService scheduleService,
+        EntityManager entityManager,
         Clock clock
     ) {
         this.requestRepository = requestRepository;
@@ -41,6 +53,8 @@ public class RequestService {
         this.studentRepository = studentRepository;
         this.routeRepository = routeRepository;
         this.tripRepository = tripRepository;
+        this.scheduleService = scheduleService;
+        this.entityManager = entityManager;
         this.clock = clock;
     }
 
@@ -57,18 +71,37 @@ public class RequestService {
         if (!route.getBus().getCollege().getId().equals(student.getCollege().getId())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Route belongs to a different college");
         }
+        if (!route.isActive() || !route.getBus().isActive()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Route or bus is inactive");
+        }
+
+        if (tripRepository.findByRouteIdAndStatus(routeId, Trip.TripStatus.RUNNING).isPresent()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Bus is already running on this route");
+        }
+
+        Number prefCount = (Number) entityManager.createNativeQuery(
+                "SELECT COUNT(*) FROM student_route_pref WHERE student_id = :sid AND route_id = :rid AND trip_type = :tt")
+                .setParameter("sid", studentId)
+                .setParameter("rid", routeId)
+                .setParameter("tt", tripType.name())
+                .getSingleResult();
+        if (prefCount.longValue() == 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Route is not in your saved preferences");
+        }
 
         LocalDate today = LocalDate.now(clock);
+        LocalTime now = LocalTime.now(clock);
+        if (!scheduleService.isInsideActiveWindow(routeId, today, now, tripType.name())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Bus requests are only allowed during the scheduled trip window");
+        }
+
         if (requestRepository.existsByStudentIdAndRouteIdAndRequestDateAndTripType(studentId, routeId, today, tripType)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Already requested for this trip today");
         }
 
-        Trip runningTrip = tripRepository.findByRouteIdAndStatus(routeId, Trip.TripStatus.RUNNING).orElse(null);
-
         BusRequest req = new BusRequest();
         req.setStudent(student);
         req.setRoute(route);
-        req.setTrip(runningTrip);
         req.setRequestDate(today);
         req.setTripType(tripType);
 
@@ -80,7 +113,28 @@ public class RequestService {
         }
 
         long count = requestRepository.countByRouteIdAndRequestDateAndTripType(routeId, today, tripType);
+        upsertBusNotRunningAlert(route, today, tripType, count);
         return RequestResponse.from(saved, count);
+    }
+
+    private void upsertBusNotRunningAlert(Route route, LocalDate day, Trip.TripType tripType, long count) {
+        Alert alert = alertRepository
+                .findByRouteIdAndAlertTypeAndAlertDateAndTripType(
+                    route.getId(), Alert.AlertType.BUS_NOT_RUNNING, day, tripType)
+                .orElseGet(() -> {
+                    Alert a = new Alert();
+                    a.setAlertType(Alert.AlertType.BUS_NOT_RUNNING);
+                    a.setRoute(route);
+                    a.setAlertDate(day);
+                    a.setTripType(tripType);
+                    return a;
+                });
+        alert.setRequestCount((int) count);
+        try {
+            alertRepository.saveAndFlush(alert);
+        } catch (DataIntegrityViolationException e) {
+            log.debug("BUS_NOT_RUNNING alert already created for route {} on {}: {}", route.getId(), day, e.getMessage());
+        }
     }
 
     @Transactional(readOnly = true)
@@ -98,8 +152,8 @@ public class RequestService {
     }
 
     @Transactional(readOnly = true)
-    public List<AlertResponse> listUnresolvedAlerts() {
-        return alertRepository.findByResolvedFalseOrderByCreatedAtDesc().stream()
+    public List<AlertResponse> listUnresolvedAlerts(Long collegeId) {
+        return alertRepository.findUnresolvedByCollege(collegeId).stream()
                 .map(AlertResponse::from)
                 .toList();
     }
@@ -176,7 +230,7 @@ public class RequestService {
             return new AlertResponse(
                 a.getId(),
                 a.getAlertType(),
-                a.getRoute().getId(),
+                a.getRoute() != null ? a.getRoute().getId() : null,
                 a.getTrip() != null ? a.getTrip().getId() : null,
                 a.getAlertDate(),
                 a.getTripType(),

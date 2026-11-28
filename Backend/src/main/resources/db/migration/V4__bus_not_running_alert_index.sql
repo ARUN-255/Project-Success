@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX uq_alert_bus_not_running ON alert (route_id, alert_date, trip_type) WHERE alert_type = 'BUS_NOT_RUNNING';

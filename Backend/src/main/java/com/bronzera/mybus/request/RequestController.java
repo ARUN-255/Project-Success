@@ -51,8 +51,8 @@ public class RequestController {
     }
 
     @GetMapping("/alerts")
-    public List<RequestService.AlertResponse> listUnresolvedAlerts() {
-        return requestService.listUnresolvedAlerts();
+    public List<RequestService.AlertResponse> listUnresolvedAlerts(@RequestParam Long collegeId) {
+        return requestService.listUnresolvedAlerts(collegeId);
     }
 
     @PatchMapping("/alerts/{id}/resolve")
