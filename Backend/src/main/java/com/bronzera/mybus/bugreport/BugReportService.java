@@ -7,23 +7,33 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.data.redis.core.StringRedisTemplate;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.time.OffsetDateTime;
+import java.time.Duration;
 
 @Service
 public class BugReportService{
 
+    private static final Logger log = LoggerFactory.getLogger(BugReportService.class);
+    
     private final BugReportRepository bugReportRepository;
     private final EmailService emailService;
+    private final StringRedisTemplate redisTemplate;
     private final String ownerEmail;
 
     public BugReportService(
         BugReportRepository bugReportRepository,
         EmailService emailService,
-        @Value("${app.owner-email:${OWNER_EMAIL:}}") String ownerEmail
+        StringRedisTemplate redisTemplate,
+        @Value("${app.owner.bug-report-email:}") String ownerEmail
     ){
         this.bugReportRepository = bugReportRepository;
         this.emailService = emailService;
+        this.redisTemplate = redisTemplate;
         this.ownerEmail = ownerEmail;
     }
 
@@ -37,6 +47,27 @@ public class BugReportService{
         String description,
         String screenshotUrl
     ){
+
+        boolean rateLimited = false;
+        try {
+
+        String key = "bugreport:rate:" + (reporterId != null ? reporterId : "anon");
+        Long n = redisTemplate.opsForValue().increment(key);
+        
+            if (n != null && n == 1L) {
+            redisTemplate.expire(key, Duration.ofHours(1));
+        }
+
+        if (n != null && n > 10L) {
+            rateLimited = true;
+            }
+        } catch (Exception e) {
+            log.debug("Redis rate-limit check failed for bug report: {}", e.getMessage());
+    }
+        if (rateLimited) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Too many reports. Try again later");
+        }
+
         if(appName == null || appName.isBlank() || role == null || role.isBlank() || description == null || description.isBlank()){
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "appName, role, and description are required");
         }
@@ -51,10 +82,6 @@ public class BugReportService{
         report.setScreenshotUrl(trimToNull(screenshotUrl));
         report = bugReportRepository.save(report);
 
-        String subject = "[MyBus Bug]" + report.getAppName()
-        + (report.getAppVersion() != null ? " v" + report.getAppVersion() : "")
-        + " (" + report.getRole() + ")";
-
         String body = "Report ID: " + report.getId()
         + "\nApp: " + report.getAppName()
         + "\nVersion: " + (report.getAppVersion() != null ? report.getAppVersion() : "-")
@@ -64,10 +91,16 @@ public class BugReportService{
         + "\nScreenshot: " + (report.getScreenshotUrl() != null ? report.getScreenshotUrl() : "-")
         + "\n\nDescription:\n" + report.getDescription();
 
-        if(emailService.send(ownerEmail, subject, body)){
-            report.setEmailed(true);
-            report = bugReportRepository.save(report);
-        }
+        String safeApp = report.getAppName().replaceAll("[\\r\\n]", " ");
+        String safeVer = report.getAppVersion() != null ? report.getAppVersion().replaceAll("[\\r\\n]", " ") : null;
+        String safeRole = report.getRole().replaceAll("[\\r\\n]", " ");
+        String subject = "[MyBus Bug] " + safeApp
+        + (safeVer != null ? " v" + safeVer : "")
+        + " (" + safeRole + ")";
+
+    if (emailService.send(ownerEmail, subject, body)) {
+         report.setEmailed(true);
+     }   
         return BugReportResponse.from(report);
     }
 

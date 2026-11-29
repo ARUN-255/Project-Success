@@ -9,6 +9,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import jakarta.validation.constraints.Pattern;
+
 @RestController
 @RequestMapping("/api/v1/bug-reports")
 public class BugReportController{
@@ -51,8 +53,8 @@ public class BugReportController{
         @Size(max = 30) String appVersion,
         @Size(max = 255) String deviceInfo,
         Long reporterId,
-        @NotBlank @Size(max = 20) String role,
+        @NotBlank @Pattern(regexp = "DRIVER|STUDENT|ADMIN|OWNER", message = "role must be DRIVER, STUDENT, ADMIN, or OWNER") @Size(max = 20) String role,
         @NotBlank @Size(max = 5000) String description,
-        @Size(max = 10000) String screenshotUrl
+        @Size(max = 500) @Pattern(regexp = "^https://.*", message = "screenshotUrl must start with https://" ) String screenshotUrl
     ) {}
 }

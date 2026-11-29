@@ -51,7 +51,7 @@ public class EmailService{
             mailSender.send(msg);
             return true;
         }catch (MailException e){
-            log.warn("Failed  to send email to {}: {}", to, e.getMessage());
+            log.warn("Failed to send email to {}: {}", to, e.getMessage());
             return false;
         }
     }
