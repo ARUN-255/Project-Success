@@ -61,7 +61,7 @@ public class AuthController{
     public record DriverLoginRequest(
         @NotBlank @Size(max = 50) String loginId,
         @NotBlank @Size(max = 200) String password,
-        @Size(max = 200) String deviceId
+        @NotBlank @Size(max = 200) String deviceId
     ) {}
 
     public record DriverChangePasswordRequest(
