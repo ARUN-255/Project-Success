@@ -31,7 +31,7 @@ public class ScheduleController {
         public List<ScheduleResponse> upsertSchedules(@Valid @RequestBody UpsertSchedulesRequest request){
             return scheduleService.bulkUpsertSchedules(request.routeId(), request.days()).stream().map(ScheduleResponse::from).toList();
         }
-        public record UpsertSchedulesRequest( @NotNull Long routeId, @NotEmpty @Size(max = 62) @Valid List<ScheduleService.ScheduleDayInput> days){}
+        public record UpsertSchedulesRequest( @NotNull Long routeId, @NotEmpty @Size(max = 62) List<ScheduleService.@Valid ScheduleDayInput> days){}
 
         public record ScheduleResponse(
             Long id,

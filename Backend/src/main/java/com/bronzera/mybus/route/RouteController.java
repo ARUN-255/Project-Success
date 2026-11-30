@@ -91,7 +91,7 @@ public class RouteController {
     public record CreateRouteRequest(
         @NotNull Long busId,
         @NotBlank @Size(max = 200) String name,
-        @NotEmpty @Valid List<RouteService.StopTimeInput> stops
+        @NotEmpty List<RouteService.@Valid StopTimeInput> stops
     ) {}
 
     public record RouteResponse(Long id, Long busId, String name, boolean active) {
