@@ -12,31 +12,30 @@ import jakarta.persistence.EntityManager;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
+import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.mail.MailException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-import org.springframework.dao.DataIntegrityViolationException;
 
 import java.security.SecureRandom;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.time.Clock;
 
 @Service
 public class AuthService {
@@ -103,7 +102,6 @@ public class AuthService {
             if (attempts >= 5) {
                 driver.setLockedUntil(OffsetDateTime.now(clock).plusMinutes(15));
             }
-
             driverRepository.save(driver);
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid password");
         }
@@ -122,23 +120,23 @@ public class AuthService {
 
     @Transactional(noRollbackFor = ResponseStatusException.class)
     public void driverChangePassword(Long driverId, LocalDate dob, String oldPassword, String newPassword) {
-      Driver driver = driverRepository.findById(driverId)
-              .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
-      if (driver.getLockedUntil() != null && driver.getLockedUntil().isAfter(OffsetDateTime.now(clock))) {
-          throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Account locked. Try again later");
-      }
-      if (!driver.getDob().equals(dob) || !passwordEncoder.matches(oldPassword, driver.getPasswordHash())) {
-          int attempts = driver.getFailedAttempts() + 1;
-          driver.setFailedAttempts(attempts);
-          if (attempts >= 5) {
-              driver.setLockedUntil(OffsetDateTime.now(clock).plusMinutes(15));
-          }
-          driverRepository.save(driver);
-          throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "DOB or current password is incorrect");
-      }
-      if (passwordEncoder.matches(newPassword, driver.getPasswordHash())) {
-          throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "New password must be different from current password");
-      }
+        Driver driver = driverRepository.findById(driverId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
+        if (driver.getLockedUntil() != null && driver.getLockedUntil().isAfter(OffsetDateTime.now(clock))) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Account locked. Try again later");
+        }
+        if (!driver.getDob().equals(dob) || !passwordEncoder.matches(oldPassword, driver.getPasswordHash())) {
+            int attempts = driver.getFailedAttempts() + 1;
+            driver.setFailedAttempts(attempts);
+            if (attempts >= 5) {
+                driver.setLockedUntil(OffsetDateTime.now(clock).plusMinutes(15));
+            }
+            driverRepository.save(driver);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "DOB or current password is incorrect");
+        }
+        if (passwordEncoder.matches(newPassword, driver.getPasswordHash())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "New password must be different from current password");
+        }
         driver.setPasswordHash(passwordEncoder.encode(newPassword));
         driver.setMustChangePassword(false);
         driver.setFailedAttempts(0);
@@ -238,19 +236,26 @@ public class AuthService {
             }
         });
 
-        String cooldownKey = "otp:cooldown:" + cleanEmail;
-        Boolean firstSend = redisTemplate.opsForValue().setIfAbsent(cooldownKey, "1", Duration.ofSeconds(30));
-        if (Boolean.FALSE.equals(firstSend)) {
-            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Please wait 30 seconds before requesting another code");
-        }
+        try {
+            String cooldownKey = "otp:cooldown:" + cleanEmail;
+            Boolean firstSend = redisTemplate.opsForValue().setIfAbsent(cooldownKey, "1", Duration.ofSeconds(30));
+            if (Boolean.FALSE.equals(firstSend)) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Please wait 30 seconds before requesting another code");
+            }
 
-        String hourlyKey = "otp:hourly:" + cleanEmail;
-        Long count = redisTemplate.opsForValue().increment(hourlyKey);
-        if (count != null && count == 1L) {
-            redisTemplate.expire(hourlyKey, Duration.ofHours(1));
-        }
-        if (count != null && count > 5L) {
-            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Hourly OTP limit reached. Try again later");
+            String hourlyKey = "otp:hourly:" + cleanEmail;
+            Long count = redisTemplate.opsForValue().increment(hourlyKey);
+            if (count != null && count == 1L) {
+                redisTemplate.expire(hourlyKey, Duration.ofHours(1));
+            }
+            if (count != null && count > 5L) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Hourly OTP limit reached. Try again later");
+            }
+        } catch (ResponseStatusException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("Redis unavailable during OTP rate-limit check: {}", e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Service temporarily unavailable. Try again shortly");
         }
 
         String code = String.format("%06d", RANDOM.nextInt(1_000_000));
@@ -269,13 +274,13 @@ public class AuthService {
             msg.setTo(cleanEmail);
             msg.setSubject("My College Bus - Verification Code");
             msg.setText("Your 6-digit login code is: " + code + " (valid for " + otpExpirationMinutes + " minutes).");
-            try{
-            mailSender.send(msg);
+            try {
+                mailSender.send(msg);
             } catch (MailException e) {
-                log.warn("Failed to sent OTP email to {}: {}", cleanEmail, e.getMessage());
-                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Could not sent email");
+                log.warn("Failed to send OTP email to {}: {}", cleanEmail, e.getMessage());
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Could not send email");
             }
-        } else if (env.acceptsProfiles(Profiles.of("local"))){
+        } else if (env.acceptsProfiles(Profiles.of("local"))) {
             log.info("[LOCAL OTP] {} -> {}", cleanEmail, code);
         } else {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Email service is not configured");
@@ -331,15 +336,15 @@ public class AuthService {
                 .executeUpdate();
 
         studentRepository.findByCollegeEmailIgnoreCase(cleanEmail).ifPresent(existing -> {
-            if (!existing.getId().equals(student.getId())){
+            if (!existing.getId().equals(student.getId())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already linked to another student");
             }
         });
 
         student.setCollegeEmail(cleanEmail);
-        try{
+        try {
             studentRepository.saveAndFlush(student);
-        }catch (DataIntegrityViolationException e){
+        } catch (DataIntegrityViolationException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already linked to another student");
         }
 
@@ -349,12 +354,11 @@ public class AuthService {
 
     @Scheduled(cron = "0 30 3 * * *", zone = "Asia/Kolkata")
     @Transactional
-    public void cleanupExpiredOtps(){
+    public void cleanupExpiredOtps() {
         entityManager.createNativeQuery(
-            "DELETE FROM email_otp WHERE expires_at < :cutoff"
-        )
-        .setParameter("cutoff", OffsetDateTime.now(clock).minusDays(1))
-        .executeUpdate();
+                "DELETE FROM email_otp WHERE expires_at < :cutoff")
+            .setParameter("cutoff", OffsetDateTime.now(clock).minusDays(1))
+            .executeUpdate();
     }
 
     private Long extractLookupStudentId(String lookupToken) {

@@ -5,6 +5,8 @@ import com.bronzera.mybus.college.CollegeRepository;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +29,7 @@ import java.util.Set;
 @Service
 public class StudentUploadService {
 
+    private static final Logger log = LoggerFactory.getLogger(StudentUploadService.class);
     private static final int MAX_ROWS = 5000;
 
     private final StudentRepository studentRepository;
@@ -126,7 +129,8 @@ public class StudentUploadService {
                 }
             }
         } catch (IOException | IllegalArgumentException | UncheckedIOException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid CSV file: " + e.getMessage());
+            log.warn("Invalid CSV upload: {}", e.getMessage());
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid CSV file");
         }
 
         if (!dryRun && errors.isEmpty()) {

@@ -24,11 +24,6 @@ public class DriverController {
         this.driverService = driverService;
     }
 
-    @PostMapping("/{id}/reset-password")
-    public DriverService.DriverResponse resetPassword(@PathVariable Long id, @Valid @RequestBody ResetPasswordRequest request){
-        return driverService.resetPassword(id, request.dob(), request.newPassword());
-    }
-
     @PatchMapping("/{id}/active")
     public DriverService.DriverResponse setActive(@PathVariable Long id, @RequestParam boolean active){
         return driverService.setActive(id, active);
@@ -61,6 +56,14 @@ public class DriverController {
         return ResponseEntity.status(HttpStatus.CREATED).body(driver);
     }
 
+    @PostMapping("/{id}/reset-password")
+    public DriverService.DriverResponse resetPassword(@PathVariable Long id, @Valid @RequestBody ResetPasswordRequest request){
+        return driverService.resetPassword(id, request.newPassword());
+    }
+
+    public record ResetPasswordRequest(
+    @NotBlank @Size(min = 8, max = 100) String newPassword) {}
+
     public record CreateDriverRequest(
         Long collegeId,
         @NotBlank @Size(max = 50) String loginId, 
@@ -68,9 +71,4 @@ public class DriverController {
         @NotBlank @Size(min = 8, max = 100) String password, 
         @NotNull LocalDate dob) {}
 
-    public record ResetPasswordRequest(
-        @NotNull LocalDate dob, 
-        @NotBlank @Size(min = 8, max = 100) String newPassword) {}
-
-    
 }

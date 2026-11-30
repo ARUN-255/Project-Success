@@ -223,6 +223,7 @@ public class RequestService {
         Long tripId,
         LocalDate alertDate,
         Trip.TripType tripType,
+        int requestCount,
         boolean resolved,
         OffsetDateTime createdAt
     ) {
@@ -234,6 +235,7 @@ public class RequestService {
                 a.getTrip() != null ? a.getTrip().getId() : null,
                 a.getAlertDate(),
                 a.getTripType(),
+                a.getRequestCount(),
                 a.isResolved(),
                 a.getCreatedAt()
             );
