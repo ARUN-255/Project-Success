@@ -1,5 +1,6 @@
 package com.bronzera.mybus.request;
 
+import com.bronzera.mybus.auth.AuthUser;
 import com.bronzera.mybus.trip.Trip;
 
 import jakarta.validation.Valid;
@@ -7,6 +8,7 @@ import jakarta.validation.constraints.NotNull;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -23,10 +25,12 @@ public class RequestController {
     }
 
     @PostMapping
-    public ResponseEntity<RequestService.RequestResponse> createRequest(@Valid @RequestBody CreateBusRequest request) {
-        // TODO: take studentId from JWT token once JWT filter is added
+    public ResponseEntity<RequestService.RequestResponse> createRequest(
+        @AuthenticationPrincipal AuthUser user,
+        @Valid @RequestBody CreateBusRequest request
+    ) {
         RequestService.RequestResponse response = requestService.createRequest(
-            request.studentId(),
+            user.id(),
             request.routeId(),
             request.tripType()
         );
@@ -44,24 +48,32 @@ public class RequestController {
 
     @GetMapping
     public List<RequestService.RequestSummary> listByCollege(
-        @RequestParam Long collegeId,
+        @AuthenticationPrincipal AuthUser user,
+        @RequestParam(required = false) Long collegeId,
         @RequestParam(required = false) LocalDate date
     ) {
-        return requestService.listRequestsByCollege(collegeId, date);
+        Long targetCollegeId = (user.isOwner() && collegeId != null) ? collegeId : user.collegeId();
+        return requestService.listRequestsByCollege(targetCollegeId, date);
     }
 
     @GetMapping("/alerts")
-    public List<RequestService.AlertResponse> listUnresolvedAlerts(@RequestParam Long collegeId) {
-        return requestService.listUnresolvedAlerts(collegeId);
+    public List<RequestService.AlertResponse> listUnresolvedAlerts(
+        @AuthenticationPrincipal AuthUser user,
+        @RequestParam(required = false) Long collegeId
+    ) {
+        Long targetCollegeId = (user.isOwner() && collegeId != null) ? collegeId : user.collegeId();
+        return requestService.listUnresolvedAlerts(targetCollegeId);
     }
 
     @PatchMapping("/alerts/{id}/resolve")
-    public RequestService.AlertResponse resolveAlert(@PathVariable Long id) {
-        return requestService.resolveAlert(id);
+    public RequestService.AlertResponse resolveAlert(
+        @PathVariable Long id,
+        @AuthenticationPrincipal AuthUser user
+    ) {
+        return requestService.resolveAlert(id, user.isOwner() ? null : user.collegeId());
     }
 
     public record CreateBusRequest(
-        @NotNull Long studentId,
         @NotNull Long routeId,
         @NotNull Trip.TripType tripType
     ) {}

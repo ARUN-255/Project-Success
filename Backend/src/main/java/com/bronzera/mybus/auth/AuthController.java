@@ -1,6 +1,7 @@
 package com.bronzera.mybus.auth;
 
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 
 import java.time.LocalDate;
 
@@ -25,14 +26,17 @@ public class AuthController{
     }
 
     @PostMapping("/driver/change-password")
-    public void driverChangePassword(@Valid @RequestBody DriverChangePasswordRequest request){
+    public void driverChangePassword(
+        @AuthenticationPrincipal AuthUser user,
+        @Valid @RequestBody DriverChangePasswordRequest request
+    ){
         authService.driverChangePassword(
-            request.driverId(),
+            user.id(),
             request.dob(),
             request.oldPassword(),
             request.newPassword()
-        );
-    }
+    );
+}
 
     @PostMapping("/admin/login")
     public AuthService.AdminLoginResponse adminLogin(@Valid @RequestBody AdminLoginRequest request) {
@@ -61,7 +65,6 @@ public class AuthController{
     ) {}
 
     public record DriverChangePasswordRequest(
-        @NotNull Long driverId,
         @NotNull LocalDate dob,
         @NotBlank @Size(max = 100) String oldPassword,
         @NotBlank @Size(min = 8, max = 100) String newPassword

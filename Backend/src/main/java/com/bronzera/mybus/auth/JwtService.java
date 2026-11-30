@@ -23,18 +23,34 @@ public class JwtService{
         @Value("${app.jwt.expiration-ms}") long expirationMs,
         @Value("${app.jwt.admin-expiration-ms}") long adminExpirationMs
     ){
+        if(secret == null || secret.isBlank() || "CHANGE_ME".equals(secret) || "replace_with_openssl_rand_base64_48".equals(secret)){
+            throw new IllegalStateException("JWT_SECRET must be set to a real secret");
+        }
         this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.expirationMs = expirationMs;
         this.adminExpirationMs = adminExpirationMs;
     }
-
     public String generateToken(Long userId, String role, Long collegeId){
+        return generateToken(userId, role, collegeId, null);
+    }
+
+    public String generateToken(Long userId, String role, Long collegeId, String deviceId){
         Date now = new Date();
         long ttl = ("ADMIN".equals(role) || "OWNER".equals(role)) ? adminExpirationMs : expirationMs;
         Date expiry = new Date(now.getTime() + ttl);
-        var builder = Jwts.builder().subject(String.valueOf(userId)).claim("role", role).issuedAt(now).expiration(expiry);
-        if(collegeId != null) {
-            builder.claim("collegeId", collegeId);
+        var builder = Jwts.builder()
+        .subject(String.valueOf(userId))
+        .claim("role", role) 
+        .issuedAt(now)
+        .expiration(expiry);
+
+
+
+        if(collegeId != null){
+            builder.claim("deviceId", deviceId);
+        }
+        if(deviceId != null && !deviceId.isBlank()){
+            builder.claim("deviceId", deviceId);
         }
         return builder.signWith(key).compact();
     }

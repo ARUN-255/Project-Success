@@ -155,9 +155,13 @@ public class RequestService {
     }
 
     @Transactional
-    public AlertResponse resolveAlert(Long alertId) {
+    public AlertResponse resolveAlert(Long alertId, Long callerCollegeId) {
         Alert alert = alertRepository.findById(alertId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Alert not found"));
+        if (callerCollegeId != null && (alert.getRoute() == null
+                || !alert.getRoute().getBus().getCollege().getId().equals(callerCollegeId))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cannot resolve alert for another college");
+        }
         alert.setResolved(true);
         return AlertResponse.from(alertRepository.save(alert));
     }

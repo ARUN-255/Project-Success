@@ -1,7 +1,10 @@
 package com.bronzera.mybus.route;
 
+import com.bronzera.mybus.auth.AuthUser;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalTime;
@@ -11,8 +14,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 @RestController
@@ -26,8 +29,12 @@ public class RouteController {
     }
 
     @GetMapping
-    public List<RouteResponse> listRoutes(@RequestParam Long collegeId) {
-        return routeService.listRoutesByCollege(collegeId).stream()
+    public List<RouteResponse> listRoutes(
+        @AuthenticationPrincipal AuthUser user,
+        @RequestParam(required = false) Long collegeId
+    ) {
+        Long targetCollegeId = (user.isOwner() && collegeId != null) ? collegeId : user.collegeId();
+        return routeService.listRoutesByCollege(targetCollegeId).stream()
                 .map(RouteResponse::from)
                 .toList();
     }
@@ -40,41 +47,52 @@ public class RouteController {
 
     @GetMapping("/{routeId}/stops")
     public List<RouteStopResponse> getRouteStops(
-            @PathVariable Long routeId,
-            @RequestParam(defaultValue = "false") boolean evening) {
+        @PathVariable Long routeId,
+        @RequestParam(defaultValue = "false") boolean evening
+    ) {
         return routeService.getRouteStops(routeId, evening).stream()
                 .map(RouteStopResponse::from)
                 .toList();
     }
 
     @GetMapping("/stops")
-    public List<StopResponse> listStops(@RequestParam Long collegeId) {
-        return routeService.listStopsByCollege(collegeId).stream()
+    public List<StopResponse> listStops(
+        @AuthenticationPrincipal AuthUser user,
+        @RequestParam(required = false) Long collegeId
+    ) {
+        Long targetCollegeId = (user.isOwner() && collegeId != null) ? collegeId : user.collegeId();
+        return routeService.listStopsByCollege(targetCollegeId).stream()
                 .map(StopResponse::from)
                 .toList();
     }
 
     @PostMapping("/stops")
-    public ResponseEntity<StopResponse> createStop(@Valid @RequestBody CreateStopRequest request) {
+    public ResponseEntity<StopResponse> createStop(
+        @AuthenticationPrincipal AuthUser user,
+        @Valid @RequestBody CreateStopRequest request
+    ) {
+        Long targetCollegeId = (user.isOwner() && request.collegeId() != null) ? request.collegeId() : user.collegeId();
         Stop stop = routeService.createStop(
-                request.collegeId(),
-                request.name(),
-                request.latitude(),
-                request.longitude()
+            targetCollegeId,
+            request.name(),
+            request.latitude(),
+            request.longitude()
         );
         return ResponseEntity.status(HttpStatus.CREATED).body(StopResponse.from(stop));
     }
 
     public record CreateStopRequest(
-        @NotNull Long collegeId, 
-        @NotBlank @Size(max = 200) String name, 
-        @NotNull @DecimalMin("-90.0") @DecimalMax("90.0") Double latitude, 
-        @NotNull @DecimalMin("-180.0") @DecimalMax("180.0") Double longitude) {}
+        Long collegeId,
+        @NotBlank @Size(max = 200) String name,
+        @NotNull @DecimalMin("-90.0") @DecimalMax("90.0") Double latitude,
+        @NotNull @DecimalMin("-180.0") @DecimalMax("180.0") Double longitude
+    ) {}
 
     public record CreateRouteRequest(
-        @NotNull Long busId, 
-        @NotBlank @Size(max = 200) String name, 
-        @NotEmpty @Valid List<RouteService.StopTimeInput> stops) {}
+        @NotNull Long busId,
+        @NotBlank @Size(max = 200) String name,
+        @NotEmpty @Valid List<RouteService.StopTimeInput> stops
+    ) {}
 
     public record RouteResponse(Long id, Long busId, String name, boolean active) {
         public static RouteResponse from(Route route) {
@@ -89,24 +107,24 @@ public class RouteController {
     }
 
     public record RouteStopResponse(
-            Long stopId,
-            String stopName,
-            double latitude,
-            double longitude,
-            int sequenceOrder,
-            LocalTime morningTime,
-            LocalTime eveningTime
+        Long stopId,
+        String stopName,
+        double latitude,
+        double longitude,
+        int sequenceOrder,
+        LocalTime morningTime,
+        LocalTime eveningTime
     ) {
         public static RouteStopResponse from(RouteStop rs) {
             Stop s = rs.getStop();
             return new RouteStopResponse(
-                    s.getId(),
-                    s.getName(),
-                    s.getLatitude(),
-                    s.getLongitude(),
-                    rs.getSequenceOrder(),
-                    rs.getMorningTime(),
-                    rs.getEveningTime()
+                s.getId(),
+                s.getName(),
+                s.getLatitude(),
+                s.getLongitude(),
+                rs.getSequenceOrder(),
+                rs.getMorningTime(),
+                rs.getEveningTime()
             );
         }
     }

@@ -103,30 +103,46 @@ public class AuthService {
             if (attempts >= 5) {
                 driver.setLockedUntil(OffsetDateTime.now(clock).plusMinutes(15));
             }
+
             driverRepository.save(driver);
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid password");
         }
 
         driver.setFailedAttempts(0);
         driver.setLockedUntil(null);
-        if (deviceId != null && !deviceId.isBlank()) {
-            driver.setActiveDeviceId(deviceId.trim());
+        String cleanDeviceId = (deviceId != null && !deviceId.isBlank()) ? deviceId.trim() : null;
+        if (cleanDeviceId != null) {
+            driver.setActiveDeviceId(cleanDeviceId);
         }
         driverRepository.save(driver);
 
-        String token = jwtService.generateToken(driver.getId(), "DRIVER", driver.getCollege().getId());
+        String token = jwtService.generateToken(driver.getId(), "DRIVER", driver.getCollege().getId(), cleanDeviceId);
         return new DriverLoginResponse(token, driver.getId(), driver.getName(), driver.isMustChangePassword());
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = ResponseStatusException.class)
     public void driverChangePassword(Long driverId, LocalDate dob, String oldPassword, String newPassword) {
-        Driver driver = driverRepository.findById(driverId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
-        if (!driver.getDob().equals(dob) || !passwordEncoder.matches(oldPassword, driver.getPasswordHash())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "DOB or current password is incorrect");
-        }
+      Driver driver = driverRepository.findById(driverId)
+              .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
+      if (driver.getLockedUntil() != null && driver.getLockedUntil().isAfter(OffsetDateTime.now(clock))) {
+          throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Account locked. Try again later");
+      }
+      if (!driver.getDob().equals(dob) || !passwordEncoder.matches(oldPassword, driver.getPasswordHash())) {
+          int attempts = driver.getFailedAttempts() + 1;
+          driver.setFailedAttempts(attempts);
+          if (attempts >= 5) {
+              driver.setLockedUntil(OffsetDateTime.now(clock).plusMinutes(15));
+          }
+          driverRepository.save(driver);
+          throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "DOB or current password is incorrect");
+      }
+      if (passwordEncoder.matches(newPassword, driver.getPasswordHash())) {
+          throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "New password must be different from current password");
+      }
         driver.setPasswordHash(passwordEncoder.encode(newPassword));
         driver.setMustChangePassword(false);
+        driver.setFailedAttempts(0);
+        driver.setLockedUntil(null);
         driverRepository.save(driver);
     }
 

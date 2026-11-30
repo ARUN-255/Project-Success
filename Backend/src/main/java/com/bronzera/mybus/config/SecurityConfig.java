@@ -1,23 +1,85 @@
 package com.bronzera.mybus.config;
 
+import com.bronzera.mybus.auth.JwtAuthFilter;
+
+import jakarta.servlet.http.HttpServletResponse;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 @Configuration
 public class SecurityConfig {
-    
+
+    private final JwtAuthFilter jwtAuthFilter;
+
+    public SecurityConfig(JwtAuthFilter jwtAuthFilter) {
+        this.jwtAuthFilter = jwtAuthFilter;
+    }
+
     @Bean
-    public  PasswordEncoder passwordEncoder(){
+    public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         return http
-        .csrf(csrf -> csrf.disable()).authorizeHttpRequests(auth -> auth .anyRequest().permitAll()).build();
+                .csrf(csrf -> csrf.disable())
+                .cors(Customizer.withDefaults())
+                .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(ex -> ex.authenticationEntryPoint((req, res, authEx) -> {
+                    res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                    res.setContentType("application/json");
+                    res.getWriter().write("{\"message\":\"Unauthorized\"}");
+                }))
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/v1/auth/driver/login",
+                                "/api/v1/auth/admin/login",
+                                "/api/v1/auth/student/lookup",
+                                "/api/v1/auth/student/send-otp",
+                                "/api/v1/auth/student/verify-otp").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/driver/change-password")
+                                .hasAnyRole("DRIVER", "DRIVER_PENDING")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/colleges/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/colleges/**").hasRole("OWNER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/admins/*/request-owner-access")
+                                .hasAnyRole("ADMIN", "OWNER")
+                        .requestMatchers("/api/v1/admins/**").hasRole("OWNER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/buses/**", "/api/v1/routes/**", "/api/v1/schedules/**")
+                                .hasAnyRole("DRIVER", "STUDENT", "ADMIN", "OWNER")
+                        .requestMatchers("/api/v1/buses/**", "/api/v1/routes/**", "/api/v1/schedules/**")
+                                .hasAnyRole("ADMIN", "OWNER")
+                        .requestMatchers("/api/v1/drivers/**").hasAnyRole("ADMIN", "OWNER")
+                        .requestMatchers("/api/v1/me/**").hasRole("STUDENT")
+                        .requestMatchers("/api/v1/students/**").hasAnyRole("ADMIN", "OWNER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/trips/start").hasRole("DRIVER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/trips/*/end")
+                                .hasAnyRole("DRIVER", "ADMIN", "OWNER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/trips/**")
+                                .hasAnyRole("DRIVER", "STUDENT", "ADMIN", "OWNER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/locations/driver-ping").hasRole("DRIVER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/locations/student-ping").hasRole("STUDENT")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/locations/live")
+                                .hasAnyRole("DRIVER", "STUDENT", "ADMIN", "OWNER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/requests").hasRole("STUDENT")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/requests/count")
+                                .hasAnyRole("DRIVER", "STUDENT", "ADMIN", "OWNER")
+                        .requestMatchers("/api/v1/requests/**").hasAnyRole("ADMIN", "OWNER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/bug-reports").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/bug-reports").hasRole("OWNER")
+                        .anyRequest().authenticated())
+                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
+                .build();
     }
 }

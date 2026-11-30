@@ -1,12 +1,14 @@
 package com.bronzera.mybus.bus;
 
+import com.bronzera.mybus.auth.AuthUser;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
@@ -18,25 +20,31 @@ public class BusController {
 
     private final BusService busService;
 
-    public BusController(BusService busService){
+    public BusController(BusService busService) {
         this.busService = busService;
     }
 
     @GetMapping
     public List<BusResponse> listBuses(
-        @RequestParam Long collegeId,
+        @AuthenticationPrincipal AuthUser user,
+        @RequestParam(required = false) Long collegeId,
         @RequestParam(defaultValue = "false") boolean includeInactive
-    ){
+    ) {
+        Long targetCollegeId = (user.isOwner() && collegeId != null) ? collegeId : user.collegeId();
         List<Bus> buses = includeInactive
-        ? busService.listAllBuses(collegeId)
-        : busService.listActiveBuses(collegeId);
+                ? busService.listAllBuses(targetCollegeId)
+                : busService.listActiveBuses(targetCollegeId);
         return buses.stream().map(BusResponse::from).toList();
     }
 
     @PostMapping
-    public ResponseEntity<BusResponse> createBus(@Valid @RequestBody CreateBusRequest request){
+    public ResponseEntity<BusResponse> createBus(
+        @AuthenticationPrincipal AuthUser user,
+        @Valid @RequestBody CreateBusRequest request
+    ) {
+        Long targetCollegeId = (user.isOwner() && request.collegeId() != null) ? request.collegeId() : user.collegeId();
         Bus bus = busService.createBus(
-            request.collegeId(),
+            targetCollegeId,
             request.busNumber(),
             request.registrationNumber(),
             request.busType(),
@@ -46,19 +54,19 @@ public class BusController {
     }
 
     @PatchMapping("/{id}/active")
-    public BusResponse setActive(@PathVariable Long id, @RequestParam boolean active){
+    public BusResponse setActive(@PathVariable Long id, @RequestParam boolean active) {
         return BusResponse.from(busService.setActive(id, active));
     }
 
     public record CreateBusRequest(
-        @NotNull Long collegeId,
+        Long collegeId,
         @NotBlank @Size(max = 30) String busNumber,
         @NotBlank @Size(max = 30) String registrationNumber,
-        @NotBlank @Pattern(regexp = "AC|NON_AC" , message = "busType must be AC or NON_AC") String busType,
+        @NotBlank @Pattern(regexp = "AC|NON_AC", message = "busType must be AC or NON_AC") String busType,
         @Size(max = 500) String photoUrl
-    ){}
+    ) {}
 
-    public record  BusResponse(
+    public record BusResponse(
         Long id,
         Long collegeId,
         String busNumber,
@@ -66,8 +74,8 @@ public class BusController {
         String busType,
         String photoUrl,
         boolean active
-    ){
-        public static BusResponse from(Bus bus){
+    ) {
+        public static BusResponse from(Bus bus) {
             return new BusResponse(
                 bus.getId(),
                 bus.getCollege().getId(),
