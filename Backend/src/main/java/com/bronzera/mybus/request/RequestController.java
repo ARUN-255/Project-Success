@@ -52,7 +52,7 @@ public class RequestController {
         @RequestParam(required = false) Long collegeId,
         @RequestParam(required = false) LocalDate date
     ) {
-        Long targetCollegeId = (user.isOwner() && collegeId != null) ? collegeId : user.collegeId();
+        Long targetCollegeId = user.resolveCollege(collegeId);
         return requestService.listRequestsByCollege(targetCollegeId, date);
     }
 
@@ -61,7 +61,7 @@ public class RequestController {
         @AuthenticationPrincipal AuthUser user,
         @RequestParam(required = false) Long collegeId
     ) {
-        Long targetCollegeId = (user.isOwner() && collegeId != null) ? collegeId : user.collegeId();
+        Long targetCollegeId = user.resolveCollege(collegeId);
         return requestService.listUnresolvedAlerts(targetCollegeId);
     }
 

@@ -44,14 +44,13 @@ public class JwtService{
         .issuedAt(now)
         .expiration(expiry);
 
-
-
-        if(collegeId != null){
+        if (collegeId != null) {
+            builder.claim("collegeId", collegeId);
+        }
+        if (deviceId != null && !deviceId.isBlank()) {
             builder.claim("deviceId", deviceId);
         }
-        if(deviceId != null && !deviceId.isBlank()){
-            builder.claim("deviceId", deviceId);
-        }
+
         return builder.signWith(key).compact();
     }
 

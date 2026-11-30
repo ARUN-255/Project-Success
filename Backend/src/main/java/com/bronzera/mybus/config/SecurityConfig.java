@@ -79,6 +79,17 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/bug-reports").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/bug-reports").hasRole("OWNER")
                         .anyRequest().authenticated())
+                        .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint((req, res, authEx) -> {
+                            res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                            res.setContentType("application/json");
+                            res.getWriter().write("{\"message\":\"Unauthorized\"}");
+                        })
+                        .accessDeniedHandler((req, res, accessEx) -> {
+                            res.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                            res.setContentType("application/json");
+                            res.getWriter().write("{\"message\":\"Forbidden\"}");
+                        }))
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();
     }

@@ -33,7 +33,7 @@ public class RouteController {
         @AuthenticationPrincipal AuthUser user,
         @RequestParam(required = false) Long collegeId
     ) {
-        Long targetCollegeId = (user.isOwner() && collegeId != null) ? collegeId : user.collegeId();
+        Long targetCollegeId = user.resolveCollege(collegeId);
         return routeService.listRoutesByCollege(targetCollegeId).stream()
                 .map(RouteResponse::from)
                 .toList();
@@ -60,7 +60,7 @@ public class RouteController {
         @AuthenticationPrincipal AuthUser user,
         @RequestParam(required = false) Long collegeId
     ) {
-        Long targetCollegeId = (user.isOwner() && collegeId != null) ? collegeId : user.collegeId();
+        Long targetCollegeId = user.resolveCollege(collegeId);
         return routeService.listStopsByCollege(targetCollegeId).stream()
                 .map(StopResponse::from)
                 .toList();
@@ -71,7 +71,7 @@ public class RouteController {
         @AuthenticationPrincipal AuthUser user,
         @Valid @RequestBody CreateStopRequest request
     ) {
-        Long targetCollegeId = (user.isOwner() && request.collegeId() != null) ? request.collegeId() : user.collegeId();
+        Long targetCollegeId = user.resolveCollege(request.collegeId());
         Stop stop = routeService.createStop(
             targetCollegeId,
             request.name(),

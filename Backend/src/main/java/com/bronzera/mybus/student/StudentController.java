@@ -39,7 +39,7 @@ public class StudentController {
         @RequestParam(defaultValue = "0") int page,
         @RequestParam(defaultValue = "50") int size
     ) {
-        Long targetCollegeId = (user.isOwner() && collegeId != null) ? collegeId : user.collegeId();
+        Long targetCollegeId = user.resolveCollege(collegeId);
         return studentService.listStudents(targetCollegeId, department, page, size);
     }
 
@@ -48,7 +48,7 @@ public class StudentController {
         @AuthenticationPrincipal AuthUser user,
         @Valid @RequestBody CreateStudentRequest request
     ) {
-        Long targetCollegeId = (user.isOwner() && request.collegeId() != null) ? request.collegeId() : user.collegeId();
+        Long targetCollegeId = user.resolveCollege(request.collegeId());
         StudentService.StudentResponse student = studentService.createStudent(
             targetCollegeId,
             request.regNo(),
@@ -68,7 +68,7 @@ public class StudentController {
         @RequestParam(defaultValue = "true") boolean dryRun,
         @RequestParam("file") MultipartFile file
     ) {
-        Long targetCollegeId = (user.isOwner() && collegeId != null) ? collegeId : user.collegeId();
+        Long targetCollegeId = user.resolveCollege(collegeId);
         return studentUploadService.processCsv(targetCollegeId, file, dryRun);
     }
 

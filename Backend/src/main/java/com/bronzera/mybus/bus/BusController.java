@@ -30,7 +30,7 @@ public class BusController {
         @RequestParam(required = false) Long collegeId,
         @RequestParam(defaultValue = "false") boolean includeInactive
     ) {
-        Long targetCollegeId = (user.isOwner() && collegeId != null) ? collegeId : user.collegeId();
+        Long targetCollegeId = user.resolveCollege(collegeId);
         List<Bus> buses = includeInactive
                 ? busService.listAllBuses(targetCollegeId)
                 : busService.listActiveBuses(targetCollegeId);
@@ -42,7 +42,7 @@ public class BusController {
         @AuthenticationPrincipal AuthUser user,
         @Valid @RequestBody CreateBusRequest request
     ) {
-        Long targetCollegeId = (user.isOwner() && request.collegeId() != null) ? request.collegeId() : user.collegeId();
+        Long targetCollegeId = user.resolveCollege(request.collegeId());
         Bus bus = busService.createBus(
             targetCollegeId,
             request.busNumber(),

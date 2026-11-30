@@ -41,7 +41,7 @@ public class DriverController {
         @RequestParam(defaultValue = "0") int page,
         @RequestParam(defaultValue = "50") int size
     ) {
-        Long targetCollegeId = (user.isOwner() && collegeId != null) ? collegeId : user.collegeId();
+        Long targetCollegeId = user.resolveCollege(collegeId);
         return driverService.listDrivers(targetCollegeId, page, size);
     }
 
@@ -50,7 +50,7 @@ public class DriverController {
         @AuthenticationPrincipal AuthUser user,
         @Valid @RequestBody CreateDriverRequest request
     ) {
-        Long targetCollegeId = (user.isOwner() && request.collegeId() != null) ? request.collegeId() : user.collegeId();
+        Long targetCollegeId = user.resolveCollege(request.collegeId());
         DriverService.DriverResponse driver = driverService.createDriver(
             targetCollegeId,
             request.loginId(),
