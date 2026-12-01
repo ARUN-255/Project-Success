@@ -48,9 +48,10 @@ public class RouteController {
     @GetMapping("/{routeId}/stops")
     public List<RouteStopResponse> getRouteStops(
         @PathVariable Long routeId,
-        @RequestParam(defaultValue = "false") boolean evening
+        @RequestParam(defaultValue = "false") boolean evening,
+        @AuthenticationPrincipal AuthUser user
     ) {
-        return routeService.getRouteStops(routeId, evening).stream()
+        return routeService.getRouteStops(routeId, evening, user).stream()
                 .map(RouteStopResponse::from)
                 .toList();
     }

@@ -58,6 +58,11 @@ public class AuthController{
         return authService.verifyStudentOtp(request.lookupToken(), request.email(), request.code());
     }
 
+    @PostMapping("/student/google")
+    public AuthService.StudentLoginResponse studentGoogleLogin(@Valid @RequestBody GoogleLoginRequest request){
+        return authService.verifyStudentGoogle(request.lookupToken(), request.idToken());
+    }
+
     public record DriverLoginRequest(
         @NotBlank @Size(max = 50) String loginId,
         @NotBlank @Size(max = 200) String password,
@@ -90,5 +95,10 @@ public class AuthController{
         @NotBlank String lookupToken,
         @NotBlank @Email @Size(max = 200) String email,
         @NotBlank @Size(max = 10) String code
+    ) {}
+
+    public record GoogleLoginRequest(
+        @NotBlank String lookupToken,
+        @NotBlank String idToken
     ) {}
 }

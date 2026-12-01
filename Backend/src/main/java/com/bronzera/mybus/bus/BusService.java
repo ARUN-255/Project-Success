@@ -50,10 +50,11 @@ public class BusService {
         return busRepository.save(bus);
      }
 
-     @Transactional
-     public Bus setActive(Long busId, boolean active){
-        Bus bus = busRepository.findById(busId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Bus not found"));
+     public Bus setActive(Long busId, boolean active, AuthUser user){
+        Bus bus = busRepository.findById(busId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Bus not found"));
+        user.assertCollegeAccess(bus.getCollege().getId());
         bus.setActive(active);
         return busRepository.save(bus);
-     }
+    }
 }

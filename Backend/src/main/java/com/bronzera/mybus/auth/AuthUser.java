@@ -26,4 +26,10 @@ public record AuthUser(Long id, String role, Long collegeId, String deviceId){
         }
         return collegeId;
     }
+
+    public void assertCollegeAccess(Long entityCollegeId){
+        if(!isOwner() && (collegeId == null || !collegeId.equals(entityCollegeId))){
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied for this college");
+        }
+    }
 }

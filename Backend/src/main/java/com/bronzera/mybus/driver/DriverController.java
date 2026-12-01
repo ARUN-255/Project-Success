@@ -25,8 +25,12 @@ public class DriverController {
     }
 
     @PatchMapping("/{id}/active")
-    public DriverService.DriverResponse setActive(@PathVariable Long id, @RequestParam boolean active){
-        return driverService.setActive(id, active);
+    public DriverService.DriverResponse setActive(
+            @PathVariable Long id,
+            @RequestParam boolean active,
+            @AuthenticationPrincipal AuthUser user
+    ){
+        return driverService.setActive(id, active, user);
     }
 
     @GetMapping
@@ -57,8 +61,12 @@ public class DriverController {
     }
 
     @PostMapping("/{id}/reset-password")
-    public DriverService.DriverResponse resetPassword(@PathVariable Long id, @Valid @RequestBody ResetPasswordRequest request){
-        return driverService.resetPassword(id, request.newPassword());
+    public DriverService.DriverResponse resetPassword(
+            @PathVariable Long id,
+            @Valid @RequestBody ResetPasswordRequest request,
+            @AuthenticationPrincipal AuthUser user
+    ){
+        return driverService.resetPassword(id, request.newPassword(), user);
     }
 
     public record ResetPasswordRequest(

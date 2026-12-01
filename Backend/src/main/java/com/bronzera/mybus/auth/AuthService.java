@@ -18,6 +18,7 @@ import org.springframework.core.env.Profiles;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -25,8 +26,11 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.net.http.HttpClient;
 import java.security.SecureRandom;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -55,6 +59,8 @@ public class AuthService {
     private final long otpExpirationMinutes;
     private final Environment env;
     private final Clock clock;
+    private final String googleClientId;
+    private final RestClient restClient;
 
     public AuthService(
             DriverRepository driverRepository,
@@ -68,7 +74,8 @@ public class AuthService {
             Environment env,
             Clock clock,
             @Value("${spring.mail.username:}") String mailUsername,
-            @Value("${app.otp.expiration-minutes:10}") long otpExpirationMinutes) {
+            @Value("${app.otp.expiration-minutes:10}") long otpExpirationMinutes,
+            @Value("${app.google.client-id:}") String googleClientId) {
         this.driverRepository = driverRepository;
         this.studentRepository = studentRepository;
         this.adminRepository = adminRepository;
@@ -81,6 +88,11 @@ public class AuthService {
         this.otpExpirationMinutes = otpExpirationMinutes;
         this.env = env;
         this.clock = clock;
+        this.googleClientId = googleClientId;
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build());
+        requestFactory.setReadTimeout(Duration.ofSeconds(5));
+        this.restClient = RestClient.builder().requestFactory(requestFactory).build();
     }
 
     @Transactional(noRollbackFor = ResponseStatusException.class)
@@ -352,6 +364,64 @@ public class AuthService {
         return new StudentLoginResponse(token, student.getId(), student.getName(), cleanEmail);
     }
 
+    @Transactional
+    public StudentLoginResponse verifyStudentGoogle(String lookupToken, String idToken) {
+        Long studentId = extractLookupStudentId(lookupToken);
+        Student student = studentRepository.findById(studentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
+
+        if (!student.isActive()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Student account is inactive");
+        }
+
+        GoogleTokenInfo info;
+        try {
+            info = restClient.get()
+                    .uri("https://oauth2.googleapis.com/tokeninfo?id_token={idToken}", idToken.trim())
+                    .retrieve()
+                    .body(GoogleTokenInfo.class);
+        } catch (HttpClientErrorException e) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid Google ID token");
+        } catch (Exception e) {
+            log.warn("Google token verification failed: {}", e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Unable to verify Google token. Try again shortly");
+        }
+
+        if (info == null || !"true".equalsIgnoreCase(info.email_verified())
+                || info.email() == null || info.email().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Google email is not verified");
+        }
+        if (googleClientId != null && !googleClientId.isBlank() && !googleClientId.equals(info.aud())) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Google token audience mismatch");
+        }
+
+        String cleanEmail = info.email().trim().toLowerCase();
+        String domain = student.getCollege().getEmailDomain().toLowerCase();
+        if (!cleanEmail.endsWith("@" + domain)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Please use your college email (@" + domain + ")");
+        }
+
+        if (student.getCollegeEmail() != null && !student.getCollegeEmail().equalsIgnoreCase(cleanEmail)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Student already verified with a different email");
+        }
+
+        studentRepository.findByCollegeEmailIgnoreCase(cleanEmail).ifPresent(existing -> {
+            if (!existing.getId().equals(student.getId())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already linked to another student");
+            }
+        });
+
+        student.setCollegeEmail(cleanEmail);
+        try {
+            studentRepository.saveAndFlush(student);
+        } catch (DataIntegrityViolationException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already linked to another student");
+        }
+
+        String token = jwtService.generateToken(student.getId(), "STUDENT", student.getCollege().getId());
+        return new StudentLoginResponse(token, student.getId(), student.getName(), cleanEmail);
+    }
+
     @Scheduled(cron = "0 30 3 * * *", zone = "Asia/Kolkata")
     @Transactional
     public void cleanupExpiredOtps() {
@@ -384,6 +454,8 @@ public class AuthService {
         if (value instanceof Timestamp ts) return ts.toInstant().atOffset(ZoneOffset.UTC);
         throw new IllegalStateException("Unexpected timestamp type: " + value.getClass());
     }
+
+    private record GoogleTokenInfo(String email, String email_verified, String aud) {}
 
     public record DriverLoginResponse(String token, Long driverId, String name, boolean mustChangePassword) {}
     public record AdminLoginResponse(String token, Long adminId, String role, Long collegeId) {}

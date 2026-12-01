@@ -4,6 +4,7 @@ import com.bronzera.mybus.college.College;
 import com.bronzera.mybus.college.CollegeRepository;
 import com.bronzera.mybus.route.Route;
 import com.bronzera.mybus.route.RouteRepository;
+import com.bronzera.mybus.auth.AuthUser;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;

@@ -43,7 +43,8 @@ public class SecurityConfig {
                                 "/api/v1/auth/admin/login",
                                 "/api/v1/auth/student/lookup",
                                 "/api/v1/auth/student/send-otp",
-                                "/api/v1/auth/student/verify-otp").permitAll()
+                                "/api/v1/auth/student/verify-otp",
+                                "/api/v1/auth/student/google").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/driver/change-password")
                                 .hasAnyRole("DRIVER", "DRIVER_PENDING")
                         .requestMatchers(HttpMethod.GET, "/api/v1/colleges/**").permitAll()
@@ -71,10 +72,12 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/requests/count")
                                 .hasAnyRole("DRIVER", "STUDENT", "ADMIN", "OWNER")
                         .requestMatchers("/api/v1/requests/**").hasAnyRole("ADMIN", "OWNER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/uploads/bus-photo").hasAnyRole("ADMIN", "OWNER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/uploads/bug-screenshot").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/bug-reports").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/bug-reports").hasRole("OWNER")
                         .anyRequest().authenticated())
-                        .exceptionHandling(ex -> ex
+                .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((req, res, authEx) -> {
                             res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                             res.setContentType("application/json");

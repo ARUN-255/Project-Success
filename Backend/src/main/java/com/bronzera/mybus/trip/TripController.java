@@ -35,7 +35,7 @@ public class TripController {
 
     @PostMapping("/{id}/end")
     public TripService.TripResponse endTrip(@PathVariable Long id, @AuthenticationPrincipal AuthUser user){
-        return tripService.endTrip(id, user.id(), user.isAdminOrOwner());
+        return tripService.endTrip(id, user);
     }
 
     @GetMapping("/active")

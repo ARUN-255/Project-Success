@@ -4,6 +4,7 @@ import com.bronzera.mybus.bus.Bus;
 import com.bronzera.mybus.bus.BusRepository;
 import com.bronzera.mybus.college.College;
 import com.bronzera.mybus.college.CollegeRepository;
+import com.bronzera.mybus.auth.AuthUser;
 
 import jakarta.persistence.EntityManager;
 import jakarta.validation.constraints.NotNull;
@@ -143,9 +144,13 @@ public class RouteService {
         return route;
     }
 
-    @Transactional(readOnly = true)
-    public List<RouteStop> getRouteStops(Long routeId, boolean eveningOrder) {
+    public List<RouteStop> getRouteStops(Long routeId, boolean eveningOrder, AuthUser user) {
+        Route route = routeRepository.findById(routeId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Route not found"));
+        user.assertCollegeAccess(route.getBus().getCollege().getId());
+
         String key = "route:" + routeId + ":stops:" + (eveningOrder ? "desc" : "asc");
+
         try {
             String cached = redisTemplate.opsForValue().get(key);
             if (cached != null) {

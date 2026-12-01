@@ -9,6 +9,7 @@ import com.bronzera.mybus.schedule.ScheduleRepository;
 import com.bronzera.mybus.schedule.ScheduleService;
 import com.bronzera.mybus.request.Alert;
 import com.bronzera.mybus.request.AlertRepository;
+import com.bronzera.mybus.auth.AuthUser;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -118,14 +119,17 @@ public class TripService {
 
 
     @Transactional
-    public TripResponse endTrip(Long tripId, Long actorId, boolean isAdmin){
-        Trip trip = tripRepository.findById(tripId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Trip not found"));
+    public TripResponse endTrip(Long tripId, AuthUser user){
+        Trip trip = tripRepository.findById(tripId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Trip not found"));
+        user.assertCollegeAccess(trip.getRoute().getBus().getCollege().getId());
 
         if(trip.getStatus() != Trip.TripStatus.RUNNING){
             return TripResponse.from(trip);
         }
 
-        boolean isOwnDriver = trip.getDriver() != null && trip.getDriver().getId().equals(actorId);
+        boolean isAdmin = user.isAdminOrOwner();
+        boolean isOwnDriver = trip.getDriver() != null && trip.getDriver().getId().equals(user.id());
 
         if(!isAdmin && !isOwnDriver){
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the trip driver or an admin can end this trip");

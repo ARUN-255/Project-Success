@@ -54,8 +54,12 @@ public class BusController {
     }
 
     @PatchMapping("/{id}/active")
-    public BusResponse setActive(@PathVariable Long id, @RequestParam boolean active) {
-        return BusResponse.from(busService.setActive(id, active));
+    public BusResponse setActive(
+            @PathVariable Long id,
+            @RequestParam boolean active,
+            @AuthenticationPrincipal AuthUser user
+    ) {
+        return BusResponse.from(busService.setActive(id, active, user));
     }
 
     public record CreateBusRequest(

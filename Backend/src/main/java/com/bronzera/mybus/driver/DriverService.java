@@ -2,6 +2,7 @@ package com.bronzera.mybus.driver;
 
 import com.bronzera.mybus.college.College;
 import com.bronzera.mybus.college.CollegeRepository;
+import com.bronzera.mybus.auth.AuthUser;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -64,12 +65,13 @@ public class DriverService{
     }
 
     @Transactional
-    public DriverResponse resetPassword(Long id, String newPassword){
+    public DriverResponse resetPassword(Long id, String newPassword, AuthUser user){
         if(newPassword == null || newPassword.isBlank()){
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "newPassword is required");
         }
         Driver driver = driverRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
+        user.assertCollegeAccess(driver.getCollege().getId());
 
         driver.setPasswordHash(passwordEncoder.encode(newPassword));
         driver.setMustChangePassword(true);
@@ -79,12 +81,13 @@ public class DriverService{
     }
 
     @Transactional
-    public DriverResponse setActive(Long id, boolean active){
-        Driver driver = driverRepository.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
+    public DriverResponse setActive(Long id, boolean active, AuthUser user){
+        Driver driver = driverRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
+        user.assertCollegeAccess(driver.getCollege().getId());
         driver.setActive(active);
         return DriverResponse.from(driverRepository.save(driver));
     }
-
     public record DriverResponse(
         Long id,
         Long collegeId,
