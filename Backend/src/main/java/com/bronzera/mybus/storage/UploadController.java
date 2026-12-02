@@ -25,15 +25,16 @@ public class UploadController {
             @Valid @RequestBody PresignRequest request
     ) {
         Long resolvedCollegeId = user.resolveCollege(collegeId);
-        return storageService.createBusPhotoUpload(resolvedCollegeId, request.contentType());
+        return storageService.createBusPhotoUpload(user.id(), resolvedCollegeId, request.contentType(), request.sizeBytes());
     }
 
     @PostMapping("/bug-screenshot")
     public StorageService.PresignedUploadResponse bugScreenshotUpload(
+            @AuthenticationPrincipal AuthUser user,
             @Valid @RequestBody PresignRequest request
     ) {
-        return storageService.createBugScreenshotUpload(request.contentType());
+        return storageService.createBugScreenshotUpload(user.id(), request.contentType(), request.sizeBytes());
     }
 
-    public record PresignRequest(@NotBlank String contentType) {}
+    public record PresignRequest(@NotBlank String contentType, long sizeBytes) {}
 }

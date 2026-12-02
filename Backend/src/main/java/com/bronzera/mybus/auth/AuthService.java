@@ -7,6 +7,8 @@ import com.bronzera.mybus.driver.DriverRepository;
 import com.bronzera.mybus.student.Student;
 import com.bronzera.mybus.student.StudentRepository;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
 import io.jsonwebtoken.Claims;
 import jakarta.persistence.EntityManager;
 
@@ -366,6 +368,10 @@ public class AuthService {
 
     @Transactional
     public StudentLoginResponse verifyStudentGoogle(String lookupToken, String idToken) {
+        if (googleClientId == null || googleClientId.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Google login is not configured");
+        }
+
         Long studentId = extractLookupStudentId(lookupToken);
         Student student = studentRepository.findById(studentId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
@@ -383,7 +389,7 @@ public class AuthService {
         } catch (HttpClientErrorException e) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid Google ID token");
         } catch (Exception e) {
-            log.warn("Google token verification failed: {}", e.getMessage());
+            log.warn("Google token verification failed: {}", e.getClass().getSimpleName());
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Unable to verify Google token. Try again shortly");
         }
 
@@ -391,7 +397,7 @@ public class AuthService {
                 || info.email() == null || info.email().isBlank()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Google email is not verified");
         }
-        if (googleClientId != null && !googleClientId.isBlank() && !googleClientId.equals(info.aud())) {
+        if (!googleClientId.equals(info.aud())) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Google token audience mismatch");
         }
 
@@ -455,7 +461,9 @@ public class AuthService {
         throw new IllegalStateException("Unexpected timestamp type: " + value.getClass());
     }
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     private record GoogleTokenInfo(String email, String email_verified, String aud) {}
+
 
     public record DriverLoginResponse(String token, Long driverId, String name, boolean mustChangePassword) {}
     public record AdminLoginResponse(String token, Long adminId, String role, Long collegeId) {}

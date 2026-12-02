@@ -1,25 +1,24 @@
 package com.bronzera.mybus.trip;
 
+import com.bronzera.mybus.auth.AuthUser;
 import com.bronzera.mybus.driver.Driver;
 import com.bronzera.mybus.driver.DriverRepository;
+import com.bronzera.mybus.request.Alert;
+import com.bronzera.mybus.request.AlertRepository;
 import com.bronzera.mybus.route.Route;
 import com.bronzera.mybus.route.RouteRepository;
 import com.bronzera.mybus.schedule.RunSchedule;
 import com.bronzera.mybus.schedule.ScheduleRepository;
 import com.bronzera.mybus.schedule.ScheduleService;
-import com.bronzera.mybus.request.Alert;
-import com.bronzera.mybus.request.AlertRepository;
-import com.bronzera.mybus.auth.AuthUser;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.time.Clock;
 import java.time.LocalDate;
@@ -50,7 +49,7 @@ public class TripService {
         StringRedisTemplate redisTemplate,
         AlertRepository alertRepository,
         Clock clock
-    ){
+    ) {
         this.tripRepository = tripRepository;
         this.routeRepository = routeRepository;
         this.driverRepository = driverRepository;
@@ -62,35 +61,39 @@ public class TripService {
     }
 
     @Transactional
-    public TripResponse startTrip(Long routeId, Long driverId, String deviceId){
-        Driver driver = driverRepository.findById(driverId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
+    public TripResponse startTrip(Long routeId, Long driverId, String deviceId) {
+        Driver driver = driverRepository.findById(driverId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
 
-        if(!driver.isActive()){
+        if (!driver.isActive()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Driver account is disabled");
         }
 
-        if(driver.getActiveDeviceId() != null && !driver.getActiveDeviceId().equals(deviceId)){
+        if (driver.getActiveDeviceId() != null && !driver.getActiveDeviceId().equals(deviceId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Driver is active on another device");
-            }
-
-         Optional<Trip> existing = tripRepository.findByRouteIdAndStatus(routeId, Trip.TripStatus.RUNNING);
-            if(existing.isPresent() && existing.get().getDriver() != null && existing.get().getDriver().getId().equals(driverId)){
-                return TripResponse.from(existing.get());
         }
 
-        Route route = routeRepository.findById(routeId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Route not found"));
+        Optional<Trip> existing = tripRepository.findByRouteIdAndStatus(routeId, Trip.TripStatus.RUNNING);
+        if (existing.isPresent() && existing.get().getDriver() != null && existing.get().getDriver().getId().equals(driverId)) {
+            return TripResponse.from(existing.get());
+        }
 
-        if(!route.getBus().getCollege().getId().equals(driver.getCollege().getId())){
+        Route route = routeRepository.findById(routeId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Route not found"));
+
+        if (!route.getBus().getCollege().getId().equals(driver.getCollege().getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Driver does not belong to this college");
         }
 
         LocalDate today = LocalDate.now(clock);
         LocalTime now = LocalTime.now(clock);
 
-        RunSchedule schedule = scheduleRepository.findByRouteIdAndRunDate(routeId, today).filter(RunSchedule::isRunning).orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Route is not scheduled to run today"));
+        RunSchedule schedule = scheduleRepository.findByRouteIdAndRunDate(routeId, today)
+                .filter(RunSchedule::isRunning)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Route is not scheduled to run today"));
 
         Trip.TripType tripType = detectTripType(schedule, now);
-        if(tripType == null || !scheduleService.isInsideActiveWindow(routeId, today, now, tripType.name())){
+        if (tripType == null || !scheduleService.isInsideActiveWindow(routeId, today, now, tripType.name())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Trip cannot start outside the scheduled run window");
         }
 
@@ -117,21 +120,20 @@ public class TripService {
         }
     }
 
-
     @Transactional
-    public TripResponse endTrip(Long tripId, AuthUser user){
+    public TripResponse endTrip(Long tripId, AuthUser user) {
         Trip trip = tripRepository.findById(tripId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Trip not found"));
         user.assertCollegeAccess(trip.getRoute().getBus().getCollege().getId());
 
-        if(trip.getStatus() != Trip.TripStatus.RUNNING){
+        if (trip.getStatus() != Trip.TripStatus.RUNNING) {
             return TripResponse.from(trip);
         }
 
         boolean isAdmin = user.isAdminOrOwner();
         boolean isOwnDriver = trip.getDriver() != null && trip.getDriver().getId().equals(user.id());
 
-        if(!isAdmin && !isOwnDriver){
+        if (!isAdmin && !isOwnDriver) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the trip driver or an admin can end this trip");
         }
 
@@ -144,9 +146,9 @@ public class TripService {
     }
 
     @Transactional
-    public void autoEndTrip(Long tripId){
+    public void autoEndTrip(Long tripId) {
         Trip trip = tripRepository.findById(tripId).orElse(null);
-        if(trip == null || trip.getStatus() != Trip.TripStatus.RUNNING){
+        if (trip == null || trip.getStatus() != Trip.TripStatus.RUNNING) {
             return;
         }
         trip.setStatus(Trip.TripStatus.AUTO_ENDED);
@@ -156,9 +158,9 @@ public class TripService {
         deleteRedisLive(tripId);
 
         LocalDate today = LocalDate.now(clock);
-        if(alertRepository.existsByRouteIdAndAlertTypeAndAlertDateAndTripType(
+        if (alertRepository.existsByRouteIdAndAlertTypeAndAlertDateAndTripType(
             trip.getRoute().getId(), Alert.AlertType.AUTO_ENDED, today, trip.getTripType()
-        )){
+        )) {
             return;
         }
 
@@ -170,22 +172,21 @@ public class TripService {
         alert.setAlertDate(today);
         try {
             alertRepository.saveAndFlush(alert);
-        } catch (DataIntegrityViolationException e){
+        } catch (DataIntegrityViolationException e) {
             log.debug("Alert already recorded: {}", e.getMessage());
         }
     }
 
     @Transactional
-    public void recordMissedStart(Long routeId, LocalDate alertDate, Trip.TripType tripType){
-        
-        if(alertRepository.existsByRouteIdAndAlertTypeAndAlertDateAndTripType(
+    public void recordMissedStart(Long routeId, LocalDate alertDate, Trip.TripType tripType) {
+        if (alertRepository.existsByRouteIdAndAlertTypeAndAlertDateAndTripType(
             routeId, Alert.AlertType.MISSED_START, alertDate, tripType
-        )){
+        )) {
             return;
         }
-        
+
         Route route = routeRepository.findById(routeId).orElse(null);
-        if(route == null){
+        if (route == null) {
             return;
         }
         Alert alert = new Alert();
@@ -193,23 +194,26 @@ public class TripService {
         alert.setRoute(route);
         alert.setAlertDate(alertDate);
         alert.setTripType(tripType);
-        try{
+        try {
             alertRepository.saveAndFlush(alert);
-        }catch (DataIntegrityViolationException e){
+        } catch (DataIntegrityViolationException e) {
             log.debug("Missed-start alert already recorded: {}", e.getMessage());
         }
     }
 
     @Transactional(readOnly = true)
-    public TripResponse getActiveTrip(Long routeId){
+    public TripResponse getActiveTrip(Long routeId, AuthUser user) {
+        Route route = routeRepository.findById(routeId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Route not found"));
+        user.assertCollegeAccess(route.getBus().getCollege().getId());
         return tripRepository.findByRouteIdAndStatus(routeId, Trip.TripStatus.RUNNING).map(TripResponse::from).orElse(null);
     }
 
-    private Trip.TripType detectTripType(RunSchedule s, LocalTime now){
-        if (s.getMorningStart() != null && s.getMorningEnd() != null && !now.isBefore(s.getMorningStart()) && !now.isAfter(s.getMorningEnd())){
+    private Trip.TripType detectTripType(RunSchedule s, LocalTime now) {
+        if (s.getMorningStart() != null && s.getMorningEnd() != null && !now.isBefore(s.getMorningStart()) && !now.isAfter(s.getMorningEnd())) {
             return Trip.TripType.MORNING;
         }
-        if(s.getEveningStart() != null && s.getEveningEnd() != null && !now.isBefore(s.getEveningStart()) && !now.isAfter(s.getEveningEnd())){
+        if (s.getEveningStart() != null && s.getEveningEnd() != null && !now.isBefore(s.getEveningStart()) && !now.isAfter(s.getEveningEnd())) {
             return Trip.TripType.EVENING;
         }
         return null;
@@ -219,23 +223,22 @@ public class TripService {
         LocalDate today = LocalDate.now(clock);
         LocalTime now = LocalTime.now(clock);
         RunSchedule s = scheduleRepository.findByRouteIdAndRunDate(routeId, today)
-        .filter(RunSchedule::isRunning).orElse(null);
-        if(s == null ){
+                .filter(RunSchedule::isRunning).orElse(null);
+        if (s == null) {
             return null;
         }
-            Trip.TripType open = detectTripType(s, now);
-            if(open != null) return open;
-            if(s.getMorningEnd() != null && !now.isAfter(s.getMorningEnd())) return Trip.TripType.MORNING;
-            if(s.getEveningEnd() != null) return Trip.TripType.EVENING;
-    
+        Trip.TripType open = detectTripType(s, now);
+        if (open != null) return open;
+        if (s.getMorningEnd() != null && !now.isAfter(s.getMorningEnd())) return Trip.TripType.MORNING;
+        if (s.getEveningEnd() != null) return Trip.TripType.EVENING;
         return null;
     }
 
-    private void deleteRedisLive(Long tripId){
-        try{
+    private void deleteRedisLive(Long tripId) {
+        try {
             redisTemplate.delete("trip:" + tripId + ":live");
-        } catch (Exception e){
-          log.warn("Could not delete Redis live key for trip {}: {}", tripId, e.getMessage());  
+        } catch (Exception e) {
+            log.warn("Could not delete Redis live key for trip {}: {}", tripId, e.getMessage());
         }
     }
 
@@ -248,8 +251,8 @@ public class TripService {
         OffsetDateTime startedAt,
         OffsetDateTime endedAt,
         Trip.EndedBy endedBy
-    ){
-        public static TripResponse from(Trip t){
+    ) {
+        public static TripResponse from(Trip t) {
             return new TripResponse(
                 t.getId(),
                 t.getRoute().getId(),

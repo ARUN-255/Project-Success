@@ -39,15 +39,22 @@ public class TripController {
     }
 
     @GetMapping("/active")
-    public ResponseEntity<TripService.TripResponse> getActiveTrip(@RequestParam Long routeId){
-        TripService.TripResponse active = tripService.getActiveTrip(routeId);
+    public ResponseEntity<TripService.TripResponse> getActiveTrip(
+        @RequestParam Long routeId,
+        @AuthenticationPrincipal AuthUser user
+    ){
+        TripService.TripResponse active = tripService.getActiveTrip(routeId, user);
         return active != null ? ResponseEntity.ok(active) : ResponseEntity.noContent().build();
     }
 
     @GetMapping("/eta")
-    public EtaService.EtaResponse getEta(@RequestParam Long routeId, @RequestParam Long stopId){
+    public EtaService.EtaResponse getEta(
+        @RequestParam Long routeId,
+        @RequestParam Long stopId,
+        @AuthenticationPrincipal AuthUser user
+    ){
         Trip.TripType tripType = tripService.detectCurrentOrNextTripType(routeId);
-        return etaService.estimateEta(routeId, stopId, tripType);
+        return etaService.estimateEta(routeId, stopId, tripType, user);
     }
 
     public record StartTripRequest(@NotNull Long routeId, String deviceId) {}

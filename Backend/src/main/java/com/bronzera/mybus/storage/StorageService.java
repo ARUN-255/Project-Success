@@ -2,7 +2,10 @@ package com.bronzera.mybus.storage;
 
 import jakarta.annotation.PreDestroy;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -19,9 +22,16 @@ import java.net.URI;
 import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+
 
 @Service
 public class StorageService {
+
+    private static final Logger log = LoggerFactory.getLogger(StorageService.class);
+    private static final long MAX_IMAGE_BYTES = 5L * 1024 * 1024;
+    private static final int MAX_UPLOADS_PER_HOUR = 20;
+    private final AtomicBoolean warnedBlankPublicUrl = new AtomicBoolean(false);
 
     private static final Map<String, String> ALLOWED_TYPES = Map.of(
             "image/jpeg", "jpg",
@@ -32,16 +42,19 @@ public class StorageService {
     private final String bucket;
     private final String publicUrl;
     private final S3Presigner presigner;
+    private final StringRedisTemplate redisTemplate;
 
     public StorageService(
             @Value("${app.r2.account-id:}") String accountId,
             @Value("${app.r2.access-key:}") String accessKey,
             @Value("${app.r2.secret-key:}") String secretKey,
             @Value("${app.r2.bucket:mybus-uploads}") String bucket,
-            @Value("${app.r2.public-url:}") String publicUrl
+            @Value("${app.r2.public-url:}") String publicUrl,
+            StringRedisTemplate redisTemplate
     ) {
         this.bucket = bucket != null ? bucket.trim() : "";
         this.publicUrl = publicUrl != null ? publicUrl.trim().replaceAll("/+$", "") : "";
+        this.redisTemplate = redisTemplate;
 
         if (isBlank(accountId) || isBlank(accessKey) || isBlank(secretKey) || isBlank(this.bucket) || isBlank(this.publicUrl)) {
             this.presigner = null;
@@ -56,15 +69,52 @@ public class StorageService {
         }
     }
 
-    public PresignedUploadResponse createBusPhotoUpload(Long collegeId, String contentType) {
-        return createPresignedUpload("buses/" + collegeId + "/" + UUID.randomUUID(), contentType);
+    public PresignedUploadResponse createBusPhotoUpload(Long userId, Long collegeId, String contentType, long sizeBytes) {
+        checkUploadRateLimit(userId);
+        return createPresignedUpload("buses/" + collegeId + "/" + UUID.randomUUID(), contentType, sizeBytes);
     }
 
-    public PresignedUploadResponse createBugScreenshotUpload(String contentType) {
-        return createPresignedUpload("bugs/" + UUID.randomUUID(), contentType);
+    public PresignedUploadResponse createBugScreenshotUpload(Long userId, String contentType, long sizeBytes) {
+        checkUploadRateLimit(userId);
+        return createPresignedUpload("bugs/" + UUID.randomUUID(), contentType, sizeBytes);
     }
 
-    private PresignedUploadResponse createPresignedUpload(String keyPrefix, String contentType) {
+    public void assertOwnMediaUrl(String url) {
+        if (url == null || url.isBlank()) {
+            return;
+        }
+        if (publicUrl.isBlank()) {
+            if (warnedBlankPublicUrl.compareAndSet(false, true)) {
+                log.warn("app.r2.public-url is blank; skipping media URL validation");
+            }
+            return;
+        }
+        if (!url.trim().startsWith(publicUrl + "/")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid media URL");
+        }
+    }
+
+    private void checkUploadRateLimit(Long userId) {
+        String key = "upload:rate:" + userId;
+        try {
+            Long count = redisTemplate.opsForValue().increment(key);
+            if (count != null && count == 1L) {
+                redisTemplate.expire(key, Duration.ofHours(1));
+            }
+            if (count != null && count > MAX_UPLOADS_PER_HOUR) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Too many upload requests");
+            }
+        } catch (ResponseStatusException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("Redis rate limit skipped for upload: {}", e.getMessage());
+        }
+    }
+
+    private PresignedUploadResponse createPresignedUpload(String keyPrefix, String contentType, long sizeBytes) {
+        if (sizeBytes < 1 || sizeBytes > MAX_IMAGE_BYTES) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Image too large or empty");
+        }
         if (presigner == null) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Image upload is not configured");
         }
@@ -80,6 +130,7 @@ public class StorageService {
                 .bucket(bucket)
                 .key(key)
                 .contentType(cleanType)
+                .contentLength(sizeBytes)
                 .build();
 
         PutObjectPresignRequest presignRequest = PutObjectPresignRequest.builder()

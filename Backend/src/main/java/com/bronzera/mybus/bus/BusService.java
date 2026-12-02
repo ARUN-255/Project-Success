@@ -3,6 +3,7 @@ package com.bronzera.mybus.bus;
 import com.bronzera.mybus.college.College;
 import com.bronzera.mybus.college.CollegeRepository;
 import com.bronzera.mybus.auth.AuthUser;
+import com.bronzera.mybus.storage.StorageService;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -15,10 +16,12 @@ import java.util.List;
 public class BusService {
     private final BusRepository busRepository;
     private final CollegeRepository collegeRepository;
+    private final StorageService storageService;
 
-    public BusService(BusRepository busRepository, CollegeRepository collegeRepository){
+    public BusService(BusRepository busRepository, CollegeRepository collegeRepository, StorageService storageService){
         this.busRepository = busRepository;
         this.collegeRepository = collegeRepository;
+        this.storageService = storageService;
     }
     
     @Transactional(readOnly = true)
@@ -43,6 +46,7 @@ public class BusService {
         College college = collegeRepository.findById(collegeId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "College not found"));
 
         Bus bus = new Bus();
+        storageService.assertOwnMediaUrl(photoUrl);
         bus.setCollege(college);
         bus.setBusNumber(busNumber.trim().toUpperCase());
         bus.setRegistrationNumber(registrationNumber.trim().toUpperCase());
@@ -51,6 +55,7 @@ public class BusService {
         return busRepository.save(bus);
      }
 
+     @Transactional
      public Bus setActive(Long busId, boolean active, AuthUser user){
         Bus bus = busRepository.findById(busId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Bus not found"));

@@ -7,6 +7,7 @@ import com.bronzera.mybus.student.Student;
 import com.bronzera.mybus.student.StudentRepository;
 import com.bronzera.mybus.trip.Trip;
 import com.bronzera.mybus.trip.TripRepository;
+import com.bronzera.mybus.auth.AuthUser;
 
 import jakarta.persistence.EntityManager;
 
@@ -134,7 +135,10 @@ public class RequestService {
 }
 
     @Transactional(readOnly = true)
-    public long getRouteCount(Long routeId, LocalDate date, Trip.TripType tripType) {
+    public long getRouteCount(Long routeId, LocalDate date, Trip.TripType tripType, AuthUser user) {
+        Route route = routeRepository.findById(routeId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Route not found"));
+        user.assertCollegeAccess(route.getBus().getCollege().getId());
         LocalDate targetDate = date != null ? date : LocalDate.now(clock);
         return requestRepository.countByRouteIdAndRequestDateAndTripType(routeId, targetDate, tripType);
     }

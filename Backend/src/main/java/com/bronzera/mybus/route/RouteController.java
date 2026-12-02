@@ -40,8 +40,11 @@ public class RouteController {
     }
 
     @PostMapping
-    public ResponseEntity<RouteResponse> createRoute(@Valid @RequestBody CreateRouteRequest request) {
-        Route route = routeService.createRoute(request.busId(), request.name(), request.stops());
+    public ResponseEntity<RouteResponse> createRoute(
+        @AuthenticationPrincipal AuthUser user,
+        @Valid @RequestBody CreateRouteRequest request
+    ) {
+        Route route = routeService.createRoute(request.busId(), request.name(), request.stops(), user);
         return ResponseEntity.status(HttpStatus.CREATED).body(RouteResponse.from(route));
     }
 

@@ -39,13 +39,13 @@ public class RequestController {
 
     @GetMapping("/count")
     public CountResponse getRouteCount(
+        @AuthenticationPrincipal AuthUser user,
         @RequestParam Long routeId,
         @RequestParam Trip.TripType tripType,
         @RequestParam(required = false) LocalDate date
     ) {
-        return new CountResponse(requestService.getRouteCount(routeId, date, tripType));
+        return new CountResponse(requestService.getRouteCount(routeId, date, tripType, user));
     }
-
     @GetMapping
     public List<RequestService.RequestSummary> listByCollege(
         @AuthenticationPrincipal AuthUser user,

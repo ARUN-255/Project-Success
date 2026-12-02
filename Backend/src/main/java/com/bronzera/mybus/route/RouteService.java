@@ -82,7 +82,7 @@ public class RouteService {
     }
 
     @Transactional
-    public Route createRoute(Long busId, String name, List<StopTimeInput> stops) {
+    public Route createRoute(Long busId, String name, List<StopTimeInput> stops, AuthUser user) {
         if (name == null || name.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Route name is required");
         }
@@ -92,6 +92,7 @@ public class RouteService {
 
         Bus bus = busRepository.findById(busId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Bus not found"));
+        user.assertCollegeAccess(bus.getCollege().getId());
 
         Set<Long> seenStopIds = new HashSet<>();
         LocalTime prevMorning = null;
@@ -144,11 +145,19 @@ public class RouteService {
         return route;
     }
 
+    @Transactional(readOnly = true)
     public List<RouteStop> getRouteStops(Long routeId, boolean eveningOrder, AuthUser user) {
         Route route = routeRepository.findById(routeId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Route not found"));
         user.assertCollegeAccess(route.getBus().getCollege().getId());
         return getRouteStops(routeId, eveningOrder);
+    }
+
+    @Transactional(readOnly = true)
+    public void assertRouteCollege(Long routeId, AuthUser user) {
+        Route route = routeRepository.findById(routeId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Route not found"));
+        user.assertCollegeAccess(route.getBus().getCollege().getId());
     }
 
     public List<RouteStop> getRouteStops(Long routeId, boolean eveningOrder) {

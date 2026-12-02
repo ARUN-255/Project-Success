@@ -57,12 +57,13 @@ public class LocationController {
 
     @GetMapping("/live")
     public ResponseEntity<LocationService.LiveLocationResponse> getLive(
+        @AuthenticationPrincipal AuthUser user,
         @RequestParam(required = false) Long tripId,
         @RequestParam(required = false) Long routeId
     ) {
         LocationService.LiveLocationResponse live = (routeId != null)
-                ? locationService.getLiveLocationByRoute(routeId)
-                : locationService.getLiveLocation(tripId);
+                ? locationService.getLiveLocationByRoute(routeId, user)
+                : locationService.getLiveLocation(tripId, user);
         return live != null ? ResponseEntity.ok(live) : ResponseEntity.noContent().build();
     }
 

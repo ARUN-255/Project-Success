@@ -1,6 +1,9 @@
 package com.bronzera.mybus.schedule;
 
+import com.bronzera.mybus.auth.AuthUser;
+
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -22,15 +25,19 @@ public class ScheduleController {
 
     @GetMapping
     public List<ScheduleResponse> listSchedules(
+        @AuthenticationPrincipal AuthUser user,
         @RequestParam Long routeId,
         @RequestParam LocalDate start,
         @RequestParam LocalDate end){
-            return scheduleService.listSchedules(routeId, start, end).stream().map(ScheduleResponse::from).toList();
-        }
-        @PostMapping
-        public List<ScheduleResponse> upsertSchedules(@Valid @RequestBody UpsertSchedulesRequest request){
-            return scheduleService.bulkUpsertSchedules(request.routeId(), request.days()).stream().map(ScheduleResponse::from).toList();
-        }
+            return scheduleService.listSchedules(routeId, start, end, user).stream().map(ScheduleResponse::from).toList();
+    }
+
+    @PostMapping
+    public List<ScheduleResponse> upsertSchedules(
+        @AuthenticationPrincipal AuthUser user,
+        @Valid @RequestBody UpsertSchedulesRequest request){
+            return scheduleService.bulkUpsertSchedules(request.routeId(), request.days(), user).stream().map(ScheduleResponse::from).toList();
+    }
         public record UpsertSchedulesRequest( @NotNull Long routeId, @NotEmpty @Size(max = 62) List<ScheduleService.@Valid ScheduleDayInput> days){}
 
         public record ScheduleResponse(

@@ -1,5 +1,7 @@
 package com.bronzera.mybus.bugreport;
 
+import com.bronzera.mybus.storage.StorageService;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -24,18 +26,22 @@ public class BugReportService{
     private final EmailService emailService;
     private final StringRedisTemplate redisTemplate;
     private final String ownerEmail;
+    private final StorageService storageService;
 
     public BugReportService(
         BugReportRepository bugReportRepository,
         EmailService emailService,
         StringRedisTemplate redisTemplate,
+        StorageService storageService,
         @Value("${app.owner.bug-report-email:}") String ownerEmail
     ){
         this.bugReportRepository = bugReportRepository;
         this.emailService = emailService;
         this.redisTemplate = redisTemplate;
         this.ownerEmail = ownerEmail;
+        this.storageService = storageService;
     }
+
 
     @Transactional
     public BugReportResponse submitReport(
@@ -47,6 +53,7 @@ public class BugReportService{
         String description,
         String screenshotUrl
     ){
+        storageService.assertOwnMediaUrl(screenshotUrl);
 
         boolean rateLimited = false;
         try {

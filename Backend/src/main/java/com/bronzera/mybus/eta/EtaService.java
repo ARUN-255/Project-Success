@@ -5,6 +5,7 @@ import com.bronzera.mybus.route.RouteService;
 import com.bronzera.mybus.route.RouteStop;
 import com.bronzera.mybus.trip.Trip;
 import com.bronzera.mybus.trip.TripRepository;
+import com.bronzera.mybus.auth.AuthUser;
 
 import jakarta.persistence.EntityManager;
 
@@ -60,9 +61,9 @@ public class EtaService{
         this.entityManager = entityManager;
         this.clock = clock;
     }
-
     @Transactional(readOnly = true)
-    public EtaResponse estimateEta(Long routeId, Long stopId, Trip.TripType tripType){
+    public EtaResponse estimateEta(Long routeId, Long stopId, Trip.TripType tripType, AuthUser user){
+        routeService.assertRouteCollege(routeId, user);
         if(tripType == null){
             return new EtaResponse(0, null, EtaBasis.NO_SERVICE);
         }
