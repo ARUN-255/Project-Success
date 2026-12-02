@@ -292,7 +292,7 @@ public class LocationService {
     public LiveLocationResponse getLiveLocationByRoute(Long routeId, AuthUser user) {
         routeService.assertRouteCollege(routeId, user);
         Trip trip = tripRepository.findByRouteIdAndStatus(routeId, Trip.TripStatus.RUNNING).orElse(null);
-        return trip != null ? getLiveLocation(trip.getId(), user) : null;
+        return trip != null ? getLiveLocation(trip.getId()) : null;
     }
 
     @Transactional(readOnly = true)
