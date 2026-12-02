@@ -69,6 +69,8 @@ app:
         secret-key: ${R2_SECRET_KEY:}
         bucket: ${R2_BUCKET:mybus-uploads}
         public-url: ${R2_PUBLIC_URL:}
+        endpoint: ${STORAGE_ENDPOINT:}
+        region:  ${STORAGE_REGION:auto}
     owner:
         bug-report-email: ${OWNER_EMAIL:}
         email: ${OWNER_EMAIL:}

@@ -24,14 +24,12 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-
 @Service
 public class StorageService {
 
     private static final Logger log = LoggerFactory.getLogger(StorageService.class);
     private static final long MAX_IMAGE_BYTES = 5L * 1024 * 1024;
     private static final int MAX_UPLOADS_PER_HOUR = 20;
-    private final AtomicBoolean warnedBlankPublicUrl = new AtomicBoolean(false);
 
     private static final Map<String, String> ALLOWED_TYPES = Map.of(
             "image/jpeg", "jpg",
@@ -43,6 +41,7 @@ public class StorageService {
     private final String publicUrl;
     private final S3Presigner presigner;
     private final StringRedisTemplate redisTemplate;
+    private final AtomicBoolean warnedBlankPublicUrl = new AtomicBoolean(false);
 
     public StorageService(
             @Value("${app.r2.account-id:}") String accountId,
@@ -50,22 +49,32 @@ public class StorageService {
             @Value("${app.r2.secret-key:}") String secretKey,
             @Value("${app.r2.bucket:mybus-uploads}") String bucket,
             @Value("${app.r2.public-url:}") String publicUrl,
+            @Value("${app.r2.endpoint:}") String endpoint,
+            @Value("${app.r2.region:auto}") String region,
             StringRedisTemplate redisTemplate
     ) {
         this.bucket = bucket != null ? bucket.trim() : "";
         this.publicUrl = publicUrl != null ? publicUrl.trim().replaceAll("/+$", "") : "";
         this.redisTemplate = redisTemplate;
 
-        if (isBlank(accountId) || isBlank(accessKey) || isBlank(secretKey) || isBlank(this.bucket) || isBlank(this.publicUrl)) {
+        String cleanRegion = !isBlank(region) ? region.trim() : "auto";
+        boolean hasTarget = !isBlank(endpoint) || !isBlank(accountId) || !"auto".equalsIgnoreCase(cleanRegion);
+
+        if (isBlank(accessKey) || isBlank(secretKey) || isBlank(this.bucket) || isBlank(this.publicUrl) || !hasTarget) {
             this.presigner = null;
         } else {
-            String endpoint = "https://" + accountId.trim() + ".r2.cloudflarestorage.com";
-            this.presigner = S3Presigner.builder()
-                    .endpointOverride(URI.create(endpoint))
-                    .region(Region.of("auto"))
+            S3Presigner.Builder builder = S3Presigner.builder()
+                    .region(Region.of(cleanRegion))
                     .credentialsProvider(StaticCredentialsProvider.create(
-                            AwsBasicCredentials.create(accessKey.trim(), secretKey.trim())))
-                    .build();
+                            AwsBasicCredentials.create(accessKey.trim(), secretKey.trim())));
+
+            if (!isBlank(endpoint)) {
+                builder.endpointOverride(URI.create(endpoint.trim()));
+            } else if (!isBlank(accountId)) {
+                builder.endpointOverride(URI.create("https://" + accountId.trim() + ".r2.cloudflarestorage.com"));
+            }
+
+            this.presigner = builder.build();
         }
     }
 
