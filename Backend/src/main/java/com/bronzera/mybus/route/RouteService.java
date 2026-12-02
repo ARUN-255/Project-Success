@@ -155,9 +155,29 @@ public class RouteService {
 
     @Transactional(readOnly = true)
     public void assertRouteCollege(Long routeId, AuthUser user) {
+        if (user.isOwner()) {
+            return;
+        }
+        String key = "route:" + routeId + ":college";
+        try {
+            String cached = redisTemplate.opsForValue().get(key);
+            if (cached != null) {
+                user.assertCollegeAccess(Long.parseLong(cached));
+                return;
+            }
+        } catch (Exception e) {
+            log.debug("Redis read failed for {}: {}", key, e.getMessage());
+        }
+
         Route route = routeRepository.findById(routeId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Route not found"));
-        user.assertCollegeAccess(route.getBus().getCollege().getId());
+        Long collegeId = route.getBus().getCollege().getId();
+        try {
+            redisTemplate.opsForValue().set(key, String.valueOf(collegeId), Duration.ofMinutes(30));
+        } catch (Exception e) {
+            log.debug("Redis write failed for {}: {}", key, e.getMessage());
+        }
+        user.assertCollegeAccess(collegeId);
     }
 
     public List<RouteStop> getRouteStops(Long routeId, boolean eveningOrder) {
