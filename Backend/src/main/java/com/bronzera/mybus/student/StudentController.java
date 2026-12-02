@@ -73,30 +73,50 @@ public class StudentController {
     }
 
     @PatchMapping("/{id}/active")
-    public StudentService.StudentResponse setActive(@PathVariable Long id, @RequestParam boolean active) {
+    public StudentService.StudentResponse setActive(
+        @PathVariable Long id,
+        @RequestParam boolean active,
+        @AuthenticationPrincipal AuthUser user
+    ) {
+        studentService.assertStudentCollege(id, user);
         return studentService.setActive(id, active);
     }
 
     @PostMapping("/{id}/reset")
-    public StudentService.StudentResponse resetStudent(@PathVariable Long id) {
+    public StudentService.StudentResponse resetStudent(
+        @PathVariable Long id,
+        @AuthenticationPrincipal AuthUser user
+    ) {
+        studentService.assertStudentCollege(id, user);
         return studentService.resetStudent(id);
     }
 
     @PatchMapping("/{id}/share-location")
-    public StudentService.StudentResponse setShareLocation(@PathVariable Long id, @RequestParam boolean allowed) {
+    public StudentService.StudentResponse setShareLocation(
+        @PathVariable Long id,
+        @RequestParam boolean allowed,
+        @AuthenticationPrincipal AuthUser user
+    ) {
+        studentService.assertStudentCollege(id, user);
         return studentService.setShareLocationAllowed(id, allowed);
     }
 
     @GetMapping("/{id}/route-pref")
-    public List<StudentService.RoutePrefResponse> getRoutePref(@PathVariable Long id) {
+    public List<StudentService.RoutePrefResponse> getRoutePref(
+        @PathVariable Long id,
+        @AuthenticationPrincipal AuthUser user
+    ) {
+        studentService.assertStudentCollege(id, user);
         return studentService.getRoutePreferences(id);
     }
 
     @PutMapping("/{id}/route-pref")
     public ResponseEntity<Void> saveRoutePref(
         @PathVariable Long id,
-        @Valid @RequestBody RoutePrefRequest request
+        @Valid @RequestBody RoutePrefRequest request,
+        @AuthenticationPrincipal AuthUser user
     ) {
+        studentService.assertStudentCollege(id, user);
         studentService.saveRoutePreference(id, request.routeId(), request.stopId(), request.tripType());
         return ResponseEntity.noContent().build();
     }

@@ -5,6 +5,7 @@ import com.bronzera.mybus.college.CollegeRepository;
 import com.bronzera.mybus.route.Route;
 import com.bronzera.mybus.route.RouteRepository;
 import com.bronzera.mybus.auth.AuthUser;
+import com.bronzera.mybus.auth.AuthUser;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -43,7 +44,12 @@ public class StudentService{
             ? studentRepository.findByCollegeIdAndDepartmentIgnoreCase(collegeId, department.trim(), pageable)
             : studentRepository.findByCollegeId(collegeId, pageable);
         return students.map(StudentResponse::from);
-}
+}   
+    public void assertStudentCollege(Long studentId, AuthUser user) {
+        Student student = studentRepository.findById(studentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
+        user.assertCollegeAccess(student.getCollege().getId());
+    }
 
     @Transactional
     public StudentResponse createStudent(

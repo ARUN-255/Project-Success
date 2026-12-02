@@ -2,6 +2,7 @@ package com.bronzera.mybus.bus;
 
 import com.bronzera.mybus.college.College;
 import com.bronzera.mybus.college.CollegeRepository;
+import com.bronzera.mybus.auth.AuthUser;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;

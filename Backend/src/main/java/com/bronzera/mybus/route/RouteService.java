@@ -1,10 +1,10 @@
 package com.bronzera.mybus.route;
 
+import com.bronzera.mybus.auth.AuthUser;
 import com.bronzera.mybus.bus.Bus;
 import com.bronzera.mybus.bus.BusRepository;
 import com.bronzera.mybus.college.College;
 import com.bronzera.mybus.college.CollegeRepository;
-import com.bronzera.mybus.auth.AuthUser;
 
 import jakarta.persistence.EntityManager;
 import jakarta.validation.constraints.NotNull;
@@ -148,7 +148,10 @@ public class RouteService {
         Route route = routeRepository.findById(routeId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Route not found"));
         user.assertCollegeAccess(route.getBus().getCollege().getId());
+        return getRouteStops(routeId, eveningOrder);
+    }
 
+    public List<RouteStop> getRouteStops(Long routeId, boolean eveningOrder) {
         String key = "route:" + routeId + ":stops:" + (eveningOrder ? "desc" : "asc");
 
         try {
