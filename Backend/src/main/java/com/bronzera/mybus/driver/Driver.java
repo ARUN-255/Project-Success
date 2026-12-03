@@ -9,7 +9,7 @@ import java.time.OffsetDateTime;
 @Entity
 @Table(name = "driver")
 public class Driver {
-    @Id 
+    @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
@@ -17,20 +17,22 @@ public class Driver {
     @JoinColumn(name = "college_id", nullable = false)
     private College college;
 
-    @Column(name = "login_id", nullable = false, unique = true, length = 80)
+    @Column(name = "login_id", unique = true, length = 80)
     private String loginId;
+
+    @Column(unique = true, length = 255)
+    private String email;
 
     @Column(nullable = false, length = 150)
     private String name;
 
-    @Column(name = "password_hash", nullable = false, length = 255)
+    @Column(name = "password_hash", length = 255)
     private String passwordHash;
 
-    @Column(nullable = false)
     private LocalDate dob;
 
     @Column(name = "must_change_password", nullable = false)
-    private boolean mustChangePassword = true;
+    private boolean mustChangePassword = false;
 
     @Column(nullable = false)
     private boolean active = true;
@@ -47,91 +49,99 @@ public class Driver {
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt = OffsetDateTime.now();
 
-    public Long getId(){
+    public Long getId() {
         return id;
     }
 
-    public College getCollege(){
+    public College getCollege() {
         return college;
     }
 
-    public void setCollege(College college){
+    public void setCollege(College college) {
         this.college = college;
     }
 
-    public String getLoginId(){
+    public String getLoginId() {
         return loginId;
     }
 
-    public void setLoginId(String loginId){
+    public void setLoginId(String loginId) {
         this.loginId = loginId;
     }
 
-    public String getName(){
+    public String getEmail() {
+        return email;
+    }
+
+    public void setEmail(String email) {
+        this.email = email;
+    }
+
+    public String getName() {
         return name;
     }
 
-    public void setName(String name){
+    public void setName(String name) {
         this.name = name;
     }
 
-    public String getPasswordHash(){
+    public String getPasswordHash() {
         return passwordHash;
     }
 
-    public void setPasswordHash(String passwordHash){
+    public void setPasswordHash(String passwordHash) {
         this.passwordHash = passwordHash;
     }
 
-    public LocalDate getDob(){
+    public LocalDate getDob() {
         return dob;
     }
 
-    public void setDob(LocalDate dob){
+    public void setDob(LocalDate dob) {
         this.dob = dob;
     }
 
-    public boolean isMustChangePassword(){
+    public boolean isMustChangePassword() {
         return mustChangePassword;
     }
 
-    public void setMustChangePassword(boolean mustChangePassword){
+    public void setMustChangePassword(boolean mustChangePassword) {
         this.mustChangePassword = mustChangePassword;
     }
 
-    public boolean isActive(){
+    public boolean isActive() {
         return active;
     }
 
-    public void setActive(boolean active){
+    public void setActive(boolean active) {
         this.active = active;
     }
 
-    public int getFailedAttempts(){
+    public int getFailedAttempts() {
         return failedAttempts;
     }
 
-    public void setFailedAttempts(int failedAttempts){
+    public void setFailedAttempts(int failedAttempts) {
         this.failedAttempts = failedAttempts;
     }
 
-    public OffsetDateTime getLockedUntil(){
+    public OffsetDateTime getLockedUntil() {
         return lockedUntil;
     }
 
-    public void setLockedUntil(OffsetDateTime lockedUntil){
+    public void setLockedUntil(OffsetDateTime lockedUntil) {
         this.lockedUntil = lockedUntil;
     }
 
-    public String getActiveDeviceId(){
+    public String getActiveDeviceId() {
         return activeDeviceId;
     }
 
-    public void setActiveDeviceId(String activeDeviceId){
+    public void setActiveDeviceId(String activeDeviceId) {
         this.activeDeviceId = activeDeviceId;
     }
 
-    public OffsetDateTime getCreatedAt(){
+    public OffsetDateTime getCreatedAt() {
         return createdAt;
     }
 }

@@ -110,7 +110,7 @@ public class AuthService {
         if (driver.getLockedUntil() != null && driver.getLockedUntil().isAfter(OffsetDateTime.now(clock))) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Account locked. Try again later");
         }
-        if (!passwordEncoder.matches(password, driver.getPasswordHash())) {
+        if (driver.getPasswordHash() == null || !passwordEncoder.matches(password, driver.getPasswordHash())) {
             int attempts = driver.getFailedAttempts() + 1;
             driver.setFailedAttempts(attempts);
             if (attempts >= 5) {
@@ -132,6 +132,78 @@ public class AuthService {
         return new DriverLoginResponse(token, driver.getId(), driver.getName(), driver.isMustChangePassword());
     }
 
+    @Transactional
+    public void sendDriverOtp(String email) {
+        String cleanEmail = email.trim().toLowerCase();
+        Driver driver = driverRepository.findByEmailIgnoreCase(cleanEmail)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Email not registered. Contact the transport office"));
+
+        if (!driver.isActive()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Your account has been disabled by Admin. Contact your admin");
+        }
+        if (driver.getLockedUntil() != null && driver.getLockedUntil().isAfter(OffsetDateTime.now(clock))) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Account locked. Try again later");
+        }
+
+        checkAndRecordOtpRateLimit("driver:" + cleanEmail);
+        String code = createAndStoreOtp(cleanEmail);
+        sendOtpEmail(cleanEmail, "My Bus Tracker - Driver Login Code", code);
+    }
+
+    @Transactional(noRollbackFor = ResponseStatusException.class)
+    public DriverLoginResponse verifyDriverOtp(String email, String code, String deviceId) {
+        String cleanEmail = email.trim().toLowerCase();
+        Driver driver = driverRepository.findByEmailIgnoreCase(cleanEmail)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Email not registered. Contact the transport office"));
+
+        if (!driver.isActive()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Your account has been disabled by Admin. Contact your admin");
+        }
+
+        verifyStoredOtp(cleanEmail, code);
+
+        driver.setFailedAttempts(0);
+        driver.setLockedUntil(null);
+        String cleanDeviceId = (deviceId != null && !deviceId.isBlank()) ? deviceId.trim() : null;
+        if (cleanDeviceId != null) {
+            driver.setActiveDeviceId(cleanDeviceId);
+        }
+        driverRepository.save(driver);
+
+        String token = jwtService.generateToken(driver.getId(), "DRIVER", driver.getCollege().getId(), cleanDeviceId);
+        return new DriverLoginResponse(token, driver.getId(), driver.getName(), false);
+    }
+
+    @Transactional
+    public DriverLoginResponse verifyDriverGoogle(String idToken, String deviceId) {
+        GoogleTokenInfo info = fetchVerifiedGoogleToken(idToken);
+        String cleanEmail = info.email().trim().toLowerCase();
+
+        Driver driver = driverRepository.findByEmailIgnoreCase(cleanEmail)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Email not registered. Contact the transport office"));
+
+        if (!driver.isActive()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Your account has been disabled by Admin. Contact your admin");
+        }
+
+        driver.setFailedAttempts(0);
+        driver.setLockedUntil(null);
+        String cleanDeviceId = (deviceId != null && !deviceId.isBlank()) ? deviceId.trim() : null;
+        if (cleanDeviceId != null) {
+            driver.setActiveDeviceId(cleanDeviceId);
+        }
+        driverRepository.save(driver);
+
+        String token = jwtService.generateToken(driver.getId(), "DRIVER", driver.getCollege().getId(), cleanDeviceId);
+        return new DriverLoginResponse(token, driver.getId(), driver.getName(), false);
+    }
+
     @Transactional(noRollbackFor = ResponseStatusException.class)
     public void driverChangePassword(Long driverId, LocalDate dob, String oldPassword, String newPassword) {
         Driver driver = driverRepository.findById(driverId)
@@ -139,7 +211,8 @@ public class AuthService {
         if (driver.getLockedUntil() != null && driver.getLockedUntil().isAfter(OffsetDateTime.now(clock))) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Account locked. Try again later");
         }
-        if (!driver.getDob().equals(dob) || !passwordEncoder.matches(oldPassword, driver.getPasswordHash())) {
+        if (driver.getDob() == null || driver.getPasswordHash() == null
+                || !driver.getDob().equals(dob) || !passwordEncoder.matches(oldPassword, driver.getPasswordHash())) {
             int attempts = driver.getFailedAttempts() + 1;
             driver.setFailedAttempts(attempts);
             if (attempts >= 5) {
@@ -250,55 +323,9 @@ public class AuthService {
             }
         });
 
-        try {
-            String cooldownKey = "otp:cooldown:" + cleanEmail;
-            Boolean firstSend = redisTemplate.opsForValue().setIfAbsent(cooldownKey, "1", Duration.ofSeconds(30));
-            if (Boolean.FALSE.equals(firstSend)) {
-                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Please wait 30 seconds before requesting another code");
-            }
-
-            String hourlyKey = "otp:hourly:" + cleanEmail;
-            Long count = redisTemplate.opsForValue().increment(hourlyKey);
-            if (count != null && count == 1L) {
-                redisTemplate.expire(hourlyKey, Duration.ofHours(1));
-            }
-            if (count != null && count > 5L) {
-                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Hourly OTP limit reached. Try again later");
-            }
-        } catch (ResponseStatusException e) {
-            throw e;
-        } catch (Exception e) {
-            log.warn("Redis unavailable during OTP rate-limit check: {}", e.getMessage());
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Service temporarily unavailable. Try again shortly");
-        }
-
-        String code = String.format("%06d", RANDOM.nextInt(1_000_000));
-        String codeHash = passwordEncoder.encode(code);
-        OffsetDateTime expiresAt = OffsetDateTime.now(clock).plusMinutes(otpExpirationMinutes);
-
-        entityManager.createNativeQuery(
-                        "INSERT INTO email_otp (email, code_hash, expires_at) VALUES (:email, :hash, :exp)")
-                .setParameter("email", cleanEmail)
-                .setParameter("hash", codeHash)
-                .setParameter("exp", expiresAt)
-                .executeUpdate();
-
-        if (mailUsername != null && !mailUsername.isBlank()) {
-            SimpleMailMessage msg = new SimpleMailMessage();
-            msg.setTo(cleanEmail);
-            msg.setSubject("My College Bus - Verification Code");
-            msg.setText("Your 6-digit login code is: " + code + " (valid for " + otpExpirationMinutes + " minutes).");
-            try {
-                mailSender.send(msg);
-            } catch (MailException e) {
-                log.warn("Failed to send OTP email to {}: {}", cleanEmail, e.getMessage());
-                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Could not send email");
-            }
-        } else if (env.acceptsProfiles(Profiles.of("local"))) {
-            log.info("[LOCAL OTP] {} -> {}", cleanEmail, code);
-        } else {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Email service is not configured");
-        }
+        checkAndRecordOtpRateLimit(cleanEmail);
+        String code = createAndStoreOtp(cleanEmail);
+        sendOtpEmail(cleanEmail, "My College Bus - Verification Code", code);
     }
 
     @Transactional(noRollbackFor = ResponseStatusException.class)
@@ -316,6 +343,130 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Student already verified with a different email");
         }
 
+        verifyStoredOtp(cleanEmail, code);
+
+        studentRepository.findByCollegeEmailIgnoreCase(cleanEmail).ifPresent(existing -> {
+            if (!existing.getId().equals(student.getId())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already linked to another student");
+            }
+        });
+
+        student.setCollegeEmail(cleanEmail);
+        try {
+            studentRepository.saveAndFlush(student);
+        } catch (DataIntegrityViolationException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already linked to another student");
+        }
+
+        String token = jwtService.generateToken(student.getId(), "STUDENT", student.getCollege().getId());
+        return new StudentLoginResponse(token, student.getId(), student.getName(), cleanEmail);
+    }
+
+    @Transactional
+    public StudentLoginResponse verifyStudentGoogle(String lookupToken, String idToken) {
+        Long studentId = extractLookupStudentId(lookupToken);
+        Student student = studentRepository.findById(studentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
+
+        if (!student.isActive()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Student account is inactive");
+        }
+
+        GoogleTokenInfo info = fetchVerifiedGoogleToken(idToken);
+        String cleanEmail = info.email().trim().toLowerCase();
+        String domain = student.getCollege().getEmailDomain().toLowerCase();
+        if (!cleanEmail.endsWith("@" + domain)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Please use your college email (@" + domain + ")");
+        }
+
+        if (student.getCollegeEmail() != null && !student.getCollegeEmail().equalsIgnoreCase(cleanEmail)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Student already verified with a different email");
+        }
+
+        studentRepository.findByCollegeEmailIgnoreCase(cleanEmail).ifPresent(existing -> {
+            if (!existing.getId().equals(student.getId())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already linked to another student");
+            }
+        });
+
+        student.setCollegeEmail(cleanEmail);
+        try {
+            studentRepository.saveAndFlush(student);
+        } catch (DataIntegrityViolationException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already linked to another student");
+        }
+
+        String token = jwtService.generateToken(student.getId(), "STUDENT", student.getCollege().getId());
+        return new StudentLoginResponse(token, student.getId(), student.getName(), cleanEmail);
+    }
+
+    @Scheduled(cron = "0 30 3 * * *", zone = "Asia/Kolkata")
+    @Transactional
+    public void cleanupExpiredOtps() {
+        entityManager.createNativeQuery(
+                        "DELETE FROM email_otp WHERE expires_at < :cutoff")
+                .setParameter("cutoff", OffsetDateTime.now(clock).minusDays(1))
+                .executeUpdate();
+    }
+
+    private void checkAndRecordOtpRateLimit(String keySuffix) {
+        try {
+            String cooldownKey = "otp:cooldown:" + keySuffix;
+            Boolean firstSend = redisTemplate.opsForValue().setIfAbsent(cooldownKey, "1", Duration.ofSeconds(30));
+            if (Boolean.FALSE.equals(firstSend)) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Please wait 30 seconds before requesting another code");
+            }
+
+            String hourlyKey = "otp:hourly:" + keySuffix;
+            Long count = redisTemplate.opsForValue().increment(hourlyKey);
+            if (count != null && count == 1L) {
+                redisTemplate.expire(hourlyKey, Duration.ofHours(1));
+            }
+            if (count != null && count > 5L) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Hourly OTP limit reached. Try again later");
+            }
+        } catch (ResponseStatusException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("Redis unavailable during OTP rate-limit check: {}", e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Service temporarily unavailable. Try again shortly");
+        }
+    }
+
+    private String createAndStoreOtp(String cleanEmail) {
+        String code = String.format("%06d", RANDOM.nextInt(1_000_000));
+        String codeHash = passwordEncoder.encode(code);
+        OffsetDateTime expiresAt = OffsetDateTime.now(clock).plusMinutes(otpExpirationMinutes);
+
+        entityManager.createNativeQuery(
+                        "INSERT INTO email_otp (email, code_hash, expires_at) VALUES (:email, :hash, :exp)")
+                .setParameter("email", cleanEmail)
+                .setParameter("hash", codeHash)
+                .setParameter("exp", expiresAt)
+                .executeUpdate();
+        return code;
+    }
+
+    private void sendOtpEmail(String cleanEmail, String subject, String code) {
+        if (mailUsername != null && !mailUsername.isBlank()) {
+            SimpleMailMessage msg = new SimpleMailMessage();
+            msg.setTo(cleanEmail);
+            msg.setSubject(subject);
+            msg.setText("Your 6-digit login code is: " + code + " (valid for " + otpExpirationMinutes + " minutes).");
+            try {
+                mailSender.send(msg);
+            } catch (MailException e) {
+                log.warn("Failed to send OTP email to {}: {}", cleanEmail, e.getMessage());
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Could not send email");
+            }
+        } else if (env.acceptsProfiles(Profiles.of("local"))) {
+            log.info("[LOCAL OTP] {} -> {}", cleanEmail, code);
+        } else {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Email service is not configured");
+        }
+    }
+
+    private void verifyStoredOtp(String cleanEmail, String code) {
         @SuppressWarnings("unchecked")
         List<Object[]> rows = entityManager.createNativeQuery(
                         "SELECT id, code_hash, expires_at, attempts FROM email_otp WHERE email = :email ORDER BY created_at DESC LIMIT 1")
@@ -348,36 +499,11 @@ public class AuthService {
         entityManager.createNativeQuery("DELETE FROM email_otp WHERE id = :id")
                 .setParameter("id", otpId)
                 .executeUpdate();
-
-        studentRepository.findByCollegeEmailIgnoreCase(cleanEmail).ifPresent(existing -> {
-            if (!existing.getId().equals(student.getId())) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already linked to another student");
-            }
-        });
-
-        student.setCollegeEmail(cleanEmail);
-        try {
-            studentRepository.saveAndFlush(student);
-        } catch (DataIntegrityViolationException e) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already linked to another student");
-        }
-
-        String token = jwtService.generateToken(student.getId(), "STUDENT", student.getCollege().getId());
-        return new StudentLoginResponse(token, student.getId(), student.getName(), cleanEmail);
     }
 
-    @Transactional
-    public StudentLoginResponse verifyStudentGoogle(String lookupToken, String idToken) {
+    private GoogleTokenInfo fetchVerifiedGoogleToken(String idToken) {
         if (googleClientId == null || googleClientId.isBlank()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Google login is not configured");
-        }
-
-        Long studentId = extractLookupStudentId(lookupToken);
-        Student student = studentRepository.findById(studentId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
-
-        if (!student.isActive()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Student account is inactive");
         }
 
         GoogleTokenInfo info;
@@ -400,41 +526,7 @@ public class AuthService {
         if (!googleClientId.equals(info.aud())) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Google token audience mismatch");
         }
-
-        String cleanEmail = info.email().trim().toLowerCase();
-        String domain = student.getCollege().getEmailDomain().toLowerCase();
-        if (!cleanEmail.endsWith("@" + domain)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Please use your college email (@" + domain + ")");
-        }
-
-        if (student.getCollegeEmail() != null && !student.getCollegeEmail().equalsIgnoreCase(cleanEmail)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Student already verified with a different email");
-        }
-
-        studentRepository.findByCollegeEmailIgnoreCase(cleanEmail).ifPresent(existing -> {
-            if (!existing.getId().equals(student.getId())) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already linked to another student");
-            }
-        });
-
-        student.setCollegeEmail(cleanEmail);
-        try {
-            studentRepository.saveAndFlush(student);
-        } catch (DataIntegrityViolationException e) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already linked to another student");
-        }
-
-        String token = jwtService.generateToken(student.getId(), "STUDENT", student.getCollege().getId());
-        return new StudentLoginResponse(token, student.getId(), student.getName(), cleanEmail);
-    }
-
-    @Scheduled(cron = "0 30 3 * * *", zone = "Asia/Kolkata")
-    @Transactional
-    public void cleanupExpiredOtps() {
-        entityManager.createNativeQuery(
-                "DELETE FROM email_otp WHERE expires_at < :cutoff")
-            .setParameter("cutoff", OffsetDateTime.now(clock).minusDays(1))
-            .executeUpdate();
+        return info;
     }
 
     private Long extractLookupStudentId(String lookupToken) {
@@ -463,7 +555,6 @@ public class AuthService {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     private record GoogleTokenInfo(String email, String email_verified, String aud) {}
-
 
     public record DriverLoginResponse(String token, Long driverId, String name, boolean mustChangePassword) {}
     public record AdminLoginResponse(String token, Long adminId, String role, Long collegeId) {}

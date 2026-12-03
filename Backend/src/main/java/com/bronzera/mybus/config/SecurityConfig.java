@@ -40,6 +40,9 @@ public class SecurityConfig {
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/auth/driver/login",
+                                "/api/v1/auth/driver/send-otp",
+                                "/api/v1/auth/driver/verify-otp",
+                                "/api/v1/auth/driver/google",
                                 "/api/v1/auth/admin/login",
                                 "/api/v1/auth/student/lookup",
                                 "/api/v1/auth/student/send-otp",

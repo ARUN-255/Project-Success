@@ -1,72 +1,88 @@
 package com.bronzera.mybus.driver;
 
+import com.bronzera.mybus.auth.AuthUser;
 import com.bronzera.mybus.college.College;
 import com.bronzera.mybus.college.CollegeRepository;
-import com.bronzera.mybus.auth.AuthUser;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 
-import java.time.OffsetDateTime;
 import java.time.LocalDate;
 
-
 @Service
-public class DriverService{
+public class DriverService {
     private final DriverRepository driverRepository;
     private final CollegeRepository collegeRepository;
     private final PasswordEncoder passwordEncoder;
 
     public DriverService(
-        DriverRepository driverRepository,
-        CollegeRepository collegeRepository,
-        PasswordEncoder passwordEncoder
-    ){
+            DriverRepository driverRepository,
+            CollegeRepository collegeRepository,
+            PasswordEncoder passwordEncoder
+    ) {
         this.driverRepository = driverRepository;
         this.collegeRepository = collegeRepository;
         this.passwordEncoder = passwordEncoder;
     }
 
     @Transactional(readOnly = true)
-    public Page<DriverResponse> listDrivers(Long collegeId, int page, int size){
+    public Page<DriverResponse> listDrivers(Long collegeId, int page, int size) {
         int safePage = Math.max(0, page);
         int safeSize = Math.min(100, Math.max(1, size));
         return driverRepository.findByCollegeId(
-            collegeId, PageRequest.of(safePage, safeSize, Sort.by("id").ascending())
+                collegeId, PageRequest.of(safePage, safeSize, Sort.by("id").ascending())
         ).map(DriverResponse::from);
     }
 
     @Transactional
-    public DriverResponse createDriver(Long collegeId, String loginId, String name, String password, LocalDate dob){
-
-        if(loginId == null || loginId.isBlank() || name == null || name.isBlank() || password == null || password.isBlank() || dob == null){
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "loginId, name, password, and dob are required");
+    public DriverResponse createDriver(
+            Long collegeId,
+            String email,
+            String name,
+            String loginId,
+            String password,
+            LocalDate dob
+    ) {
+        if (email == null || email.isBlank() || name == null || name.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "email and name are required");
         }
 
-        if(driverRepository.existsByLoginIdIgnoreCase(loginId.trim())){
+        String cleanEmail = email.trim().toLowerCase();
+        if (driverRepository.existsByEmailIgnoreCase(cleanEmail)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Driver email already exists");
+        }
+
+        if (loginId != null && !loginId.isBlank() && driverRepository.existsByLoginIdIgnoreCase(loginId.trim())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Driver ID already exists");
         }
-        College college = collegeRepository.findById(collegeId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "College not found"));
+
+        College college = collegeRepository.findById(collegeId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "College not found"));
 
         Driver driver = new Driver();
         driver.setCollege(college);
-        driver.setLoginId(loginId.trim());
+        driver.setEmail(cleanEmail);
         driver.setName(name.trim());
-        driver.setPasswordHash(passwordEncoder.encode(password));
+        if (loginId != null && !loginId.isBlank()) {
+            driver.setLoginId(loginId.trim());
+        }
+        if (password != null && !password.isBlank()) {
+            driver.setPasswordHash(passwordEncoder.encode(password));
+        }
         driver.setDob(dob);
-        driver.setMustChangePassword(true);
+        driver.setMustChangePassword(false);
         return DriverResponse.from(driverRepository.save(driver));
     }
 
     @Transactional
-    public DriverResponse resetPassword(Long id, String newPassword, AuthUser user){
-        if(newPassword == null || newPassword.isBlank()){
+    public DriverResponse resetPassword(Long id, String newPassword, AuthUser user) {
+        if (newPassword == null || newPassword.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "newPassword is required");
         }
         Driver driver = driverRepository.findById(id)
@@ -81,29 +97,32 @@ public class DriverService{
     }
 
     @Transactional
-    public DriverResponse setActive(Long id, boolean active, AuthUser user){
+    public DriverResponse setActive(Long id, boolean active, AuthUser user) {
         Driver driver = driverRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
         user.assertCollegeAccess(driver.getCollege().getId());
         driver.setActive(active);
         return DriverResponse.from(driverRepository.save(driver));
     }
+
     public record DriverResponse(
-        Long id,
-        Long collegeId,
-        String loginId,
-        String name,
-        boolean mustChangePassword,
-        boolean active 
-    ){
-        public static DriverResponse from(Driver d){
+            Long id,
+            Long collegeId,
+            String email,
+            String loginId,
+            String name,
+            boolean mustChangePassword,
+            boolean active
+    ) {
+        public static DriverResponse from(Driver d) {
             return new DriverResponse(
-                d.getId(),
-                d.getCollege().getId(),
-                d.getLoginId(),
-                d.getName(),
-                d.isMustChangePassword(),
-                d.isActive()
+                    d.getId(),
+                    d.getCollege().getId(),
+                    d.getEmail(),
+                    d.getLoginId(),
+                    d.getName(),
+                    d.isMustChangePassword(),
+                    d.isActive()
             );
         }
     }
