@@ -109,6 +109,8 @@ export const en = {
   bugDescriptionRequired: "Please describe the issue before submitting",
   bugSentTitle: "Report Sent!",
   bugSentSubtitle: "Thank you. Our team will check this soon.",
+  otpHeading: "Enter your OTP number",
+  googleFailed: "Google sign-in failed. Please try again",
 } as const;
 
 export type TranslationKey = keyof typeof en;

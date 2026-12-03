@@ -111,4 +111,6 @@ export const ta: Record<TranslationKey, string> = {
   bugDescriptionRequired: "அனுப்பும் முன் பிரச்சனையை விவரிக்கவும்",
   bugSentTitle: "புகார் அனுப்பப்பட்டது!",
   bugSentSubtitle: "நன்றி. எங்கள் குழு விரைவில் இதைச் சரிபார்க்கும்.",
+  otpHeading: "உங்கள் OTP எண்ணை உள்ளிடவும்",
+  googleFailed: "Google உள்நுழைவு தோல்வியடைந்தது. மீண்டும் முயற்சிக்கவும்",
 };

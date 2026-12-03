@@ -1,4 +1,4 @@
-import { apiRequest, saveAuth } from "./client";
+import { apiRequest, getDeviceId, saveAuth } from "./client";
 
 export type DriverLoginResponse = {
   token: string;
@@ -16,14 +16,14 @@ export async function sendDriverOtp(email: string): Promise<void> {
 
 export async function verifyDriverOtp(
   email: string,
-  code: string,
-  deviceId?: string
+  code: string
 ): Promise<DriverLoginResponse> {
+  const deviceId = await getDeviceId();
   const res = await apiRequest<DriverLoginResponse>(
     "/api/v1/auth/driver/verify-otp",
     {
       method: "POST",
-      body: { email, code, deviceId: deviceId ?? "android-device" },
+      body: { email, code, deviceId },
     }
   );
   await saveAuth(res.token, { driverId: res.driverId, name: res.name });
@@ -31,14 +31,14 @@ export async function verifyDriverOtp(
 }
 
 export async function loginDriverGoogle(
-  idToken: string,
-  deviceId?: string
+  idToken: string
 ): Promise<DriverLoginResponse> {
+  const deviceId = await getDeviceId();
   const res = await apiRequest<DriverLoginResponse>(
     "/api/v1/auth/driver/google",
     {
       method: "POST",
-      body: { idToken, deviceId: deviceId ?? "android-device" },
+      body: { idToken, deviceId },
     }
   );
   await saveAuth(res.token, { driverId: res.driverId, name: res.name });

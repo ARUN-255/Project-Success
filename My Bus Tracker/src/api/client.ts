@@ -1,9 +1,11 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { router } from "expo-router";
+import * as SecureStore from "expo-secure-store";
 
 export const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? "";
 
 const TOKEN_KEY = "my_bus_tracker_token";
 const DRIVER_KEY = "my_bus_tracker_driver";
+const DEVICE_ID_KEY = "my_bus_tracker_device_id";
 
 export type StoredDriver = {
   driverId: number;
@@ -18,17 +20,39 @@ export class ApiError extends Error {
   }
 }
 
+let stopTrackingHandler: (() => Promise<void>) | null = null;
+
+export function registerStopTracking(fn: () => Promise<void>) {
+  stopTrackingHandler = fn;
+}
+
+function generateUuidV4(): string {
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === "x" ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+export async function getDeviceId(): Promise<string> {
+  const existing = await SecureStore.getItemAsync(DEVICE_ID_KEY);
+  if (existing) return existing;
+  const created = generateUuidV4();
+  await SecureStore.setItemAsync(DEVICE_ID_KEY, created);
+  return created;
+}
+
 export async function saveAuth(token: string, driver: StoredDriver) {
-  await AsyncStorage.setItem(TOKEN_KEY, token);
-  await AsyncStorage.setItem(DRIVER_KEY, JSON.stringify(driver));
+  await SecureStore.setItemAsync(TOKEN_KEY, token);
+  await SecureStore.setItemAsync(DRIVER_KEY, JSON.stringify(driver));
 }
 
 export async function getToken(): Promise<string | null> {
-  return AsyncStorage.getItem(TOKEN_KEY);
+  return SecureStore.getItemAsync(TOKEN_KEY);
 }
 
 export async function getStoredDriver(): Promise<StoredDriver | null> {
-  const raw = await AsyncStorage.getItem(DRIVER_KEY);
+  const raw = await SecureStore.getItemAsync(DRIVER_KEY);
   if (!raw) return null;
   try {
     return JSON.parse(raw) as StoredDriver;
@@ -38,8 +62,8 @@ export async function getStoredDriver(): Promise<StoredDriver | null> {
 }
 
 export async function clearAuth() {
-  await AsyncStorage.removeItem(TOKEN_KEY);
-  await AsyncStorage.removeItem(DRIVER_KEY);
+  await SecureStore.deleteItemAsync(TOKEN_KEY);
+  await SecureStore.deleteItemAsync(DRIVER_KEY);
 }
 
 export async function apiRequest<T>(
@@ -57,15 +81,30 @@ export async function apiRequest<T>(
     }
   }
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 10000);
+
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
       method: options.method ?? "GET",
       headers,
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      signal: controller.signal,
     });
   } catch {
     throw new ApiError(0, "NETWORK_ERROR");
+  } finally {
+    clearTimeout(timeoutId);
+  }
+
+  if (response.status === 401 && options.auth) {
+    await clearAuth();
+    if (stopTrackingHandler) {
+      await stopTrackingHandler().catch(() => {});
+    }
+    router.replace("/login");
+    throw new ApiError(401, "Unauthorized");
   }
 
   const text = await response.text();

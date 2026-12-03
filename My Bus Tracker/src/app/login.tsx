@@ -1,9 +1,9 @@
+import { type ComponentRef, useEffect, useRef, useState } from "react";
 import {
   GoogleSignin,
   isCancelledResponse,
 } from "@react-native-google-signin/google-signin";
 import { useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
 import {
   Image,
   KeyboardAvoidingView,
@@ -36,7 +36,7 @@ export default function LoginScreen() {
   const [loadingGoogle, setLoadingGoogle] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const otpInputRef = useRef<TextInput>(null);
+  const otpInputRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   useEffect(() => {
     if (GOOGLE_WEB_CLIENT_ID) {
