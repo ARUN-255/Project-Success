@@ -1,6 +1,7 @@
 import { AntDesign } from "@expo/vector-icons";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
-import { buttonMetrics, colors, spacing, typography } from "@/theme";
+import { buttonMetrics, colors, spacing } from "@/theme";
+import { playTap } from "@/utils/feedback";
 
 type GoogleButtonProps = {
   label: string;
@@ -19,7 +20,10 @@ export function GoogleButton({
 
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => {
+        playTap();
+        onPress();
+      }}
       disabled={isDisabled}
       style={({ pressed }) => [
         styles.button,

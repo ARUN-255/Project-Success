@@ -1,4 +1,7 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { apiRequest } from "./client";
+
+const LAST_ROUTE_KEY = "my_bus_tracker_last_route_id";
 
 type RawRoute = {
   id: number;
@@ -35,6 +38,16 @@ export type RouteStop = {
   morningTime: string;
   eveningTime: string;
 };
+
+export async function saveLastRouteId(routeId: number) {
+  await AsyncStorage.setItem(LAST_ROUTE_KEY, String(routeId));
+}
+
+export async function getLastRouteId(): Promise<number | null> {
+  const raw = await AsyncStorage.getItem(LAST_ROUTE_KEY);
+  const parsed = raw ? Number(raw) : NaN;
+  return Number.isNaN(parsed) ? null : parsed;
+}
 
 export async function fetchRoutesWithBuses(): Promise<RouteWithBus[]> {
   const [routes, busesResponse] = await Promise.all([
@@ -76,4 +89,17 @@ export async function fetchRouteStops(
     `/api/v1/routes/${routeId}/stops?evening=${evening}`,
     { auth: true }
   );
+}
+
+export async function fetchRequestCount(routeId: number): Promise<number> {
+  try {
+    const res = await apiRequest<number | { count?: number; requestCount?: number }>(
+      `/api/v1/requests/count?routeId=${routeId}`,
+      { auth: true }
+    );
+    if (typeof res === "number") return res;
+    return res?.count ?? res?.requestCount ?? 0;
+  } catch {
+    return 0;
+  }
 }

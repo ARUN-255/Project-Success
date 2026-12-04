@@ -1,24 +1,36 @@
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import * as Location from "expo-location";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
+  Animated,
+  BackHandler,
   FlatList,
+  Image,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 import {
+  saveActiveTripMeta,
   setLocationListener,
   startBackgroundTracking,
   stopBackgroundTracking,
 } from "@/api/locationTask";
-import { fetchRouteStops, type RouteStop } from "@/api/routes";
-import { getActiveTrip } from "@/api/trips";
+import {
+  fetchRequestCount,
+  fetchRouteStops,
+  type RouteStop,
+} from "@/api/routes";
+import { endTrip, getActiveTrip } from "@/api/trips";
+import { PrimaryButton } from "@/components/PrimaryButton";
 import { useLanguage } from "@/i18n";
 import { buttonMetrics, colors, radius, spacing, typography } from "@/theme";
+import { playSuccess, playTap } from "@/utils/feedback";
 
 function distanceMeters(
   lat1: number,
@@ -47,6 +59,20 @@ function formatTimeShort(raw: string): string {
   return `${h12}:${m} ${suffix}`;
 }
 
+function formatDateEta(msFromNow: number): string {
+  const d = new Date(Date.now() + msFromNow);
+  const h = d.getHours();
+  const m = String(d.getMinutes()).padStart(2, "0");
+  const suffix = h >= 12 ? "PM" : "AM";
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${m} ${suffix}`;
+}
+
+function formatDistance(meters: number): string {
+  if (meters < 1000) return `${Math.round(meters)} m`;
+  return `${(meters / 1000).toFixed(1)} km`;
+}
+
 export default function TripRunningScreen() {
   const router = useRouter();
   const { t } = useLanguage();
@@ -65,18 +91,195 @@ export default function TripRunningScreen() {
 
   const [stops, setStops] = useState<RouteStop[]>([]);
   const [loadingStops, setLoadingStops] = useState(true);
-  const [currentStopIdx, setCurrentStopIdx] = useState(0);
+  const [nextStopIdx, setNextStopIdx] = useState(0);
   const [atStop, setAtStop] = useState(false);
+  const [reachedFinal, setReachedFinal] = useState(false);
+  const [busCoords, setBusCoords] = useState<{
+    lat: number;
+    lon: number;
+    avgSpeedMps: number;
+  } | null>(null);
   const [gpsOk, setGpsOk] = useState(true);
   const [elapsedSec, setElapsedSec] = useState(0);
+  const [finishing, setFinishing] = useState(false);
+  const [keepAwake, setKeepAwake] = useState(false);
+  const [waitingCount, setWaitingCount] = useState(0);
 
+  const flatListRef = useRef<FlatList<RouteStop>>(null);
+  const stopsRef = useRef<RouteStop[]>([]);
+  const nextStopIdxRef = useRef(0);
+  const arrivedAtStopRef = useRef(false);
   const autoEndedHandled = useRef(false);
+  const speedHistoryRef = useRef<number[]>([]);
+
+  const livePulse = useRef(new Animated.Value(1)).current;
+  const destScale = useRef(new Animated.Value(0.4)).current;
+
+  useEffect(() => {
+    stopsRef.current = stops;
+  }, [stops]);
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(livePulse, {
+          toValue: 0.25,
+          duration: 700,
+          useNativeDriver: true,
+        }),
+        Animated.timing(livePulse, {
+          toValue: 1,
+          duration: 700,
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [livePulse]);
+
+  useEffect(() => {
+    if (!reachedFinal) return;
+    playSuccess();
+    Animated.spring(destScale, {
+      toValue: 1,
+      friction: 5,
+      useNativeDriver: true,
+    }).start();
+  }, [reachedFinal, destScale]);
+
+  useEffect(() => {
+    saveActiveTripMeta({
+      tripId,
+      routeId,
+      name: params.name,
+      busNumber: params.busNumber,
+      tripType: params.tripType,
+      startedAt: params.startedAt,
+    });
+  }, [tripId, routeId, params.name, params.busNumber, params.tripType, params.startedAt]);
+
+  useEffect(() => {
+    if (keepAwake) {
+      activateKeepAwakeAsync("trip-running").catch(() => {});
+    } else {
+      deactivateKeepAwake("trip-running").catch(() => {});
+    }
+    return () => {
+      deactivateKeepAwake("trip-running").catch(() => {});
+    };
+  }, [keepAwake]);
+
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        Alert.alert(t("endTripConfirmTitle"), t("tripActiveBackAlert"));
+        return true;
+      });
+      return () => sub.remove();
+    }, [t])
+  );
+
+  useEffect(() => {
+    if (stops.length > 0 && nextStopIdx < stops.length) {
+      try {
+        flatListRef.current?.scrollToIndex({
+          index: nextStopIdx,
+          animated: true,
+          viewPosition: 0.35,
+        });
+      } catch {
+        // ignore if list not laid out yet
+      }
+    }
+  }, [nextStopIdx, stops.length]);
+
+  const handlePositionUpdate = useCallback(
+    (lat: number, lon: number, speedMps: number, ok: boolean, accuracy = 20) => {
+      setGpsOk(ok);
+      if (accuracy > 80) {
+        return;
+      }
+
+      if (speedMps > 1) {
+        speedHistoryRef.current = [...speedHistoryRef.current.slice(-4), speedMps];
+      }
+      const hist = speedHistoryRef.current;
+      const rawAvg =
+        hist.length > 0
+          ? hist.reduce((sum, s) => sum + s, 0) / hist.length
+          : 8.33;
+      const clampedSpeed = Math.min(20.8, Math.max(4.2, rawAvg));
+
+      setBusCoords({ lat, lon, avgSpeedMps: clampedSpeed });
+
+      const list = stopsRef.current;
+      if (list.length === 0) return;
+
+      let idx = nextStopIdxRef.current;
+      if (idx >= list.length) return;
+
+      const distToNext = distanceMeters(
+        lat,
+        lon,
+        list[idx].latitude,
+        list[idx].longitude
+      );
+
+      if (distToNext <= 150) {
+        if (idx === list.length - 1) {
+          setReachedFinal(true);
+          setAtStop(true);
+          return;
+        }
+        arrivedAtStopRef.current = true;
+        setAtStop(true);
+        return;
+      }
+
+      if (arrivedAtStopRef.current && distToNext > 200) {
+        idx = Math.min(list.length - 1, idx + 1);
+        nextStopIdxRef.current = idx;
+        arrivedAtStopRef.current = false;
+        setNextStopIdx(idx);
+        setAtStop(false);
+        return;
+      }
+
+      if (idx + 1 < list.length) {
+        const distToFollowing = distanceMeters(
+          lat,
+          lon,
+          list[idx + 1].latitude,
+          list[idx + 1].longitude
+        );
+        if (distToFollowing < distToNext * 0.6 && distToNext > 400) {
+          idx = idx + 1;
+          nextStopIdxRef.current = idx;
+          arrivedAtStopRef.current = false;
+          setNextStopIdx(idx);
+        }
+      }
+
+      setAtStop(false);
+    },
+    []
+  );
 
   useEffect(() => {
     fetchRouteStops(routeId, isEvening)
-      .then(setStops)
+      .then((data) => {
+        stopsRef.current = data;
+        setStops(data);
+      })
       .catch(() => setStops([]))
       .finally(() => setLoadingStops(false));
+
+    fetchRequestCount(routeId).then(setWaitingCount);
+    const reqTimer = setInterval(() => {
+      fetchRequestCount(routeId).then(setWaitingCount);
+    }, 60000);
+    return () => clearInterval(reqTimer);
   }, [routeId, isEvening]);
 
   useEffect(() => {
@@ -91,31 +294,11 @@ export default function TripRunningScreen() {
 
   useEffect(() => {
     let active = true;
+    let fgSub: Location.LocationSubscription | null = null;
 
     setLocationListener(({ latitude, longitude, ok }) => {
       if (!active) return;
-      setGpsOk(ok);
-      if (stops.length === 0) return;
-
-      let closestIdx = currentStopIdx;
-      let closestDist = Infinity;
-      stops.forEach((s, idx) => {
-        const d = distanceMeters(latitude, longitude, s.latitude, s.longitude);
-        if (d < closestDist) {
-          closestDist = d;
-          closestIdx = idx;
-        }
-      });
-
-      if (closestDist <= 120) {
-        setAtStop(true);
-        setCurrentStopIdx(closestIdx);
-      } else {
-        setAtStop(false);
-        if (closestIdx > currentStopIdx) {
-          setCurrentStopIdx(closestIdx);
-        }
-      }
+      handlePositionUpdate(latitude, longitude, 8.33, ok, 20);
     });
 
     startBackgroundTracking(
@@ -124,18 +307,38 @@ export default function TripRunningScreen() {
       `${params.name} • ${t("sharingLocation")}`
     ).catch(() => setGpsOk(false));
 
-    Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High })
-      .then(() => {
+    Location.watchPositionAsync(
+      {
+        accuracy: Location.Accuracy.High,
+        timeInterval: 3000,
+        distanceInterval: 5,
+      },
+      (pos) => {
         if (!active) return;
-        setGpsOk(true);
+        handlePositionUpdate(
+          pos.coords.latitude,
+          pos.coords.longitude,
+          pos.coords.speed ?? 0,
+          true,
+          pos.coords.accuracy ?? 20
+        );
+      }
+    )
+      .then((sub) => {
+        if (active) {
+          fgSub = sub;
+        } else {
+          sub.remove();
+        }
       })
       .catch(() => {});
 
     return () => {
       active = false;
       setLocationListener(null);
+      fgSub?.remove();
     };
-  }, [tripId, params.name, stops.length]);
+  }, [tripId, params.name, handlePositionUpdate, t]);
 
   useFocusEffect(
     useCallback(() => {
@@ -146,10 +349,14 @@ export default function TripRunningScreen() {
           if (!active || active.id !== tripId) {
             autoEndedHandled.current = true;
             await stopBackgroundTracking();
-            router.replace({
-              pathname: "/error",
-              params: { type: "auto-ended" },
-            });
+            if (nextStopIdxRef.current >= Math.max(0, stopsRef.current.length - 1)) {
+              setReachedFinal(true);
+            } else {
+              router.replace({
+                pathname: "/error",
+                params: { type: "auto-ended" },
+              });
+            }
           }
         } catch {
           // ignore transient network check
@@ -167,7 +374,34 @@ export default function TripRunningScreen() {
     return `${h}:${m}:${s}`;
   }, [elapsedSec]);
 
+  const etaMap = useMemo(() => {
+    const map = new Map<number, string>();
+    if (!busCoords || stops.length === 0 || nextStopIdx >= stops.length) {
+      return map;
+    }
+    const speed = busCoords.avgSpeedMps;
+    let cumMeters = distanceMeters(
+      busCoords.lat,
+      busCoords.lon,
+      stops[nextStopIdx].latitude,
+      stops[nextStopIdx].longitude
+    );
+    map.set(nextStopIdx, formatDateEta((cumMeters / speed) * 1000));
+
+    for (let i = nextStopIdx + 1; i < stops.length; i++) {
+      cumMeters += distanceMeters(
+        stops[i - 1].latitude,
+        stops[i - 1].longitude,
+        stops[i].latitude,
+        stops[i].longitude
+      );
+      map.set(i, formatDateEta((cumMeters / speed) * 1000));
+    }
+    return map;
+  }, [busCoords, stops, nextStopIdx]);
+
   const handleEndTrip = () => {
+    playTap();
     router.push({
       pathname: "/end-trip",
       params: {
@@ -179,23 +413,84 @@ export default function TripRunningScreen() {
     });
   };
 
+  const handleFinishDestination = async () => {
+    setFinishing(true);
+    try {
+      await endTrip(tripId);
+    } catch {
+      // already auto-ended
+    } finally {
+      await stopBackgroundTracking();
+      setFinishing(false);
+      router.replace("/routes");
+    }
+  };
+
+  if (reachedFinal) {
+    const finalStopName = stops[stops.length - 1]?.stopName ?? params.name;
+    return (
+      <View style={styles.screen}>
+        <View style={styles.destHeader}>
+          <Image
+            source={require("../../assets/images/logo.png")}
+            style={styles.logo}
+            resizeMode="contain"
+          />
+          <Text style={styles.destTitle}>{t("reachedDestinationTitle")}</Text>
+        </View>
+
+        <View style={styles.destSheet}>
+          <View style={styles.destInner}>
+            <Animated.View
+              style={[styles.destCircle, { transform: [{ scale: destScale }] }]}
+            >
+              <Ionicons name="checkmark" size={90} color="#FFFFFF" />
+            </Animated.View>
+            <Text style={styles.destSub}>{t("youHaveReached")}</Text>
+            <Text style={styles.destStopName}>{finalStopName}</Text>
+            <Text style={styles.destDuration}>
+              {t("durationLabel")} : {elapsedFormatted}
+            </Text>
+
+            <View style={styles.fullWidth}>
+              <PrimaryButton
+                label={t("finishTrip")}
+                onPress={handleFinishDestination}
+                loading={finishing}
+              />
+            </View>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
         <View style={styles.headerTopRow}>
-          <Text style={styles.routeTitle} numberOfLines={1}>
+          <Text style={styles.routeTitle} numberOfLines={2}>
             {params.name}
           </Text>
           <View style={styles.liveBadge}>
-            <View style={styles.liveDot} />
+            <Animated.View style={[styles.liveDot, { opacity: livePulse }]} />
             <Text style={styles.liveText}>{t("liveBadge")}</Text>
           </View>
         </View>
 
-        <Text style={styles.headerMeta}>
-          {t("busNoLabel")} : {params.busNumber} •{" "}
-          {isEvening ? t("eveningTrip") : t("morningTrip")} • {elapsedFormatted}
-        </Text>
+        <View style={styles.headerMetaRow}>
+          <Text style={styles.headerMeta}>
+            {t("busNoLabel")} : {params.busNumber} •{" "}
+            {isEvening ? t("eveningTrip") : t("morningTrip")} • {elapsedFormatted}
+          </Text>
+          {waitingCount > 0 ? (
+            <View style={styles.waitingPill}>
+              <Text style={styles.waitingText}>
+                {waitingCount} {t("studentsWaiting")}
+              </Text>
+            </View>
+          ) : null}
+        </View>
       </View>
 
       <View style={styles.sheet}>
@@ -219,34 +514,80 @@ export default function TripRunningScreen() {
               </View>
             ) : (
               <FlatList
+                ref={flatListRef}
                 data={stops}
                 keyExtractor={(item) => String(item.stopId)}
                 showsVerticalScrollIndicator={false}
+                onScrollToIndexFailed={() => {}}
                 renderItem={({ item, index }) => {
-                  const isPassed = index < currentStopIdx;
-                  const isCurrent = index === currentStopIdx;
-                  const timeStr = formatTimeShort(
+                  const isPassed = index < nextStopIdx;
+                  const isNext = index === nextStopIdx;
+                  const schedStr = formatTimeShort(
                     isEvening ? item.eveningTime : item.morningTime
                   );
+                  const etaStr = etaMap.get(index);
+
+                  const segMeters =
+                    index > 0
+                      ? distanceMeters(
+                          stops[index - 1].latitude,
+                          stops[index - 1].longitude,
+                          item.latitude,
+                          item.longitude
+                        )
+                      : 0;
+
+                  const rowHeight =
+                    segMeters > 5000 ? 112 : segMeters > 1000 ? 92 : 76;
+
+                  let distToThis: number | null = null;
+                  if (isNext && busCoords) {
+                    distToThis = distanceMeters(
+                      busCoords.lat,
+                      busCoords.lon,
+                      item.latitude,
+                      item.longitude
+                    );
+                  }
+
+                  const showMovingBusBetween =
+                    isNext && !atStop && index > 0;
 
                   return (
                     <View
                       style={[
                         styles.stopRow,
-                        isCurrent && styles.stopRowActive,
+                        { minHeight: rowHeight },
+                        isNext && styles.stopRowActive,
                       ]}
                     >
-                      <Text style={styles.timeText}>{timeStr}</Text>
+                      <View style={styles.timeColBox}>
+                        <Text style={styles.timeText}>{schedStr}</Text>
+                        {!isPassed && etaStr ? (
+                          <Text style={styles.etaText}>
+                            {t("etaPrefix")} {etaStr}
+                          </Text>
+                        ) : null}
+                      </View>
 
                       <View style={styles.trackCol}>
                         <View
                           style={[
                             styles.trackLineTop,
                             index === 0 && styles.trackHidden,
-                            (isPassed || isCurrent) && styles.trackLinePassed,
+                            (isPassed || isNext) && styles.trackLinePassed,
                           ]}
                         />
-                        {isCurrent ? (
+                        {showMovingBusBetween ? (
+                          <View style={styles.movingBusBadge}>
+                            <MaterialCommunityIcons
+                              name="bus"
+                              size={16}
+                              color={colors.textPrimary}
+                            />
+                          </View>
+                        ) : null}
+                        {isNext && atStop ? (
                           <View style={styles.busCircle}>
                             <MaterialCommunityIcons
                               name="bus"
@@ -259,6 +600,7 @@ export default function TripRunningScreen() {
                             style={[
                               styles.stopDot,
                               isPassed && styles.stopDotPassed,
+                              isNext && styles.stopDotNext,
                             ]}
                           />
                         )}
@@ -271,27 +613,31 @@ export default function TripRunningScreen() {
                         />
                       </View>
 
-                      <Text
-                        style={[
-                          styles.stopName,
-                          isCurrent && styles.stopNameActive,
-                          isPassed && styles.stopNamePassed,
-                        ]}
-                        numberOfLines={2}
-                      >
-                        {item.stopName}
-                      </Text>
+                      <View style={styles.stopTextCol}>
+                        <Text style={styles.stopName} numberOfLines={2}>
+                          {item.stopName}
+                        </Text>
+                        {isNext && distToThis !== null ? (
+                          <Text style={styles.distBadge}>
+                            {formatDistance(distToThis)} {t("awayLabel")}
+                          </Text>
+                        ) : index > 0 ? (
+                          <Text style={styles.segDistText}>
+                            {formatDistance(segMeters)}
+                          </Text>
+                        ) : null}
+                      </View>
 
                       <Text
                         style={[
                           styles.statusText,
                           isPassed && styles.statusPassed,
-                          isCurrent && styles.statusCurrent,
+                          isNext && styles.statusCurrent,
                         ]}
                       >
                         {isPassed
                           ? t("statusPassed")
-                          : isCurrent
+                          : isNext
                             ? atStop
                               ? t("statusAtStop")
                               : t("statusNext")
@@ -302,19 +648,64 @@ export default function TripRunningScreen() {
                 }}
               />
             )}
+
+            {!loadingStops && stops.length > 0 ? (
+              <Pressable
+                onPress={() => {
+                  playTap();
+                  try {
+                    flatListRef.current?.scrollToIndex({
+                      index: nextStopIdx,
+                      animated: true,
+                      viewPosition: 0.35,
+                    });
+                  } catch {
+                    // ignore
+                  }
+                }}
+                style={styles.jumpBusBtn}
+              >
+                <MaterialCommunityIcons
+                  name="bus"
+                  size={16}
+                  color={colors.textPrimary}
+                />
+                <Text style={styles.jumpBusText}>{t("jumpToBus")}</Text>
+              </Pressable>
+            ) : null}
           </View>
 
           <View style={styles.bottomArea}>
-            <View style={styles.gpsRow}>
-              <View
+            <View style={styles.statusRow}>
+              <View style={styles.gpsRow}>
+                <View
+                  style={[
+                    styles.gpsDot,
+                    gpsOk ? styles.gpsDotOk : styles.gpsDotWarn,
+                  ]}
+                />
+                <Text style={styles.gpsText}>
+                  {gpsOk ? t("sharingLocation") : t("retryingLocation")}
+                </Text>
+              </View>
+
+              <Pressable
+                onPress={() => {
+                  playTap();
+                  setKeepAwake((v) => !v);
+                }}
                 style={[
-                  styles.gpsDot,
-                  gpsOk ? styles.gpsDotOk : styles.gpsDotWarn,
+                  styles.awakePill,
+                  keepAwake && styles.awakePillActive,
                 ]}
-              />
-              <Text style={styles.gpsText}>
-                {gpsOk ? t("sharingLocation") : t("retryingLocation")}
-              </Text>
+              >
+                <Ionicons
+                  name={keepAwake ? "sunny" : "sunny-outline"}
+                  size={15}
+                  color={colors.textPrimary}
+                />
+                <Text style={styles.awakeText}>{t("keepScreenOn")}</Text>
+              </Pressable>
             </View>
 
             <Pressable
@@ -353,7 +744,9 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   routeTitle: {
-    ...typography.title,
+    fontSize: 19,
+    fontWeight: "700",
+    lineHeight: 24,
     color: colors.textPrimary,
     flex: 1,
   },
@@ -377,13 +770,31 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: "#FFFFFF",
   },
-  headerMeta: {
+  headerMetaRow: {
     width: "100%",
     maxWidth: 420,
-    fontSize: 15,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 4,
+    gap: 8,
+  },
+  headerMeta: {
+    fontSize: 14,
     fontWeight: "600",
     color: colors.textPrimary,
-    marginTop: 4,
+    flex: 1,
+  },
+  waitingPill: {
+    backgroundColor: colors.surface,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  waitingText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: colors.textPrimary,
   },
   sheet: {
     flex: 1,
@@ -413,7 +824,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: colors.textPrimary,
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.sm,
     paddingVertical: 10,
   },
   colHeader: {
@@ -422,14 +833,14 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
   },
   timeCol: {
-    width: 72,
+    width: 64,
   },
   stopCol: {
     flex: 1,
-    paddingLeft: 32,
+    paddingLeft: 34,
   },
   statusCol: {
-    width: 68,
+    width: 58,
     textAlign: "right",
   },
   loadingBox: {
@@ -440,19 +851,27 @@ const styles = StyleSheet.create({
   stopRow: {
     flexDirection: "row",
     alignItems: "center",
-    minHeight: 68,
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.sm,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
   stopRowActive: {
     backgroundColor: "#FFFBEB",
   },
+  timeColBox: {
+    width: 64,
+    justifyContent: "center",
+  },
   timeText: {
-    width: 72,
-    fontSize: 13,
-    fontWeight: "600",
+    fontSize: 12,
+    fontWeight: "700",
     color: colors.textSecondary,
+  },
+  etaText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: colors.success,
+    marginTop: 2,
   },
   trackCol: {
     width: 34,
@@ -476,6 +895,19 @@ const styles = StyleSheet.create({
   trackHidden: {
     backgroundColor: "transparent",
   },
+  movingBusBadge: {
+    position: "absolute",
+    top: 6,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: colors.brand,
+    borderWidth: 1.5,
+    borderColor: colors.textPrimary,
+    justifyContent: "center",
+    alignItems: "center",
+    zIndex: 2,
+  },
   stopDot: {
     width: 14,
     height: 14,
@@ -488,6 +920,10 @@ const styles = StyleSheet.create({
     borderColor: colors.success,
     backgroundColor: colors.success,
   },
+  stopDotNext: {
+    borderColor: colors.brand,
+    backgroundColor: "#FEF3C7",
+  },
   busCircle: {
     width: 28,
     height: 28,
@@ -498,21 +934,30 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
-  stopName: {
+  stopTextCol: {
     flex: 1,
-    fontSize: 16,
-    fontWeight: "600",
-    color: colors.textPrimary,
     paddingHorizontal: 8,
+    justifyContent: "center",
   },
-  stopNameActive: {
+  stopName: {
+    fontSize: 15,
     fontWeight: "700",
+    color: colors.textPrimary,
   },
-  stopNamePassed: {
+  distBadge: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#B45309",
+    marginTop: 2,
+  },
+  segDistText: {
+    fontSize: 11,
+    fontWeight: "500",
     color: colors.textMuted,
+    marginTop: 2,
   },
   statusText: {
-    width: 68,
+    width: 58,
     fontSize: 12,
     fontWeight: "700",
     textAlign: "right",
@@ -523,14 +968,40 @@ const styles = StyleSheet.create({
   statusCurrent: {
     color: "#B45309",
   },
+  jumpBusBtn: {
+    position: "absolute",
+    right: 12,
+    bottom: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: colors.brand,
+    borderWidth: 1.5,
+    borderColor: colors.textPrimary,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    elevation: 4,
+  },
+  jumpBusText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.textPrimary,
+  },
   bottomArea: {
     gap: spacing.sm,
+  },
+  statusRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
   },
   gpsRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
+    gap: 6,
+    flex: 1,
   },
   gpsDot: {
     width: 10,
@@ -544,9 +1015,29 @@ const styles = StyleSheet.create({
     backgroundColor: colors.warning,
   },
   gpsText: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: "600",
     color: colors.textSecondary,
+  },
+  awakePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.inputBorder,
+    backgroundColor: colors.background,
+  },
+  awakePillActive: {
+    backgroundColor: "#FEF3C7",
+    borderColor: colors.brand,
+  },
+  awakeText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.textPrimary,
   },
   endButton: {
     width: "100%",
@@ -564,5 +1055,67 @@ const styles = StyleSheet.create({
   endButtonText: {
     ...typography.button,
     color: "#FFFFFF",
+  },
+  destHeader: {
+    alignItems: "center",
+    paddingTop: 48,
+    paddingBottom: spacing.lg,
+    paddingHorizontal: spacing.lg,
+  },
+  logo: {
+    width: 96,
+    height: 96,
+    borderRadius: radius.md,
+    marginBottom: spacing.sm,
+  },
+  destTitle: {
+    ...typography.title,
+    color: colors.textPrimary,
+    textAlign: "center",
+  },
+  destSheet: {
+    flex: 1,
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xl,
+    alignItems: "center",
+  },
+  destInner: {
+    width: "100%",
+    maxWidth: 420,
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  destCircle: {
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+    backgroundColor: colors.success,
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: spacing.lg,
+  },
+  destSub: {
+    ...typography.body,
+    color: colors.textSecondary,
+    textAlign: "center",
+  },
+  destStopName: {
+    ...typography.title,
+    color: colors.textPrimary,
+    textAlign: "center",
+    marginTop: 4,
+    marginBottom: spacing.sm,
+  },
+  destDuration: {
+    ...typography.subtitle,
+    color: colors.textSecondary,
+    marginBottom: spacing.xl,
+  },
+  fullWidth: {
+    width: "100%",
   },
 });

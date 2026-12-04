@@ -21,6 +21,7 @@ import {
   getStoredDriver,
   type StoredDriver,
 } from "@/api/client";
+import { saveLastRouteId } from "@/api/routes";
 import { startTrip } from "@/api/trips";
 import { useLanguage } from "@/i18n";
 import { buttonMetrics, colors, radius, spacing, typography } from "@/theme";
@@ -155,6 +156,7 @@ export default function StartTripScreen() {
     const launchTrip = async () => {
       try {
         const trip = await startTrip(Number(params.routeId));
+        await saveLastRouteId(trip.routeId);
         setTimeout(() => {
           if (!cancelled) {
             router.replace({

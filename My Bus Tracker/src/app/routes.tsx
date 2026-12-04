@@ -1,10 +1,9 @@
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { GoogleSignin } from "@react-native-google-signin/google-signin";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Image,
   Pressable,
@@ -15,16 +14,29 @@ import {
   View,
 } from "react-native";
 import { clearAuth } from "@/api/client";
-import { fetchRoutesWithBuses, type RouteWithBus } from "@/api/routes";
+import {
+  type ActiveTripMeta,
+  clearActiveTripMeta,
+  getActiveTripMeta,
+} from "@/api/locationTask";
+import {
+  fetchRoutesWithBuses,
+  getLastRouteId,
+  type RouteWithBus,
+} from "@/api/routes";
+import { getActiveTrip } from "@/api/trips";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { useLanguage } from "@/i18n";
 import { colors, radius, spacing, typography } from "@/theme";
+import { playTap } from "@/utils/feedback";
 
 export default function RoutesScreen() {
   const router = useRouter();
   const { clearLanguage, t } = useLanguage();
 
   const [routes, setRoutes] = useState<RouteWithBus[]>([]);
+  const [lastRouteId, setLastRouteId] = useState<number | null>(null);
+  const [resumableTrip, setResumableTrip] = useState<ActiveTripMeta | null>(null);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -39,8 +51,12 @@ export default function RoutesScreen() {
       }
       setError(null);
       try {
-        const data = await fetchRoutesWithBuses();
+        const [data, lastId] = await Promise.all([
+          fetchRoutesWithBuses(),
+          getLastRouteId(),
+        ]);
         setRoutes(data);
+        setLastRouteId(lastId);
       } catch {
         setError(t("noNetwork"));
       } finally {
@@ -55,29 +71,65 @@ export default function RoutesScreen() {
     loadRoutes();
   }, [loadRoutes]);
 
-  const filteredRoutes = useMemo(() => {
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      const checkResumable = async () => {
+        const meta = await getActiveTripMeta();
+        if (!meta || !active) {
+          if (active) setResumableTrip(null);
+          return;
+        }
+        try {
+          const live = await getActiveTrip(meta.routeId);
+          if (active && live && live.id === meta.tripId) {
+            setResumableTrip(meta);
+          } else {
+            await clearActiveTripMeta();
+            if (active) setResumableTrip(null);
+          }
+        } catch {
+          if (active) setResumableTrip(meta);
+        }
+      };
+      checkResumable();
+      return () => {
+        active = false;
+      };
+    }, [])
+  );
+
+  const sortedAndFilteredRoutes = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return routes;
-    return routes.filter(
-      (r) =>
-        r.name.toLowerCase().includes(q) ||
-        r.busNumber.toLowerCase().includes(q) ||
-        r.registrationNumber.toLowerCase().includes(q)
+    const base = !q
+      ? routes
+      : routes.filter(
+          (r) =>
+            r.name.toLowerCase().includes(q) ||
+            r.busNumber.toLowerCase().includes(q) ||
+            r.registrationNumber.toLowerCase().includes(q)
+        );
+    if (!lastRouteId) return base;
+    return [...base].sort((a, b) =>
+      a.id === lastRouteId ? -1 : b.id === lastRouteId ? 1 : 0
     );
-  }, [routes, search]);
+  }, [routes, search, lastRouteId]);
 
   const handleChangeLanguage = async () => {
+    playTap();
     await clearLanguage();
     router.replace("/language");
   };
 
   const handleLogout = async () => {
+    playTap();
     await clearAuth();
     await GoogleSignin.signOut().catch(() => {});
     router.replace("/login");
   };
 
   const handleSelectRoute = (item: RouteWithBus) => {
+    playTap();
     router.push({
       pathname: "/start-trip",
       params: {
@@ -91,6 +143,22 @@ export default function RoutesScreen() {
     });
   };
 
+  const handleResumeTrip = () => {
+    if (!resumableTrip) return;
+    playTap();
+    router.replace({
+      pathname: "/trip",
+      params: {
+        tripId: String(resumableTrip.tripId),
+        routeId: String(resumableTrip.routeId),
+        name: resumableTrip.name,
+        busNumber: resumableTrip.busNumber,
+        tripType: resumableTrip.tripType,
+        startedAt: resumableTrip.startedAt,
+      },
+    });
+  };
+
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
@@ -99,7 +167,10 @@ export default function RoutesScreen() {
             <Ionicons name="language" size={20} color={colors.textPrimary} />
           </Pressable>
           <Pressable
-            onPress={() => router.push("/report-bug")}
+            onPress={() => {
+              playTap();
+              router.push("/report-bug");
+            }}
             style={styles.iconBtn}
           >
             <Ionicons name="bug-outline" size={20} color={colors.textPrimary} />
@@ -125,6 +196,24 @@ export default function RoutesScreen() {
 
       <View style={styles.sheet}>
         <View style={styles.sheetInner}>
+          {resumableTrip ? (
+            <Pressable
+              onPress={handleResumeTrip}
+              style={({ pressed }) => [
+                styles.resumeBanner,
+                pressed && styles.pressed,
+              ]}
+            >
+              <View style={styles.resumeLeft}>
+                <Text style={styles.resumeTitle}>{t("resumeActiveTrip")}</Text>
+                <Text style={styles.resumeSub} numberOfLines={1}>
+                  {resumableTrip.name} • {t("busNoLabel")} : {resumableTrip.busNumber}
+                </Text>
+              </View>
+              <Ionicons name="arrow-forward-circle" size={32} color="#FFFFFF" />
+            </Pressable>
+          ) : null}
+
           <View style={styles.searchBox}>
             <Ionicons name="search" size={22} color={colors.textPrimary} />
             <TextInput
@@ -136,6 +225,15 @@ export default function RoutesScreen() {
               autoCapitalize="none"
               autoCorrect={false}
             />
+            {search.length > 0 ? (
+              <Pressable onPress={() => setSearch("")} hitSlop={8}>
+                <Ionicons
+                  name="close-circle"
+                  size={20}
+                  color={colors.textMuted}
+                />
+              </Pressable>
+            ) : null}
           </View>
 
           {loading ? (
@@ -152,7 +250,7 @@ export default function RoutesScreen() {
             </View>
           ) : (
             <FlatList
-              data={filteredRoutes}
+              data={sortedAndFilteredRoutes}
               keyExtractor={(item) => String(item.id)}
               contentContainerStyle={styles.listContent}
               showsVerticalScrollIndicator={false}
@@ -187,7 +285,12 @@ export default function RoutesScreen() {
                   />
 
                   <View style={styles.routeInfo}>
-                    <Text style={styles.routeName} numberOfLines={1}>
+                    {item.id === lastRouteId ? (
+                      <View style={styles.lastUsedPill}>
+                        <Text style={styles.lastUsedText}>{t("lastUsed")}</Text>
+                      </View>
+                    ) : null}
+                    <Text style={styles.routeName} numberOfLines={2}>
                       {item.name}
                     </Text>
                     <Text style={styles.metaText}>
@@ -270,6 +373,34 @@ const styles = StyleSheet.create({
     maxWidth: 420,
     flex: 1,
   },
+  resumeBanner: {
+    backgroundColor: colors.success,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    marginBottom: spacing.md,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.sm,
+  },
+  resumeLeft: {
+    flex: 1,
+  },
+  resumeTitle: {
+    fontSize: 17,
+    fontWeight: "700",
+    color: "#FFFFFF",
+  },
+  resumeSub: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#ECFDF5",
+    marginTop: 2,
+  },
+  pressed: {
+    opacity: 0.9,
+    transform: [{ scale: 0.98 }],
+  },
   searchBox: {
     flexDirection: "row",
     alignItems: "center",
@@ -313,6 +444,19 @@ const styles = StyleSheet.create({
   routeInfo: {
     flex: 1,
     gap: 2,
+  },
+  lastUsedPill: {
+    alignSelf: "flex-start",
+    backgroundColor: "#FEF3C7",
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    marginBottom: 2,
+  },
+  lastUsedText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#B45309",
   },
   routeName: {
     fontSize: 18,

@@ -111,6 +111,17 @@ export const en = {
   bugSentSubtitle: "Thank you. Our team will check this soon.",
   otpHeading: "Enter your OTP number",
   googleFailed: "Google sign-in failed. Please try again",
+  awayLabel: "away",
+  etaPrefix: "ETA",
+  reachedDestinationTitle: "Reached Destination!",
+  youHaveReached: "You have reached",
+  finishTrip: "Finish & End Trip",
+  resumeActiveTrip: "Resume Active Trip",
+  lastUsed: "Last Used",
+  keepScreenOn: "Keep Screen On",
+  tripActiveBackAlert: "Trip is still running. Tap End Trip to stop.",
+  studentsWaiting: "students waiting",
+  jumpToBus: "Bus",
 } as const;
 
 export type TranslationKey = keyof typeof en;

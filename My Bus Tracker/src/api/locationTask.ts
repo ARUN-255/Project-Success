@@ -5,6 +5,27 @@ import { ApiError, apiRequest, registerStopTracking } from "./client";
 
 export const DRIVER_LOCATION_TASK = "my-bus-tracker-driver-location";
 const ACTIVE_TRIP_ID_KEY = "my_bus_tracker_active_trip_id";
+const ACTIVE_TRIP_META_KEY = "my_bus_tracker_active_trip_meta";
+const PENDING_PINGS_KEY = "my_bus_tracker_pending_pings";
+const MAX_QUEUED_PINGS = 10;
+
+export type ActiveTripMeta = {
+  tripId: number;
+  routeId: number;
+  name: string;
+  busNumber: string;
+  tripType: "MORNING" | "EVENING";
+  startedAt: string;
+};
+
+type QueuedPing = {
+  tripId: number;
+  latitude: number;
+  longitude: number;
+  speedMps: number;
+  accuracy: number;
+  clientTimeMs: number;
+};
 
 type LocationListener = (loc: {
   latitude: number;
@@ -16,6 +37,70 @@ let activeListener: LocationListener | null = null;
 
 export function setLocationListener(listener: LocationListener | null) {
   activeListener = listener;
+}
+
+export async function saveActiveTripMeta(meta: ActiveTripMeta) {
+  await AsyncStorage.setItem(ACTIVE_TRIP_META_KEY, JSON.stringify(meta));
+}
+
+export async function getActiveTripMeta(): Promise<ActiveTripMeta | null> {
+  const raw = await AsyncStorage.getItem(ACTIVE_TRIP_META_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as ActiveTripMeta;
+  } catch {
+    return null;
+  }
+}
+
+export async function clearActiveTripMeta() {
+  await AsyncStorage.removeItem(ACTIVE_TRIP_META_KEY);
+}
+
+async function enqueuePing(ping: QueuedPing) {
+  try {
+    const raw = await AsyncStorage.getItem(PENDING_PINGS_KEY);
+    const list: QueuedPing[] = raw ? JSON.parse(raw) : [];
+    list.push(ping);
+    const trimmed = list.slice(-MAX_QUEUED_PINGS);
+    await AsyncStorage.setItem(PENDING_PINGS_KEY, JSON.stringify(trimmed));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+async function flushQueuedPings() {
+  try {
+    const raw = await AsyncStorage.getItem(PENDING_PINGS_KEY);
+    if (!raw) return;
+    const list: QueuedPing[] = JSON.parse(raw);
+    if (list.length === 0) return;
+
+    const remaining: QueuedPing[] = [];
+    for (let i = 0; i < list.length; i++) {
+      try {
+        await apiRequest<void>("/api/v1/locations/driver-ping", {
+          method: "POST",
+          auth: true,
+          body: list[i],
+        });
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          await AsyncStorage.removeItem(PENDING_PINGS_KEY);
+          throw err;
+        }
+        remaining.push(...list.slice(i));
+        break;
+      }
+    }
+    if (remaining.length === 0) {
+      await AsyncStorage.removeItem(PENDING_PINGS_KEY);
+    } else {
+      await AsyncStorage.setItem(PENDING_PINGS_KEY, JSON.stringify(remaining));
+    }
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) throw err;
+  }
 }
 
 export async function startBackgroundTracking(
@@ -45,6 +130,8 @@ export async function startBackgroundTracking(
 
 export async function stopBackgroundTracking() {
   await AsyncStorage.removeItem(ACTIVE_TRIP_ID_KEY);
+  await AsyncStorage.removeItem(PENDING_PINGS_KEY);
+  await clearActiveTripMeta();
   try {
     const running = await Location.hasStartedLocationUpdatesAsync(
       DRIVER_LOCATION_TASK
@@ -70,18 +157,21 @@ TaskManager.defineTask(DRIVER_LOCATION_TASK, async ({ data, error }) => {
   const tripId = rawTripId ? Number(rawTripId) : NaN;
   if (!tripId || Number.isNaN(tripId)) return;
 
+  const ping: QueuedPing = {
+    tripId,
+    latitude: latest.coords.latitude,
+    longitude: latest.coords.longitude,
+    speedMps: latest.coords.speed ?? 0,
+    accuracy: latest.coords.accuracy ?? 0,
+    clientTimeMs: Math.round(latest.timestamp),
+  };
+
   try {
+    await flushQueuedPings();
     await apiRequest<void>("/api/v1/locations/driver-ping", {
       method: "POST",
       auth: true,
-      body: {
-        tripId,
-        latitude: latest.coords.latitude,
-        longitude: latest.coords.longitude,
-        speedMps: latest.coords.speed ?? 0,
-        accuracy: latest.coords.accuracy ?? 0,
-        clientTimeMs: Math.round(latest.timestamp),
-      },
+      body: ping,
     });
     activeListener?.({
       latitude: latest.coords.latitude,
@@ -91,6 +181,8 @@ TaskManager.defineTask(DRIVER_LOCATION_TASK, async ({ data, error }) => {
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) {
       await stopBackgroundTracking();
+    } else if (err instanceof ApiError && err.status === 0) {
+      await enqueuePing(ping);
     }
     activeListener?.({
       latitude: latest.coords.latitude,

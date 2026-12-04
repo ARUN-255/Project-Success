@@ -1,5 +1,6 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text } from "react-native";
 import { buttonMetrics, colors, typography } from "@/theme";
+import { playTap } from "@/utils/feedback";
 
 type PrimaryButtonProps = {
   label: string;
@@ -18,7 +19,10 @@ export function PrimaryButton({
 
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => {
+        playTap();
+        onPress();
+      }}
       disabled={isDisabled}
       style={({ pressed }) => [
         styles.button,
