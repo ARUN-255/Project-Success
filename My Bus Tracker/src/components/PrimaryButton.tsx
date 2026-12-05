@@ -31,7 +31,7 @@ export function PrimaryButton({
       ]}
     >
       {loading ? (
-        <ActivityIndicator size="small" color={colors.textPrimary} />
+        <ActivityIndicator size="small" color={colors.onBrand} />
       ) : (
         <Text style={styles.label}>{label}</Text>
       )}
@@ -64,6 +64,6 @@ const styles = StyleSheet.create({
   },
   label: {
     ...typography.button,
-    color: colors.textPrimary,
+    color: colors.onBrand,
   },
 });

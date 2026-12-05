@@ -107,7 +107,7 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     ...typography.subtitle,
-    color: colors.textPrimary,
+    color: colors.onBrand,
     textAlign: "center",
   },
 });

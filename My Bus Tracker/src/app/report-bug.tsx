@@ -206,7 +206,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     ...typography.title,
-    color: colors.textPrimary,
+    color: colors.onBrand,
     textAlign: "center",
   },
   sheet: {

@@ -124,4 +124,5 @@ export const ta: Record<TranslationKey, string> = {
   tripActiveBackAlert: "பயணம் இன்னும் இயங்குகிறது. நிறுத்த 'பயணத்தை முடி' தட்டவும்.",
   studentsWaiting: "மாணவர்கள் காத்திருக்கின்றனர்",
   jumpToBus: "பேருந்து",
+  autoEndingIn: "பயணம் தானாக முடியும் நேரம்:",
 };

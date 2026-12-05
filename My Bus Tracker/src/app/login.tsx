@@ -292,7 +292,7 @@ const styles = StyleSheet.create({
   },
   welcomeText: {
     ...typography.title,
-    color: colors.textPrimary,
+    color: colors.onBrand,
     textAlign: "center",
   },
   sheet: {

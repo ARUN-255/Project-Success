@@ -122,6 +122,7 @@ export const en = {
   tripActiveBackAlert: "Trip is still running. Tap End Trip to stop.",
   studentsWaiting: "students waiting",
   jumpToBus: "Bus",
+  autoEndingIn: "Auto-ending trip in",
 } as const;
 
 export type TranslationKey = keyof typeof en;

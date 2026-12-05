@@ -27,7 +27,6 @@ import {
   type RouteStop,
 } from "@/api/routes";
 import { endTrip, getActiveTrip } from "@/api/trips";
-import { PrimaryButton } from "@/components/PrimaryButton";
 import { useLanguage } from "@/i18n";
 import { buttonMetrics, colors, radius, spacing, typography } from "@/theme";
 import { playSuccess, playTap } from "@/utils/feedback";
@@ -94,6 +93,7 @@ export default function TripRunningScreen() {
   const [nextStopIdx, setNextStopIdx] = useState(0);
   const [atStop, setAtStop] = useState(false);
   const [reachedFinal, setReachedFinal] = useState(false);
+  const [autoEndSeconds, setAutoEndSeconds] = useState(300);
   const [busCoords, setBusCoords] = useState<{
     lat: number;
     lon: number;
@@ -138,6 +138,20 @@ export default function TripRunningScreen() {
     return () => loop.stop();
   }, [livePulse]);
 
+  const handleFinishDestination = useCallback(async () => {
+    if (finishing) return;
+    setFinishing(true);
+    try {
+      await endTrip(tripId);
+    } catch {
+      // already auto-ended
+    } finally {
+      await stopBackgroundTracking();
+      setFinishing(false);
+      router.replace("/routes");
+    }
+  }, [finishing, tripId, router]);
+
   useEffect(() => {
     if (!reachedFinal) return;
     playSuccess();
@@ -146,7 +160,21 @@ export default function TripRunningScreen() {
       friction: 5,
       useNativeDriver: true,
     }).start();
-  }, [reachedFinal, destScale]);
+
+    setAutoEndSeconds(300);
+    const countdown = setInterval(() => {
+      setAutoEndSeconds((prev) => {
+        if (prev <= 1) {
+          clearInterval(countdown);
+          handleFinishDestination();
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(countdown);
+  }, [reachedFinal, destScale, handleFinishDestination]);
 
   useEffect(() => {
     saveActiveTripMeta({
@@ -226,12 +254,18 @@ export default function TripRunningScreen() {
         list[idx].longitude
       );
 
-      if (distToNext <= 150) {
-        if (idx === list.length - 1) {
+      // Final stop triggers ONLY within 20 meters
+      if (idx === list.length - 1) {
+        if (distToNext <= 20) {
           setReachedFinal(true);
           setAtStop(true);
-          return;
+        } else {
+          setAtStop(false);
         }
+        return;
+      }
+
+      if (distToNext <= 150) {
         arrivedAtStopRef.current = true;
         setAtStop(true);
         return;
@@ -374,6 +408,12 @@ export default function TripRunningScreen() {
     return `${h}:${m}:${s}`;
   }, [elapsedSec]);
 
+  const countdownFormatted = useMemo(() => {
+    const m = String(Math.floor(autoEndSeconds / 60)).padStart(2, "0");
+    const s = String(autoEndSeconds % 60).padStart(2, "0");
+    return `${m}:${s}`;
+  }, [autoEndSeconds]);
+
   const etaMap = useMemo(() => {
     const map = new Map<number, string>();
     if (!busCoords || stops.length === 0 || nextStopIdx >= stops.length) {
@@ -413,19 +453,6 @@ export default function TripRunningScreen() {
     });
   };
 
-  const handleFinishDestination = async () => {
-    setFinishing(true);
-    try {
-      await endTrip(tripId);
-    } catch {
-      // already auto-ended
-    } finally {
-      await stopBackgroundTracking();
-      setFinishing(false);
-      router.replace("/routes");
-    }
-  };
-
   if (reachedFinal) {
     const finalStopName = stops[stops.length - 1]?.stopName ?? params.name;
     return (
@@ -448,17 +475,37 @@ export default function TripRunningScreen() {
             </Animated.View>
             <Text style={styles.destSub}>{t("youHaveReached")}</Text>
             <Text style={styles.destStopName}>{finalStopName}</Text>
-            <Text style={styles.destDuration}>
-              {t("durationLabel")} : {elapsedFormatted}
-            </Text>
 
-            <View style={styles.fullWidth}>
-              <PrimaryButton
-                label={t("finishTrip")}
-                onPress={handleFinishDestination}
-                loading={finishing}
-              />
+            <View style={styles.countdownBox}>
+              <Text style={styles.countdownText}>
+                {t("autoEndingIn")} {countdownFormatted}
+              </Text>
             </View>
+
+            <View style={styles.gpsRowDest}>
+              <View style={[styles.gpsDot, gpsOk ? styles.gpsDotOk : styles.gpsDotWarn]} />
+              <Text style={styles.gpsText}>
+                {gpsOk ? t("sharingLocation") : t("retryingLocation")}
+              </Text>
+            </View>
+
+            <Pressable
+              onPress={() => {
+                playTap();
+                handleFinishDestination();
+              }}
+              disabled={finishing}
+              style={({ pressed }) => [
+                styles.endButton,
+                pressed && !finishing && styles.endButtonPressed,
+              ]}
+            >
+              {finishing ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <Text style={styles.endButtonText}>{t("endTrip")}</Text>
+              )}
+            </Pressable>
           </View>
         </View>
       </View>
@@ -541,7 +588,7 @@ export default function TripRunningScreen() {
                     segMeters > 5000 ? 112 : segMeters > 1000 ? 92 : 76;
 
                   let distToThis: number | null = null;
-                  if (isNext && busCoords) {
+                  if (isNext && !atStop && busCoords) {
                     distToThis = distanceMeters(
                       busCoords.lat,
                       busCoords.lon,
@@ -564,9 +611,7 @@ export default function TripRunningScreen() {
                       <View style={styles.timeColBox}>
                         <Text style={styles.timeText}>{schedStr}</Text>
                         {!isPassed && etaStr ? (
-                          <Text style={styles.etaText}>
-                            {t("etaPrefix")} {etaStr}
-                          </Text>
+                          <Text style={styles.etaText}>{etaStr}</Text>
                         ) : null}
                       </View>
 
@@ -617,13 +662,9 @@ export default function TripRunningScreen() {
                         <Text style={styles.stopName} numberOfLines={2}>
                           {item.stopName}
                         </Text>
-                        {isNext && distToThis !== null ? (
+                        {isNext && !atStop && distToThis !== null ? (
                           <Text style={styles.distBadge}>
                             {formatDistance(distToThis)} {t("awayLabel")}
-                          </Text>
-                        ) : index > 0 ? (
-                          <Text style={styles.segDistText}>
-                            {formatDistance(segMeters)}
                           </Text>
                         ) : null}
                       </View>
@@ -668,7 +709,7 @@ export default function TripRunningScreen() {
                 <MaterialCommunityIcons
                   name="bus"
                   size={16}
-                  color={colors.textPrimary}
+                  color={colors.onBrand}
                 />
                 <Text style={styles.jumpBusText}>{t("jumpToBus")}</Text>
               </Pressable>
@@ -702,9 +743,16 @@ export default function TripRunningScreen() {
                 <Ionicons
                   name={keepAwake ? "sunny" : "sunny-outline"}
                   size={15}
-                  color={colors.textPrimary}
+                  color={keepAwake ? colors.onBrand : colors.textPrimary}
                 />
-                <Text style={styles.awakeText}>{t("keepScreenOn")}</Text>
+                <Text
+                  style={[
+                    styles.awakeText,
+                    keepAwake && styles.awakeTextActive,
+                  ]}
+                >
+                  {t("keepScreenOn")}
+                </Text>
               </Pressable>
             </View>
 
@@ -747,7 +795,7 @@ const styles = StyleSheet.create({
     fontSize: 19,
     fontWeight: "700",
     lineHeight: 24,
-    color: colors.textPrimary,
+    color: colors.onBrand,
     flex: 1,
   },
   liveBadge: {
@@ -782,7 +830,7 @@ const styles = StyleSheet.create({
   headerMeta: {
     fontSize: 14,
     fontWeight: "600",
-    color: colors.textPrimary,
+    color: "#DBEAFE",
     flex: 1,
   },
   waitingPill: {
@@ -794,7 +842,7 @@ const styles = StyleSheet.create({
   waitingText: {
     fontSize: 11,
     fontWeight: "700",
-    color: colors.textPrimary,
+    color: colors.brand,
   },
   sheet: {
     flex: 1,
@@ -815,10 +863,11 @@ const styles = StyleSheet.create({
   timelineBox: {
     flex: 1,
     borderWidth: 1.5,
-    borderColor: colors.textPrimary,
+    borderColor: colors.inputBorder,
     borderRadius: radius.lg,
     overflow: "hidden",
     backgroundColor: colors.surface,
+    elevation: 2,
   },
   tableHeader: {
     flexDirection: "row",
@@ -833,14 +882,14 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
   },
   timeCol: {
-    width: 64,
+    width: 60,
   },
   stopCol: {
     flex: 1,
-    paddingLeft: 34,
+    paddingLeft: 32,
   },
   statusCol: {
-    width: 58,
+    width: 54,
     textAlign: "right",
   },
   loadingBox: {
@@ -856,10 +905,10 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   stopRowActive: {
-    backgroundColor: "#FFFBEB",
+    backgroundColor: colors.activeRow,
   },
   timeColBox: {
-    width: 64,
+    width: 60,
     justifyContent: "center",
   },
   timeText: {
@@ -890,7 +939,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.border,
   },
   trackLinePassed: {
-    backgroundColor: colors.success,
+    backgroundColor: colors.brand,
   },
   trackHidden: {
     backgroundColor: "transparent",
@@ -901,7 +950,7 @@ const styles = StyleSheet.create({
     width: 26,
     height: 26,
     borderRadius: 13,
-    backgroundColor: colors.brand,
+    backgroundColor: colors.accent,
     borderWidth: 1.5,
     borderColor: colors.textPrimary,
     justifyContent: "center",
@@ -917,18 +966,18 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   stopDotPassed: {
-    borderColor: colors.success,
-    backgroundColor: colors.success,
+    borderColor: colors.brand,
+    backgroundColor: colors.brand,
   },
   stopDotNext: {
     borderColor: colors.brand,
-    backgroundColor: "#FEF3C7",
+    backgroundColor: "#DBEAFE",
   },
   busCircle: {
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: colors.brand,
+    backgroundColor: colors.accent,
     borderWidth: 1.5,
     borderColor: colors.textPrimary,
     justifyContent: "center",
@@ -947,17 +996,11 @@ const styles = StyleSheet.create({
   distBadge: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#B45309",
-    marginTop: 2,
-  },
-  segDistText: {
-    fontSize: 11,
-    fontWeight: "500",
-    color: colors.textMuted,
+    color: colors.brand,
     marginTop: 2,
   },
   statusText: {
-    width: 58,
+    width: 54,
     fontSize: 12,
     fontWeight: "700",
     textAlign: "right",
@@ -966,7 +1009,7 @@ const styles = StyleSheet.create({
     color: colors.success,
   },
   statusCurrent: {
-    color: "#B45309",
+    color: colors.brand,
   },
   jumpBusBtn: {
     position: "absolute",
@@ -976,8 +1019,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 4,
     backgroundColor: colors.brand,
-    borderWidth: 1.5,
-    borderColor: colors.textPrimary,
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 999,
@@ -986,7 +1027,7 @@ const styles = StyleSheet.create({
   jumpBusText: {
     fontSize: 12,
     fontWeight: "700",
-    color: colors.textPrimary,
+    color: colors.onBrand,
   },
   bottomArea: {
     gap: spacing.sm,
@@ -1031,13 +1072,16 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   awakePillActive: {
-    backgroundColor: "#FEF3C7",
+    backgroundColor: colors.brand,
     borderColor: colors.brand,
   },
   awakeText: {
     fontSize: 12,
     fontWeight: "700",
     color: colors.textPrimary,
+  },
+  awakeTextActive: {
+    color: colors.onBrand,
   },
   endButton: {
     width: "100%",
@@ -1070,7 +1114,7 @@ const styles = StyleSheet.create({
   },
   destTitle: {
     ...typography.title,
-    color: colors.textPrimary,
+    color: colors.onBrand,
     textAlign: "center",
   },
   destSheet: {
@@ -1080,6 +1124,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: radius.sheet,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.xl,
+    paddingBottom: spacing.xl,
     alignItems: "center",
   },
   destInner: {
@@ -1090,9 +1135,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   destCircle: {
-    width: 150,
-    height: 150,
-    borderRadius: 75,
+    width: 140,
+    height: 140,
+    borderRadius: 70,
     backgroundColor: colors.success,
     justifyContent: "center",
     alignItems: "center",
@@ -1108,14 +1153,26 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     textAlign: "center",
     marginTop: 4,
-    marginBottom: spacing.sm,
+    marginBottom: spacing.md,
   },
-  destDuration: {
-    ...typography.subtitle,
-    color: colors.textSecondary,
+  countdownBox: {
+    backgroundColor: colors.activeRow,
+    borderWidth: 1,
+    borderColor: colors.brand,
+    borderRadius: 999,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    marginBottom: spacing.md,
+  },
+  countdownText: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: colors.brand,
+  },
+  gpsRowDest: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
     marginBottom: spacing.xl,
-  },
-  fullWidth: {
-    width: "100%",
   },
 });
