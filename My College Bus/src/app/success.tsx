@@ -2,6 +2,7 @@ import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Animated,
   BackHandler,
   Pressable,
@@ -11,6 +12,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
+import { getMyRoutePref } from "@/api/routes";
 import { getStudent } from "@/api/session";
 import { SunriseBackground } from "@/components/SunriseBackground";
 import { useLanguage } from "@/i18n";
@@ -45,6 +47,7 @@ export default function SuccessScreen() {
   const [firstName, setFirstName] = useState(
     signedInName.trim().split(/\s+/)[0] ?? ""
   );
+  const [checkingPref, setCheckingPref] = useState(false);
 
   const checkScale = useRef(new Animated.Value(0.4)).current;
   const confettiScale = useRef(new Animated.Value(0.3)).current;
@@ -106,9 +109,19 @@ export default function SuccessScreen() {
     }).start();
   };
 
-  const handleFindBus = () => {
+  const handleFindBus = async () => {
+    if (checkingPref) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    router.replace("/home");
+    setCheckingPref(true);
+    try {
+      const prefs = await getMyRoutePref();
+      const hasPref = prefs.some((p) => p.routeId && p.stopId);
+      router.replace(hasPref ? "/home" : "/route");
+    } catch {
+      router.replace("/home");
+    } finally {
+      setCheckingPref(false);
+    }
   };
 
   return (
@@ -180,15 +193,21 @@ export default function SuccessScreen() {
         >
           <Pressable
             onPress={handleFindBus}
-            onPressIn={() => animateBtn(0.97)}
+            disabled={checkingPref}
+            onPressIn={() => !checkingPref && animateBtn(0.97)}
             onPressOut={() => animateBtn(1)}
             accessibilityRole="button"
             accessibilityLabel={t("findMyBusBtn")}
+            accessibilityState={{ disabled: checkingPref, busy: checkingPref }}
             style={styles.findBtn}
           >
-            <Text style={[styles.findText, { fontFamily: bodyFont }]}>
-              {t("findMyBusBtn")}
-            </Text>
+            {checkingPref ? (
+              <ActivityIndicator size="small" color={colors.deepOrange} />
+            ) : (
+              <Text style={[styles.findText, { fontFamily: bodyFont }]}>
+                {t("findMyBusBtn")}
+              </Text>
+            )}
           </Pressable>
         </Animated.View>
       </SafeAreaView>

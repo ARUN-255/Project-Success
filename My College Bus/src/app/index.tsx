@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Circle, Defs, RadialGradient, Stop } from "react-native-svg";
+import { getMyRoutePref } from "@/api/routes";
 import { getToken } from "@/api/session";
 import { SunriseBackground } from "@/components/SunriseBackground";
 import { useLanguage } from "@/i18n";
@@ -52,7 +53,20 @@ export default function SplashScreen() {
       }
       const token = await getToken();
       if (cancelled) return;
-      router.replace(token ? "/home" : "/college");
+      if (!token) {
+        router.replace("/college");
+        return;
+      }
+      try {
+        const prefs = await getMyRoutePref();
+        if (cancelled) return;
+        const hasPref = prefs.some((p) => p.routeId && p.stopId);
+        router.replace(hasPref ? "/home" : "/route");
+      } catch {
+        if (!cancelled) {
+          router.replace("/home");
+        }
+      }
     }, 2000);
     return () => {
       cancelled = true;
