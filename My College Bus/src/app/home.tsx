@@ -80,6 +80,7 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const activeRouteIdRef = useRef<number | null>(null);
   const btnScale = useRef(new Animated.Value(1)).current;
   const bodyFont = lang === "ta" ? fonts.bodyTa : fonts.bodyEn;
 
@@ -92,97 +93,110 @@ export default function HomeScreen() {
     }).start();
   };
 
-  const fetchHomeData = useCallback(
-    async (silent = false) => {
-      if (!silent) setErrorMsg(null);
-      try {
-        const [student, prefs, routes, buses] = await Promise.all([
-          getStudent(),
-          getMyRoutePref(),
-          getRoutes(),
-          getBuses(),
-        ]);
+  const fetchHomeData = useCallback(async () => {
+    setErrorMsg(null);
+    try {
+      const [student, prefs, routes, buses] = await Promise.all([
+        getStudent(),
+        getMyRoutePref(),
+        getRoutes(),
+        getBuses(),
+      ]);
 
-        const pref =
-          prefs.find((p) => p.tripType === "MORNING") ?? prefs[0] ?? null;
+      const pref =
+        prefs.find((p) => p.tripType === "MORNING") ?? prefs[0] ?? null;
 
-        if (!pref || !pref.routeId || !pref.stopId) {
-          setData({
-            studentName: student?.name ?? "",
-            route: null,
-            busNumber: "",
-            stops: [],
-            userStop: null,
-            live: null,
-          });
-          setErrorMsg(null);
-          return;
-        }
-
-        const matchedRoute = routes.find((r) => r.id === pref.routeId) ?? null;
-        if (!matchedRoute) {
-          setData({
-            studentName: student?.name ?? "",
-            route: null,
-            busNumber: "",
-            stops: [],
-            userStop: null,
-            live: null,
-          });
-          setErrorMsg(null);
-          return;
-        }
-
-        const matchedBus = buses.find((b) => b.id === matchedRoute.busId);
-        const [stopsList, live] = await Promise.all([
-          getRouteStops(matchedRoute.id, false),
-          getLiveLocationByRoute(matchedRoute.id),
-        ]);
-
-        const sortedStops = [...stopsList].sort(
-          (a, b) => a.sequenceOrder - b.sequenceOrder
-        );
-        const userStop =
-          sortedStops.find((s) => s.stopId === pref.stopId) ?? null;
-
+      if (!pref || !pref.routeId || !pref.stopId) {
+        activeRouteIdRef.current = null;
         setData({
           studentName: student?.name ?? "",
-          route: matchedRoute,
-          busNumber: matchedBus?.busNumber ?? String(matchedRoute.id),
-          stops: sortedStops,
-          userStop,
-          live,
+          route: null,
+          busNumber: "",
+          stops: [],
+          userStop: null,
+          live: null,
         });
         setErrorMsg(null);
-      } catch (err) {
-        if (!silent) {
-          if (err instanceof ApiError && err.status === 0) {
-            setErrorMsg(t("errNetwork"));
-          } else {
-            setErrorMsg(t("errGeneric"));
-          }
-        }
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
+        return;
       }
-    },
-    [t]
-  );
+
+      const matchedRoute = routes.find((r) => r.id === pref.routeId) ?? null;
+      if (!matchedRoute) {
+        activeRouteIdRef.current = null;
+        setData({
+          studentName: student?.name ?? "",
+          route: null,
+          busNumber: "",
+          stops: [],
+          userStop: null,
+          live: null,
+        });
+        setErrorMsg(null);
+        return;
+      }
+
+      const matchedBus = buses.find((b) => b.id === matchedRoute.busId);
+      const [stopsList, live] = await Promise.all([
+        getRouteStops(matchedRoute.id, false),
+        getLiveLocationByRoute(matchedRoute.id),
+      ]);
+
+      const sortedStops = [...stopsList].sort(
+        (a, b) => a.sequenceOrder - b.sequenceOrder
+      );
+      const userStop =
+        sortedStops.find((s) => s.stopId === pref.stopId) ?? null;
+
+      activeRouteIdRef.current = userStop ? matchedRoute.id : null;
+      setData({
+        studentName: student?.name ?? "",
+        route: matchedRoute,
+        busNumber: matchedBus?.busNumber ?? String(matchedRoute.id),
+        stops: sortedStops,
+        userStop,
+        live,
+      });
+      setErrorMsg(null);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 0) {
+        setErrorMsg(t("errNetwork"));
+      } else {
+        setErrorMsg(t("errGeneric"));
+      }
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [t]);
 
   useFocusEffect(
     useCallback(() => {
-      fetchHomeData(false);
-      const interval = setInterval(() => {
-        fetchHomeData(true);
+      let isActive = true;
+      fetchHomeData();
+
+      const interval = setInterval(async () => {
+        const routeId = activeRouteIdRef.current;
+        if (!routeId) return;
+        try {
+          const live = await getLiveLocationByRoute(routeId);
+          if (isActive) {
+            setData((prev) => ({ ...prev, live }));
+          }
+        } catch {
+          // Keep last known data on auto-refresh failure
+        }
       }, 15000);
-      return () => clearInterval(interval);
+
+      return () => {
+        isActive = false;
+        clearInterval(interval);
+      };
     }, [fetchHomeData])
   );
 
   const onRefresh = () => {
     setRefreshing(true);
-    fetchHomeData(false);
+    fetchHomeData();
   };
 
   const firstName = data.studentName.trim().split(/\s+/)[0] ?? "";
@@ -261,7 +275,7 @@ export default function HomeScreen() {
                 onPress={() => {
                   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                   setLoading(true);
-                  fetchHomeData(false);
+                  fetchHomeData();
                 }}
                 accessibilityRole="button"
                 accessibilityLabel={t("retryBtn")}
