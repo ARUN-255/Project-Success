@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Circle, Defs, RadialGradient, Stop } from "react-native-svg";
+import { getToken } from "@/api/session";
 import { SunriseBackground } from "@/components/SunriseBackground";
 import { useLanguage } from "@/i18n";
 import {
@@ -43,10 +44,20 @@ export default function SplashScreen() {
 
   useEffect(() => {
     if (!isLoaded) return;
-    const timer = setTimeout(() => {
-      router.replace(hasSavedLanguage ? "/home" : "/language");
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      if (!hasSavedLanguage) {
+        router.replace("/language");
+        return;
+      }
+      const token = await getToken();
+      if (cancelled) return;
+      router.replace(token ? "/home" : "/college");
     }, 2000);
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [isLoaded, hasSavedLanguage, router]);
 
   const pulseScale = pulseAnim.interpolate({

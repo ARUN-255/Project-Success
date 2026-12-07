@@ -74,7 +74,7 @@ export default function ConfirmScreen() {
 
   const handleConfirm = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    router.push("/signin");
+    router.push("/verify-email");
   };
 
   if (!lookup) {

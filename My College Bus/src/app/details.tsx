@@ -1,6 +1,6 @@
 import * as Haptics from "expo-haptics";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter } from "expo-router";
 import { type ComponentRef, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -83,6 +83,13 @@ export default function DetailsScreen() {
   const [focusedField, setFocusedField] = useState<"reg" | "dob" | null>(null);
   const [dobError, setDobError] = useState<string | null>(null);
   const [generalError, setGeneralError] = useState<string | null>(null);
+  const { expired } = useLocalSearchParams<{ expired?: string }>();
+
+  useEffect(() => {
+    if (expired === "1") {
+        setGeneralError(t("errLookupExpired"));
+    }
+    }, [expired, t]);
   const [loading, setLoading] = useState(false);
 
   const dobRef = useRef<ComponentRef<typeof TextInput>>(null);

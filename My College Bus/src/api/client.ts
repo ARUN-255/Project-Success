@@ -1,3 +1,6 @@
+import { router } from "expo-router";
+import { clearSession, getToken } from "./session";
+
 const BASE_URL = (process.env.EXPO_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
 const REQUEST_TIMEOUT_MS = 10000;
 
@@ -15,17 +18,20 @@ type RequestOptions = {
   method?: "GET" | "POST" | "PUT" | "DELETE";
   body?: unknown;
   token?: string | null;
+  auth?: boolean;
 };
 
 export async function apiRequest<T>(
   path: string,
   options: RequestOptions = {}
 ): Promise<T> {
-  const { method = "GET", body, token } = options;
+  const { method = "GET", body, token, auth = false } = options;
 
   if (!BASE_URL) {
     throw new ApiError(0, "API URL is not configured.");
   }
+
+  const resolvedToken = token ?? (auth ? await getToken() : null);
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -36,8 +42,8 @@ export async function apiRequest<T>(
   if (body !== undefined) {
     headers["Content-Type"] = "application/json";
   }
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
+  if (resolvedToken) {
+    headers.Authorization = `Bearer ${resolvedToken}`;
   }
 
   try {
@@ -59,6 +65,10 @@ export async function apiRequest<T>(
     }
 
     if (!response.ok) {
+      if (response.status === 401 && auth) {
+        await clearSession();
+        router.replace("/college");
+      }
       const serverMsg =
         parsed && typeof parsed.message === "string"
           ? parsed.message
