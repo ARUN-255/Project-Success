@@ -11,6 +11,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { LanguageProvider } from "@/i18n";
+import { SignupSessionProvider } from "@/utils/signupSession";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -35,8 +36,10 @@ export default function RootLayout() {
 
   return (
     <LanguageProvider>
-      <StatusBar style="light" />
-      <Stack screenOptions={{ headerShown: false, animation: "fade" }} />
+      <SignupSessionProvider>
+        <StatusBar style="light" />
+        <Stack screenOptions={{ headerShown: false, animation: "fade" }} />
+      </SignupSessionProvider>
     </LanguageProvider>
   );
 }

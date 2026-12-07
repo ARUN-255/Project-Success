@@ -11,6 +11,9 @@ export const colors = {
   borderRadio: "#D3CDE6",
   textPrimary: "#1B1450",
   textSecondary: "#6B6790",
+  error: "#E5384F",
+  errorBg: "#FFF1F2",
+  errorBorder: "#FECDD3",
   blueGlow: "rgba(43, 47, 208, 0.25)",
   livePillBg: "rgba(27, 20, 80, 0.80)",
   livePillBorder: "rgba(255, 255, 255, 0.25)",
@@ -51,6 +54,7 @@ export const spacing = {
 
 export const radii = {
   badge: 20,
+  collegeCard: 24,
   card: 28,
   button: 28,
   sheet: 32,
@@ -71,6 +75,12 @@ export const typography = {
     lineHeight: 38,
     letterSpacing: -0.5,
   },
+  studentName: {
+    fontFamily: fonts.headingExtraBold,
+    fontSize: 32,
+    lineHeight: 36,
+    letterSpacing: -0.5,
+  },
   badgeTitle: {
     fontFamily: fonts.headingExtraBold,
     fontSize: 24,
@@ -81,6 +91,12 @@ export const typography = {
     fontFamily: fonts.headingBold,
     fontSize: 22,
     lineHeight: 26,
+    letterSpacing: -0.2,
+  },
+  collegeTitle: {
+    fontFamily: fonts.headingBold,
+    fontSize: 20,
+    lineHeight: 24,
     letterSpacing: -0.2,
   },
   bodyLg: {
@@ -130,7 +146,7 @@ export const shadows = {
   orangeGlow: {
     shadowColor: "#FF5A1F",
     shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.3,
+    shadowOpacity: 0.28,
     shadowRadius: 24,
     elevation: 8,
   },
@@ -139,6 +155,13 @@ export const shadows = {
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.35,
     shadowRadius: 14,
+    elevation: 5,
+  },
+  errorGlow: {
+    shadowColor: "#E5384F",
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.16,
+    shadowRadius: 18,
     elevation: 5,
   },
 } as const;

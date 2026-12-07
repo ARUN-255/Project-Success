@@ -161,7 +161,7 @@ export default function LanguageScreen() {
   const handleContinue = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     await setLanguage(selected);
-    router.replace("/home");
+    router.replace("/college");
   };
 
   return (
