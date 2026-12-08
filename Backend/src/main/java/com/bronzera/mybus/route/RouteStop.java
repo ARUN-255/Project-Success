@@ -5,7 +5,7 @@ import java.time.LocalTime;
 
 @Entity
 @Table(name = "route_stop")
-public class RouteStop{
+public class RouteStop {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -28,47 +28,58 @@ public class RouteStop{
     @Column(name = "evening_time", nullable = false)
     private LocalTime eveningTime;
 
-    public Long getId(){
+    @Column(name = "distance_along_path_m")
+    private Integer distanceAlongPathM;
+
+    public Long getId() {
         return id;
     }
 
-    public Route getRoute(){
+    public Route getRoute() {
         return route;
     }
 
-    public void setRoute(Route route){
+    public void setRoute(Route route) {
         this.route = route;
     }
 
-    public Stop getStop(){
+    public Stop getStop() {
         return stop;
     }
 
-    public void setStop(Stop stop){
+    public void setStop(Stop stop) {
         this.stop = stop;
     }
 
-    public int getSequenceOrder(){
+    public int getSequenceOrder() {
         return sequenceOrder;
     }
 
-    public void setSequenceOrder(int sequenceOrder){
+    public void setSequenceOrder(int sequenceOrder) {
         this.sequenceOrder = sequenceOrder;
     }
 
-    public LocalTime getMorningTime(){
+    public LocalTime getMorningTime() {
         return morningTime;
     }
 
-    public void setMorningTime(LocalTime morningTime){
+    public void setMorningTime(LocalTime morningTime) {
         this.morningTime = morningTime;
     }
 
-    public LocalTime getEveningTime(){
+    public LocalTime getEveningTime() {
         return eveningTime;
     }
 
-    public void setEveningTime(LocalTime eveningTime){
+    public void setEveningTime(LocalTime eveningTime) {
         this.eveningTime = eveningTime;
+    }
+
+    public Integer getDistanceAlongPathM() {
+        return distanceAlongPathM;
+    }
+
+    public void setDistanceAlongPathM(Integer distanceAlongPathM) {
+        this.distanceAlongPathM = distanceAlongPathM;
     }
 }

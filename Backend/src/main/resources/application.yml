@@ -76,3 +76,9 @@ app:
         bug-report-email: ${OWNER_EMAIL:}
         email: ${OWNER_EMAIL:}
         password: ${OWNER_PASSWORD:}
+    routing:
+        ors-base-url: ${ORS_BASE_URL:https://api.openrouteservice.org}
+        ors-api-key: ${ORS_API_KEY:}
+        max-waypoints: 50
+        timeout-seconds: 10
+        

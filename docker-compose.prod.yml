@@ -41,6 +41,7 @@ services:
       DB_PORT: 5432
       REDIS_HOST: redis
       TZ: Asia/Kolkata
+      ORS_API_KEY: ${ORS_API_KEY:-}
     depends_on:
       postgres:
         condition: service_healthy

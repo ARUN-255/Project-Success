@@ -23,9 +23,11 @@ import jakarta.validation.constraints.Size;
 public class RouteController {
 
     private final RouteService routeService;
+    private final RoutePathService routePathService;
 
-    public RouteController(RouteService routeService) {
+    public RouteController(RouteService routeService, RoutePathService routePathService) {
         this.routeService = routeService;
+        this.routePathService = routePathService;
     }
 
     @GetMapping
@@ -57,6 +59,14 @@ public class RouteController {
         return routeService.getRouteStops(routeId, evening, user).stream()
                 .map(RouteStopResponse::from)
                 .toList();
+    }
+
+    @GetMapping("/{routeId}/path")
+    public RoutePathService.RoutePathResponse getRoutePath(
+        @PathVariable Long routeId,
+        @AuthenticationPrincipal AuthUser user
+    ) {
+        return routePathService.getPath(routeId, user);
     }
 
     @GetMapping("/stops")
