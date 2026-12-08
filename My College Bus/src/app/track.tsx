@@ -48,6 +48,7 @@ import {
   computeBearingDeg,
   computeBounds,
   computeEtaDetails,
+  computeMaxAdvanceMeters,
   computeMedianSpeedKmh,
   cumulativeDistancesMeters,
   decodePolyline,
@@ -99,6 +100,8 @@ export default function TrackScreen() {
 
   const cameraRef = useRef<CameraRef>(null);
   const lastProgressRef = useRef(0);
+  const hasPriorProgressRef = useRef(false);
+  const lastSnapTimeMsRef = useRef<number | null>(null);
   const renderedProgressRef = useRef(0);
   const busPosRef = useRef<LatLng | null>(null);
   const animFrameRef = useRef<number | null>(null);
@@ -321,21 +324,34 @@ export default function TrackScreen() {
           setRecentSpeeds((prev) => [...prev.slice(-9), res.speedKmh]);
 
           if (pathPoints.length >= 2 && cumDists.length >= 2) {
+            const nowMs = Date.now();
+            const priorProg = hasPriorProgressRef.current ? lastProgressRef.current : null;
+            const elapsedSec =
+              lastSnapTimeMsRef.current != null
+                ? Math.max(1, (nowMs - lastSnapTimeMsRef.current) / 1000)
+                : 5;
+            const maxAdv =
+              priorProg != null ? computeMaxAdvanceMeters(res.speedKmh, elapsedSec) : undefined;
             const snap = snapToPath(
               pathPoints,
               cumDists,
               res.lat,
               res.lon,
-              lastProgressRef.current,
+              priorProg,
               50,
-              80
+              80,
+              maxAdv
             );
-            lastProgressRef.current = snap.progressM;
             setOffRoute(snap.offRoute);
             if (snap.offRoute) {
-              setBusProgressM(snap.progressM);
+              if (!hasPriorProgressRef.current) {
+                setBusProgressM(snap.progressM);
+              }
               animateBusTo(snap.snapped);
             } else {
+              hasPriorProgressRef.current = true;
+              lastProgressRef.current = snap.progressM;
+              lastSnapTimeMsRef.current = nowMs;
               animateAlongPath(pathPoints, cumDists, snap.progressM);
             }
 

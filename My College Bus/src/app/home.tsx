@@ -27,6 +27,7 @@ import {
   getRouteStops,
   type RouteItem,
   type RouteStop,
+  type TripType,
 } from "@/api/routes";
 import { getStudent } from "@/api/session";
 import { BottomTabBar } from "@/components/BottomTabBar";
@@ -55,6 +56,10 @@ function getInitials(name: string): string {
   if (words.length === 0) return "ST";
   if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
   return (words[0][0] + words[1][0]).toUpperCase();
+}
+
+function getCurrentTripType(): TripType {
+  return new Date().getHours() < 12 ? "MORNING" : "EVENING";
 }
 
 function getGreetingKey() {
@@ -103,8 +108,12 @@ export default function HomeScreen() {
         getBuses(),
       ]);
 
+      const tripType = getCurrentTripType();
       const pref =
-        prefs.find((p) => p.tripType === "MORNING") ?? prefs[0] ?? null;
+        prefs.find((p) => p.tripType === tripType) ??
+        prefs.find((p) => p.tripType === "MORNING") ??
+        prefs[0] ??
+        null;
 
       if (!pref || !pref.routeId || !pref.stopId) {
         activeRouteIdRef.current = null;
@@ -137,7 +146,7 @@ export default function HomeScreen() {
 
       const matchedBus = buses.find((b) => b.id === matchedRoute.busId);
       const [stopsList, live] = await Promise.all([
-        getRouteStops(matchedRoute.id, false),
+        getRouteStops(matchedRoute.id, tripType),
         getLiveLocationByRoute(matchedRoute.id),
       ]);
 
@@ -222,8 +231,13 @@ export default function HomeScreen() {
     return `${Math.round(meters)}${t("mAwaySuffix")}`;
   })();
 
-  const firstStopTime = formatTime12h(data.stops[0]?.morningTime);
-  const userStopTime = formatTime12h(data.userStop?.morningTime);
+  const tripType = getCurrentTripType();
+  const firstStopTime = formatTime12h(
+    tripType === "EVENING" ? data.stops[0]?.eveningTime : data.stops[0]?.morningTime
+  );
+  const userStopTime = formatTime12h(
+    tripType === "EVENING" ? data.userStop?.eveningTime : data.userStop?.morningTime
+  );
 
   return (
     <View style={styles.screen}>
@@ -536,6 +550,7 @@ export default function HomeScreen() {
                           routeId: String(data.route?.id ?? ""),
                           routeName: data.route?.name ?? "",
                           busNumber: data.busNumber,
+                          trip: tripType,
                         },
                       });
                     }}

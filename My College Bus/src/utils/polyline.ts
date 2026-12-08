@@ -131,25 +131,43 @@ export function splitPolylineAtDistance(
   return { travelled, upcoming };
 }
 
+export function computeMaxAdvanceMeters(
+  speedKmh: number,
+  elapsedSeconds: number
+): number {
+  const safeSpeed = Math.max(0, speedKmh);
+  const safeElapsed = Math.max(0, elapsedSeconds);
+  return Math.max(400, ((safeSpeed * safeElapsed) / 3.6) * 3);
+}
+
 export function snapToPath(
   points: LatLng[],
   cumDists: number[],
   targetLat: number,
   targetLon: number,
-  lastProgressM: number,
+  lastProgressM: number | null,
   maxBackwardsM = 50,
-  maxOffRouteM = 80
+  maxOffRouteM = 80,
+  maxAdvanceM?: number
 ): SnapResult {
+  const fallbackProgress = lastProgressM ?? 0;
   if (points.length < 2) {
     return {
       snapped: { lat: targetLat, lon: targetLon },
-      progressM: lastProgressM,
+      progressM: fallbackProgress,
       distanceToPathM: 0,
       offRoute: false,
     };
   }
 
-  const minAlong = Math.max(0, lastProgressM - maxBackwardsM);
+  const total = cumDists[cumDists.length - 1] ?? 0;
+  const minAlong =
+    lastProgressM === null ? 0 : Math.max(0, lastProgressM - maxBackwardsM);
+  const maxAlong =
+    lastProgressM === null || maxAdvanceM == null
+      ? total
+      : Math.min(total, lastProgressM + Math.max(0, maxAdvanceM));
+
   let startSeg = 0;
   for (let i = 0; i < cumDists.length - 1; i++) {
     if (cumDists[i + 1] >= minAlong) {
@@ -163,6 +181,10 @@ export function snapToPath(
   let bestPoint: LatLng = { lat: targetLat, lon: targetLon };
 
   for (let i = startSeg; i < points.length - 1; i++) {
+    if (cumDists[i] > maxAlong) {
+      break;
+    }
+
     const a = points[i];
     const b = points[i + 1];
     const segLen = cumDists[i + 1] - cumDists[i];
@@ -175,8 +197,13 @@ export function snapToPath(
     const lenSq = dx * dx + dy * dy;
 
     let t = lenSq === 0 ? 0 : Math.max(0, Math.min(1, (px * dx + py * dy) / lenSq));
-    if (segLen > 0 && cumDists[i] + t * segLen < minAlong) {
-      t = Math.min(1, Math.max(0, (minAlong - cumDists[i]) / segLen));
+    if (segLen > 0) {
+      const along = cumDists[i] + t * segLen;
+      if (along < minAlong) {
+        t = Math.min(1, Math.max(0, (minAlong - cumDists[i]) / segLen));
+      } else if (along > maxAlong) {
+        t = Math.min(1, Math.max(0, (maxAlong - cumDists[i]) / segLen));
+      }
     }
 
     const projLat = a.lat + t * (b.lat - a.lat);
@@ -193,7 +220,7 @@ export function snapToPath(
   if (bestDist > maxOffRouteM) {
     return {
       snapped: { lat: targetLat, lon: targetLon },
-      progressM: lastProgressM,
+      progressM: fallbackProgress,
       distanceToPathM: bestDist,
       offRoute: true,
     };
