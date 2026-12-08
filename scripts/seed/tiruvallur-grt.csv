@@ -1,0 +1,27 @@
+college_code,route_name,bus_number,stop_order,stop_name,latitude,longitude,morning_time,evening_time,trip_type
+DEMO,Oil Mill - GRT College,D3,1,Oil Mill,13.123417,79.9115,07:00:00,16:30:00,MORNING
+DEMO,Oil Mill - GRT College,D3,2,Municipality Office,13.1345,79.908722,07:04:00,16:25:00,MORNING
+DEMO,Oil Mill - GRT College,D3,3,Opposite State Bank,13.135333,79.908528,07:06:00,16:22:00,MORNING
+DEMO,Oil Mill - GRT College,D3,4,Bus Stand Signal,13.140222,79.90675,07:09:00,16:18:00,MORNING
+DEMO,Oil Mill - GRT College,D3,5,Chennai Silks,13.144167,79.898806,07:13:00,16:14:00,MORNING
+DEMO,Oil Mill - GRT College,D3,6,Collector Office,13.14375,79.894833,07:16:00,16:10:00,MORNING
+DEMO,Oil Mill - GRT College,D3,7,Kovil,13.131389,79.78275,07:32:00,15:54:00,MORNING
+DEMO,Oil Mill - GRT College,D3,8,Thiruvalangadu Bus Stand,13.130306,79.779694,07:35:00,15:51:00,MORNING
+DEMO,Oil Mill - GRT College,D3,9,Thiruvalangadu Roundana,13.126056,79.769222,07:39:00,15:47:00,MORNING
+DEMO,Oil Mill - GRT College,D3,10,Muthukondapuram,13.194972,79.757139,07:50:00,15:36:00,MORNING
+DEMO,Oil Mill - GRT College,D3,11,V.G.K Puram,13.203694,79.7565,07:54:00,15:32:00,MORNING
+DEMO,Oil Mill - GRT College,D3,12,Kanagamachathiram,13.206778,79.748833,07:58:00,15:28:00,MORNING
+DEMO,Oil Mill - GRT College,D3,13,GRT College,13.1945,79.6465,08:15:00,15:15:00,MORNING
+DEMO,Oil Mill - GRT College,D3,1,Oil Mill,13.123417,79.9115,07:00:00,16:30:00,EVENING
+DEMO,Oil Mill - GRT College,D3,2,Municipality Office,13.1345,79.908722,07:04:00,16:25:00,EVENING
+DEMO,Oil Mill - GRT College,D3,3,Opposite State Bank,13.135333,79.908528,07:06:00,16:22:00,EVENING
+DEMO,Oil Mill - GRT College,D3,4,Bus Stand Signal,13.140222,79.90675,07:09:00,16:18:00,EVENING
+DEMO,Oil Mill - GRT College,D3,5,Chennai Silks,13.144167,79.898806,07:13:00,16:14:00,EVENING
+DEMO,Oil Mill - GRT College,D3,6,Collector Office,13.14375,79.894833,07:16:00,16:10:00,EVENING
+DEMO,Oil Mill - GRT College,D3,7,Kovil,13.131389,79.78275,07:32:00,15:54:00,EVENING
+DEMO,Oil Mill - GRT College,D3,8,Thiruvalangadu Bus Stand,13.130306,79.779694,07:35:00,15:51:00,EVENING
+DEMO,Oil Mill - GRT College,D3,9,Thiruvalangadu Roundana,13.126056,79.769222,07:39:00,15:47:00,EVENING
+DEMO,Oil Mill - GRT College,D3,10,Muthukondapuram,13.194972,79.757139,07:50:00,15:36:00,EVENING
+DEMO,Oil Mill - GRT College,D3,11,V.G.K Puram,13.203694,79.7565,07:54:00,15:32:00,EVENING
+DEMO,Oil Mill - GRT College,D3,12,Kanagamachathiram,13.206778,79.748833,07:58:00,15:28:00,EVENING
+DEMO,Oil Mill - GRT College,D3,13,GRT College,13.1945,79.6465,08:15:00,15:15:00,EVENING
