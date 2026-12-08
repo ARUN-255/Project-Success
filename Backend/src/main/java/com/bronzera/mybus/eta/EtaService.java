@@ -215,7 +215,7 @@ public class EtaService{
             "SELECT COUNT(*), AVG(EXTRACT(EPOCH FROM ((sa.arrived_at AT TIME ZONE 'Asia/Kolkata')::time -" + timeCol + "))) "
             + "FROM stop_arrival sa "
             + "JOIN trip t ON t.id = sa.trip_id "
-            + "JOIN route_stop rs ON rs.route_id = t.route_id AND rs.stop_id = sa.stop_id "
+            + "JOIN route_stop rs ON rs.route_id = t.route_id AND rs.stop_id = sa.stop_id AND rs.trip_type = t.trip_type "
             + "WHERE t.route_id = :rid AND sa.stop_id = :sid AND t.trip_type = :tt "
             + "AND sa.arrived_at >= NOW() - INTERVAL '30 days' "
             + "AND " + dowFilter + " "

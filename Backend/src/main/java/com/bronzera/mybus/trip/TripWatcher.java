@@ -78,8 +78,9 @@ public class TripWatcher {
 
                 String field = trip.getTripType() == Trip.TripType.EVENING ? "eveningTime" : "morningTime";
                 LocalTime lastStopTime = entityManager.createQuery(
-                    "SELECT MAX(rs." + field + ") FROM RouteStop rs WHERE rs.route.id = :routeId", LocalTime.class)
+                    "SELECT MAX(rs." + field + ") FROM RouteStop rs WHERE rs.route.id = :routeId AND rs.tripType = :tripType", LocalTime.class)
                     .setParameter("routeId", trip.getRoute().getId())
+                    .setParameter("tripType", trip.getTripType())
                     .getSingleResult();
 
                 if (lastStopTime != null) {

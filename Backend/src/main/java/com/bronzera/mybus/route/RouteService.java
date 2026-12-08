@@ -5,6 +5,7 @@ import com.bronzera.mybus.bus.Bus;
 import com.bronzera.mybus.bus.BusRepository;
 import com.bronzera.mybus.college.College;
 import com.bronzera.mybus.college.CollegeRepository;
+import com.bronzera.mybus.trip.Trip;
 
 import jakarta.persistence.EntityManager;
 import jakarta.validation.constraints.NotNull;
@@ -132,13 +133,26 @@ public class RouteService {
 
         for (int i = 0; i < stops.size(); i++) {
             StopTimeInput item = stops.get(i);
-            RouteStop rs = new RouteStop();
-            rs.setRoute(route);
-            rs.setStop(resolvedStops.get(i));
-            rs.setSequenceOrder(i + 1);
-            rs.setMorningTime(item.morningTime());
-            rs.setEveningTime(item.eveningTime());
-            entityManager.persist(rs);
+            RouteStop morningRs = new RouteStop();
+            morningRs.setRoute(route);
+            morningRs.setStop(resolvedStops.get(i));
+            morningRs.setTripType(Trip.TripType.MORNING);
+            morningRs.setSequenceOrder(i + 1);
+            morningRs.setMorningTime(item.morningTime());
+            morningRs.setEveningTime(item.eveningTime());
+            entityManager.persist(morningRs);
+        }
+
+        for (int i = stops.size() - 1, seq = 1; i >= 0; i--, seq++) {
+            StopTimeInput item = stops.get(i);
+            RouteStop eveningRs = new RouteStop();
+            eveningRs.setRoute(route);
+            eveningRs.setStop(resolvedStops.get(i));
+            eveningRs.setTripType(Trip.TripType.EVENING);
+            eveningRs.setSequenceOrder(seq);
+            eveningRs.setMorningTime(item.morningTime());
+            eveningRs.setEveningTime(item.eveningTime());
+            entityManager.persist(eveningRs);
         }
 
         evictRouteStopsCache(route.getId());
@@ -147,10 +161,15 @@ public class RouteService {
 
     @Transactional(readOnly = true)
     public List<RouteStop> getRouteStops(Long routeId, boolean eveningOrder, AuthUser user) {
+        return getRouteStops(routeId, eveningOrder ? Trip.TripType.EVENING : Trip.TripType.MORNING, user);
+    }
+
+    @Transactional(readOnly = true)
+    public List<RouteStop> getRouteStops(Long routeId, Trip.TripType tripType, AuthUser user) {
         Route route = routeRepository.findById(routeId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Route not found"));
         user.assertCollegeAccess(route.getBus().getCollege().getId());
-        return getRouteStops(routeId, eveningOrder);
+        return getRouteStops(routeId, tripType);
     }
 
     @Transactional(readOnly = true)
@@ -181,22 +200,27 @@ public class RouteService {
     }
 
     public List<RouteStop> getRouteStops(Long routeId, boolean eveningOrder) {
-        String key = "route:" + routeId + ":stops:" + (eveningOrder ? "desc" : "asc");
+        return getRouteStops(routeId, eveningOrder ? Trip.TripType.EVENING : Trip.TripType.MORNING);
+    }
+
+    public List<RouteStop> getRouteStops(Long routeId, Trip.TripType tripType) {
+        Trip.TripType effective = tripType != null ? tripType : Trip.TripType.MORNING;
+        String key = "route:" + routeId + ":stops:" + effective.name();
 
         try {
             String cached = redisTemplate.opsForValue().get(key);
             if (cached != null) {
-                return deserializeStops(cached);
+                return deserializeStops(cached, effective);
             }
         } catch (Exception e) {
             log.debug("Redis read failed for {}: {}", key, e.getMessage());
         }
 
-        String order = eveningOrder ? "DESC" : "ASC";
         List<RouteStop> stops = entityManager.createQuery(
-                "SELECT rs FROM RouteStop rs JOIN FETCH rs.stop WHERE rs.route.id = :routeId ORDER BY rs.sequenceOrder " + order,
+                "SELECT rs FROM RouteStop rs JOIN FETCH rs.stop WHERE rs.route.id = :routeId AND rs.tripType = :tripType ORDER BY rs.sequenceOrder ASC",
                 RouteStop.class)
                 .setParameter("routeId", routeId)
+                .setParameter("tripType", effective)
                 .getResultList();
 
         try {
@@ -210,6 +234,8 @@ public class RouteService {
     public void evictRouteStopsCache(Long routeId) {
         try {
             redisTemplate.delete(List.of(
+                "route:" + routeId + ":stops:MORNING",
+                "route:" + routeId + ":stops:EVENING",
                 "route:" + routeId + ":stops:asc",
                 "route:" + routeId + ":stops:desc"
             ));
@@ -234,7 +260,7 @@ public class RouteService {
         return sb.toString();
     }
 
-    private List<RouteStop> deserializeStops(String data) {
+    private List<RouteStop> deserializeStops(String data, Trip.TripType tripType) {
         List<RouteStop> result = new ArrayList<>();
         if (data.isBlank()) return result;
         for (String line : data.split("\n")) {
@@ -248,6 +274,7 @@ public class RouteService {
 
             RouteStop rs = new RouteStop();
             rs.setStop(s);
+            rs.setTripType(tripType);
             rs.setSequenceOrder(Integer.parseInt(p[4]));
             rs.setMorningTime(p[5].isEmpty() ? null : LocalTime.parse(p[5]));
             rs.setEveningTime(p[6].isEmpty() ? null : LocalTime.parse(p[6]));

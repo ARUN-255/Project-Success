@@ -121,8 +121,8 @@ public class StudentService{
         }
 
         Number stopOnRoute = (Number) entityManager.createNativeQuery(
-            "SELECT COUNT(*) FROM route_stop WHERE route_id = :rid AND stop_id = :stid")
-            .setParameter("rid", routeId).setParameter("stid", stopId).getSingleResult();
+            "SELECT COUNT(*) FROM route_stop WHERE route_id = :rid AND stop_id = :stid AND trip_type = :tt")
+            .setParameter("rid", routeId).setParameter("stid", stopId).setParameter("tt", tripType).getSingleResult();
 
             if(stopOnRoute.longValue() == 0){
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Stop is not on this route");

@@ -1,8 +1,11 @@
 package com.bronzera.mybus.route;
 
 import com.bronzera.mybus.auth.AuthUser;
+import com.bronzera.mybus.trip.Trip;
 import com.fasterxml.jackson.databind.ObjectMapper;
+
 import jakarta.persistence.EntityManager;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -25,6 +28,7 @@ public class RoutePathService {
     private static final int MAX_GENERATE_PER_HOUR = 10;
 
     private final RouteRepository routeRepository;
+    private final RoutePathRepository routePathRepository;
     private final RouteService routeService;
     private final RoutingClient routingClient;
     private final EntityManager entityManager;
@@ -34,6 +38,7 @@ public class RoutePathService {
 
     public RoutePathService(
         RouteRepository routeRepository,
+        RoutePathRepository routePathRepository,
         RouteService routeService,
         RoutingClient routingClient,
         EntityManager entityManager,
@@ -42,6 +47,7 @@ public class RoutePathService {
         TransactionTemplate transactionTemplate
     ) {
         this.routeRepository = routeRepository;
+        this.routePathRepository = routePathRepository;
         this.routeService = routeService;
         this.routingClient = routingClient;
         this.entityManager = entityManager;
@@ -50,13 +56,18 @@ public class RoutePathService {
         this.transactionTemplate = transactionTemplate;
     }
 
-    public RoutePathResponse generate(Long routeId) {
-        Route route = routeRepository.findById(routeId)
+    public RoutePathResponse generate(Long routeId, Trip.TripType tripType) {
+        Trip.TripType effectiveTrip = tripType != null ? tripType : Trip.TripType.MORNING;
+
+        routeRepository.findById(routeId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Route not found"));
 
-        List<RouteStop> stops = loadOrderedStops(routeId);
+        List<RouteStop> stops = loadOrderedStops(routeId, effectiveTrip);
         if (stops.size() < 2) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "At least 2 stops are required to generate a path");
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "At least 2 stops are required to generate a " + effectiveTrip + " path"
+            );
         }
 
         List<PolylineUtil.LatLng> waypoints = stops.stream()
@@ -74,25 +85,24 @@ public class RoutePathService {
         int lengthM = PolylineUtil.totalLengthMeters(mergedPath);
         OffsetDateTime now = OffsetDateTime.now();
 
-        List<Integer> stopDistances = new ArrayList<>(stops.size());
-        for (RouteStop rs : stops) {
-            int d = PolylineUtil.distanceAlongPathMeters(
-                mergedPath,
-                rs.getStop().getLatitude(),
-                rs.getStop().getLongitude()
-            );
-            stopDistances.add(d);
-        }
+        List<Integer> stopDistances = PolylineUtil.projectStopsMonotonically(mergedPath, waypoints);
 
         RoutePathResponse response = transactionTemplate.execute(status -> {
             Route managedRoute = routeRepository.findById(routeId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Route not found"));
-            List<RouteStop> managedStops = loadOrderedStops(routeId);
+            List<RouteStop> managedStops = loadOrderedStops(routeId, effectiveTrip);
 
-            managedRoute.setPathPolyline(encoded);
-            managedRoute.setPathLengthM(lengthM);
-            managedRoute.setPathGeneratedAt(now);
-            routeRepository.save(managedRoute);
+            RoutePath routePath = routePathRepository.findByRouteIdAndTripType(routeId, effectiveTrip)
+                    .orElseGet(() -> {
+                        RoutePath rp = new RoutePath();
+                        rp.setRoute(managedRoute);
+                        rp.setTripType(effectiveTrip);
+                        return rp;
+                    });
+            routePath.setPathPolyline(encoded);
+            routePath.setPathLengthM(lengthM);
+            routePath.setPathGeneratedAt(now);
+            routePathRepository.save(routePath);
 
             List<StopPathDistance> stopDtos = new ArrayList<>(managedStops.size());
             for (int i = 0; i < managedStops.size(); i++) {
@@ -102,25 +112,39 @@ public class RoutePathService {
                 entityManager.merge(rs);
                 stopDtos.add(new StopPathDistance(rs.getStop().getId(), d));
             }
-            return new RoutePathResponse(routeId, encoded, lengthM, stopDtos);
+            return new RoutePathResponse(routeId, effectiveTrip, encoded, lengthM, stopDtos);
         });
 
-        evictPathCache(routeId);
+        evictPathCache(routeId, effectiveTrip);
         routeService.evictRouteStopsCache(routeId);
         return response;
     }
 
-    public RoutePathResponse generateForAdmin(Long routeId, AuthUser user) {
+    public List<RoutePathResponse> generateForAdmin(Long routeId, String tripParam, AuthUser user) {
         routeService.assertRouteCollege(routeId, user);
         enforceRateLimit(user.id());
-        return generate(routeId);
+
+        String normalized = (tripParam == null || tripParam.isBlank()) ? "BOTH" : tripParam.trim().toUpperCase();
+        if ("BOTH".equals(normalized)) {
+            List<RoutePathResponse> results = new ArrayList<>(2);
+            results.add(generate(routeId, Trip.TripType.MORNING));
+            results.add(generate(routeId, Trip.TripType.EVENING));
+            return results;
+        }
+        try {
+            Trip.TripType tripType = Trip.TripType.valueOf(normalized);
+            return List.of(generate(routeId, tripType));
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "trip must be MORNING, EVENING, or BOTH");
+        }
     }
 
     @Transactional(readOnly = true)
-    public RoutePathResponse getPath(Long routeId, AuthUser user) {
+    public RoutePathResponse getPath(Long routeId, Trip.TripType tripType, AuthUser user) {
         routeService.assertRouteCollege(routeId, user);
+        Trip.TripType effectiveTrip = tripType != null ? tripType : Trip.TripType.MORNING;
 
-        String cacheKey = pathCacheKey(routeId);
+        String cacheKey = pathCacheKey(routeId, effectiveTrip);
         try {
             String cached = redisTemplate.opsForValue().get(cacheKey);
             if (cached != null && !cached.isBlank()) {
@@ -130,19 +154,21 @@ public class RoutePathService {
             log.debug("Redis read failed for {}: {}", cacheKey, e.getMessage());
         }
 
-        Route route = routeRepository.findById(routeId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Route not found"));
-        if (route.getPathPolyline() == null || route.getPathPolyline().isBlank()) {
+        RoutePath routePath = routePathRepository.findByRouteIdAndTripType(routeId, effectiveTrip)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Route path has not been generated yet"));
+        if (routePath.getPathPolyline() == null || routePath.getPathPolyline().isBlank()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Route path has not been generated yet");
         }
 
-        List<RouteStop> stops = loadOrderedStops(routeId);
+        List<RouteStop> stops = loadOrderedStops(routeId, effectiveTrip);
         List<StopPathDistance> stopDtos = stops.stream()
                 .map(rs -> new StopPathDistance(rs.getStop().getId(), rs.getDistanceAlongPathM()))
                 .toList();
 
-        int lengthM = route.getPathLengthM() != null ? route.getPathLengthM() : 0;
-        RoutePathResponse response = new RoutePathResponse(routeId, route.getPathPolyline(), lengthM, stopDtos);
+        int lengthM = routePath.getPathLengthM() != null ? routePath.getPathLengthM() : 0;
+        RoutePathResponse response = new RoutePathResponse(
+            routeId, effectiveTrip, routePath.getPathPolyline(), lengthM, stopDtos
+        );
 
         try {
             redisTemplate.opsForValue().set(cacheKey, objectMapper.writeValueAsString(response), PATH_CACHE_TTL);
@@ -185,11 +211,11 @@ public class RoutePathService {
         return merged;
     }
 
-    public void evictPathCache(Long routeId) {
+    public void evictPathCache(Long routeId, Trip.TripType tripType) {
         try {
-            redisTemplate.delete(pathCacheKey(routeId));
+            redisTemplate.delete(pathCacheKey(routeId, tripType));
         } catch (Exception e) {
-            log.debug("Redis evict failed for route path {}: {}", routeId, e.getMessage());
+            log.debug("Redis evict failed for route path {} {}: {}", routeId, tripType, e.getMessage());
         }
     }
 
@@ -213,22 +239,24 @@ public class RoutePathService {
         }
     }
 
-    private List<RouteStop> loadOrderedStops(Long routeId) {
+    private List<RouteStop> loadOrderedStops(Long routeId, Trip.TripType tripType) {
         return entityManager.createQuery(
-                "SELECT rs FROM RouteStop rs JOIN FETCH rs.stop WHERE rs.route.id = :routeId ORDER BY rs.sequenceOrder ASC",
+                "SELECT rs FROM RouteStop rs JOIN FETCH rs.stop WHERE rs.route.id = :routeId AND rs.tripType = :tripType ORDER BY rs.sequenceOrder ASC",
                 RouteStop.class)
                 .setParameter("routeId", routeId)
+                .setParameter("tripType", tripType)
                 .getResultList();
     }
 
-    private static String pathCacheKey(Long routeId) {
-        return "route:" + routeId + ":path";
+    private static String pathCacheKey(Long routeId, Trip.TripType tripType) {
+        return "route:" + routeId + ":path:" + tripType.name();
     }
 
     public record StopPathDistance(Long stopId, Integer distanceAlongM) {}
 
     public record RoutePathResponse(
         Long routeId,
+        Trip.TripType tripType,
         String polyline,
         int lengthM,
         List<StopPathDistance> stops

@@ -1,13 +1,25 @@
-college_code,route_name,bus_number,stop_order,stop_name,latitude,longitude,morning_time,evening_time
-DEMO,Demo North Loop,D1,1,Koyambedu Hub,13.0694,80.1948,07:10:00,16:30:00
-DEMO,Demo North Loop,D1,2,Anna Nagar Arch,13.0850,80.2101,07:22:00,16:18:00
-DEMO,Demo North Loop,D1,3,Ambattur OT,13.1143,80.1548,07:38:00,16:04:00
-DEMO,Demo North Loop,D1,4,Avadi Market,13.1147,80.1018,07:54:00,15:52:00
-DEMO,Demo North Loop,D1,5,Pattabiram Gate,13.1180,80.0640,08:08:00,15:44:00
-DEMO,Demo North Loop,D1,6,Demo Campus,13.1450,79.9360,08:30:00,15:35:00
-DEMO,Demo South Loop,D2,1,Tambaram Sanatorium,12.9365,80.1301,07:05:00,16:35:00
-DEMO,Demo South Loop,D2,2,Chromepet Gate,12.9516,80.1462,07:18:00,16:22:00
-DEMO,Demo South Loop,D2,3,Guindy Kathipara,13.0067,80.2036,07:35:00,16:08:00
-DEMO,Demo South Loop,D2,4,Porur Junction,13.0382,80.1565,07:52:00,15:55:00
-DEMO,Demo South Loop,D2,5,Poonamallee Bypass,13.0470,80.0950,08:10:00,15:45:00
-DEMO,Demo South Loop,D2,6,Demo Campus,13.1450,79.9360,08:35:00,15:35:00
+college_code,route_name,bus_number,stop_order,stop_name,latitude,longitude,morning_time,evening_time,trip_type
+DEMO,Demo North Loop,D1,1,Koyambedu Hub,13.0694,80.1948,07:10:00,16:30:00,MORNING
+DEMO,Demo North Loop,D1,2,Anna Nagar Arch,13.0850,80.2101,07:22:00,16:18:00,MORNING
+DEMO,Demo North Loop,D1,3,Ambattur OT,13.1143,80.1548,07:38:00,16:04:00,MORNING
+DEMO,Demo North Loop,D1,4,Avadi Market,13.1147,80.1018,07:54:00,15:52:00,MORNING
+DEMO,Demo North Loop,D1,5,Pattabiram Gate,13.1180,80.0640,08:08:00,15:44:00,MORNING
+DEMO,Demo North Loop,D1,6,Demo Campus,13.1450,79.9360,08:30:00,15:35:00,MORNING
+DEMO,Demo North Loop,D1,1,Demo Campus,13.1450,79.9360,08:30:00,15:35:00,EVENING
+DEMO,Demo North Loop,D1,2,Pattabiram Gate,13.1180,80.0640,08:08:00,15:44:00,EVENING
+DEMO,Demo North Loop,D1,3,Avadi Market,13.1147,80.1018,07:54:00,15:52:00,EVENING
+DEMO,Demo North Loop,D1,4,Ambattur OT,13.1143,80.1548,07:38:00,16:04:00,EVENING
+DEMO,Demo North Loop,D1,5,Thirumangalam Junction,13.0858,80.2007,07:25:00,16:18:00,EVENING
+DEMO,Demo North Loop,D1,6,Koyambedu Hub,13.0694,80.1948,07:10:00,16:30:00,EVENING
+DEMO,Demo South Loop,D2,1,Tambaram Sanatorium,12.9365,80.1301,07:05:00,16:35:00,MORNING
+DEMO,Demo South Loop,D2,2,Chromepet Gate,12.9516,80.1462,07:18:00,16:22:00,MORNING
+DEMO,Demo South Loop,D2,3,Guindy Kathipara,13.0067,80.2036,07:35:00,16:08:00,MORNING
+DEMO,Demo South Loop,D2,4,Porur Junction,13.0382,80.1565,07:52:00,15:55:00,MORNING
+DEMO,Demo South Loop,D2,5,Poonamallee Bypass,13.0470,80.0950,08:10:00,15:45:00,MORNING
+DEMO,Demo South Loop,D2,6,Demo Campus,13.1450,79.9360,08:35:00,15:35:00,MORNING
+DEMO,Demo South Loop,D2,1,Demo Campus,13.1450,79.9360,08:35:00,15:35:00,EVENING
+DEMO,Demo South Loop,D2,2,Poonamallee Bypass,13.0470,80.0950,08:10:00,15:45:00,EVENING
+DEMO,Demo South Loop,D2,3,Porur Junction,13.0382,80.1565,07:52:00,15:55:00,EVENING
+DEMO,Demo South Loop,D2,4,Guindy Kathipara,13.0067,80.2036,07:35:00,16:08:00,EVENING
+DEMO,Demo South Loop,D2,5,Chromepet Gate,12.9516,80.1462,07:18:00,16:22:00,EVENING
+DEMO,Demo South Loop,D2,6,Tambaram Sanatorium,12.9365,80.1301,07:05:00,16:35:00,EVENING

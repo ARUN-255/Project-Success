@@ -5,7 +5,10 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/admin/routes")
@@ -18,10 +21,11 @@ public class AdminRoutePathController {
     }
 
     @PostMapping("/{routeId}/path/generate")
-    public RoutePathService.RoutePathResponse generatePath(
+    public List<RoutePathService.RoutePathResponse> generatePath(
         @PathVariable Long routeId,
+        @RequestParam(defaultValue = "BOTH") String trip,
         @AuthenticationPrincipal AuthUser user
     ) {
-        return routePathService.generateForAdmin(routeId, user);
+        return routePathService.generateForAdmin(routeId, trip, user);
     }
 }

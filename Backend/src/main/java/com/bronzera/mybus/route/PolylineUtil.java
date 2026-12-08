@@ -12,6 +12,8 @@ public final class PolylineUtil {
 
     public record LatLng(double lat, double lon) {}
 
+    public record ProjectionResult(int distanceMeters, int segmentIndex) {}
+
     public static String encode(List<LatLng> points) {
         if (points == null || points.isEmpty()) {
             return "";
@@ -82,37 +84,75 @@ public final class PolylineUtil {
     }
 
     public static int distanceAlongPathMeters(List<LatLng> path, double targetLat, double targetLon) {
-        if (path == null || path.size() < 2) {
-            return 0;
-        }
-        double cumulative = 0.0;
-        double bestDist = Double.MAX_VALUE;
-        double bestAlong = 0.0;
+        return projectOntoPathFrom(path, targetLat, targetLon, 0, 0.0).distanceMeters();
+    }
 
-        for (int i = 0; i < path.size() - 1; i++) {
+    public static ProjectionResult projectOntoPathFrom(
+        List<LatLng> path,
+        double targetLat,
+        double targetLon,
+        int minSegmentIndex,
+        double minAlongMeters
+    ) {
+        if (path == null || path.size() < 2) {
+            return new ProjectionResult(0, 0);
+        }
+        int startSeg = Math.max(0, Math.min(minSegmentIndex, path.size() - 2));
+        double cumulative = 0.0;
+        for (int i = 0; i < startSeg; i++) {
+            LatLng a = path.get(i);
+            LatLng b = path.get(i + 1);
+            cumulative += haversineMeters(a.lat(), a.lon(), b.lat(), b.lon());
+        }
+
+        double bestDist = Double.MAX_VALUE;
+        double bestAlong = minAlongMeters;
+        int bestSeg = startSeg;
+
+        for (int i = startSeg; i < path.size() - 1; i++) {
             LatLng a = path.get(i);
             LatLng b = path.get(i + 1);
             double segLen = haversineMeters(a.lat(), a.lon(), b.lat(), b.lon());
 
-            double cosLat = Math.cos(Math.toRadians((a.lat() + b.lat()) / 2.0));
-            double dx = (b.lon() - a.lon()) * cosLat;
-            double dy = b.lat() - a.lat();
-            double px = (targetLon - a.lon()) * cosLat;
-            double py = targetLat - a.lat();
-            double lenSq = dx * dx + dy * dy;
+            if (cumulative + segLen >= minAlongMeters - 1e-6) {
+                double cosLat = Math.cos(Math.toRadians((a.lat() + b.lat()) / 2.0));
+                double dx = (b.lon() - a.lon()) * cosLat;
+                double dy = b.lat() - a.lat();
+                double px = (targetLon - a.lon()) * cosLat;
+                double py = targetLat - a.lat();
+                double lenSq = dx * dx + dy * dy;
 
-            double t = (lenSq == 0.0) ? 0.0 : Math.max(0.0, Math.min(1.0, (px * dx + py * dy) / lenSq));
-            double projLat = a.lat() + t * (b.lat() - a.lat());
-            double projLon = a.lon() + t * (b.lon() - a.lon());
+                double t = (lenSq == 0.0) ? 0.0 : Math.max(0.0, Math.min(1.0, (px * dx + py * dy) / lenSq));
+                if (segLen > 0.0 && cumulative + t * segLen < minAlongMeters) {
+                    t = Math.min(1.0, Math.max(0.0, (minAlongMeters - cumulative) / segLen));
+                }
 
-            double dist = haversineMeters(targetLat, targetLon, projLat, projLon);
-            if (dist < bestDist) {
-                bestDist = dist;
-                bestAlong = cumulative + t * segLen;
+                double projLat = a.lat() + t * (b.lat() - a.lat());
+                double projLon = a.lon() + t * (b.lon() - a.lon());
+                double dist = haversineMeters(targetLat, targetLon, projLat, projLon);
+
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    bestAlong = cumulative + t * segLen;
+                    bestSeg = i;
+                }
             }
             cumulative += segLen;
         }
-        return (int) Math.round(bestAlong);
+        return new ProjectionResult((int) Math.round(Math.max(minAlongMeters, bestAlong)), bestSeg);
+    }
+
+    public static List<Integer> projectStopsMonotonically(List<LatLng> path, List<LatLng> orderedStops) {
+        List<Integer> distances = new ArrayList<>(orderedStops.size());
+        int minSeg = 0;
+        double minAlong = 0.0;
+        for (LatLng stop : orderedStops) {
+            ProjectionResult res = projectOntoPathFrom(path, stop.lat(), stop.lon(), minSeg, minAlong);
+            distances.add(res.distanceMeters());
+            minSeg = res.segmentIndex();
+            minAlong = res.distanceMeters();
+        }
+        return distances;
     }
 
     private static void encodeValue(long value, StringBuilder sb) {

@@ -1,5 +1,6 @@
 package com.bronzera.mybus.route;
 
+import com.bronzera.mybus.trip.Trip;
 import jakarta.persistence.*;
 import java.time.LocalTime;
 
@@ -18,6 +19,10 @@ public class RouteStop {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "stop_id", nullable = false)
     private Stop stop;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "trip_type", nullable = false, length = 20)
+    private Trip.TripType tripType = Trip.TripType.MORNING;
 
     @Column(name = "sequence_order", nullable = false)
     private int sequenceOrder;
@@ -49,6 +54,14 @@ public class RouteStop {
 
     public void setStop(Stop stop) {
         this.stop = stop;
+    }
+
+    public Trip.TripType getTripType() {
+        return tripType;
+    }
+
+    public void setTripType(Trip.TripType tripType) {
+        this.tripType = tripType;
     }
 
     public int getSequenceOrder() {

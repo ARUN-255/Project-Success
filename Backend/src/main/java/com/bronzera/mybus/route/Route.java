@@ -22,15 +22,6 @@ public class Route {
     @Column(nullable = false)
     private boolean active = true;
 
-    @Column(name = "path_polyline", columnDefinition = "TEXT")
-    private String pathPolyline;
-
-    @Column(name = "path_length_m")
-    private Integer pathLengthM;
-
-    @Column(name = "path_generated_at")
-    private OffsetDateTime pathGeneratedAt;
-
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt = OffsetDateTime.now();
 
@@ -60,30 +51,6 @@ public class Route {
 
     public void setActive(boolean active) {
         this.active = active;
-    }
-
-    public String getPathPolyline() {
-        return pathPolyline;
-    }
-
-    public void setPathPolyline(String pathPolyline) {
-        this.pathPolyline = pathPolyline;
-    }
-
-    public Integer getPathLengthM() {
-        return pathLengthM;
-    }
-
-    public void setPathLengthM(Integer pathLengthM) {
-        this.pathLengthM = pathLengthM;
-    }
-
-    public OffsetDateTime getPathGeneratedAt() {
-        return pathGeneratedAt;
-    }
-
-    public void setPathGeneratedAt(OffsetDateTime pathGeneratedAt) {
-        this.pathGeneratedAt = pathGeneratedAt;
     }
 
     public OffsetDateTime getCreatedAt() {

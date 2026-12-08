@@ -1,12 +1,14 @@
 package com.bronzera.mybus.route;
 
 import com.bronzera.mybus.auth.AuthUser;
+import com.bronzera.mybus.trip.Trip;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Clock;
 import java.time.LocalTime;
 import java.util.List;
 
@@ -24,10 +26,12 @@ public class RouteController {
 
     private final RouteService routeService;
     private final RoutePathService routePathService;
+    private final Clock clock;
 
-    public RouteController(RouteService routeService, RoutePathService routePathService) {
+    public RouteController(RouteService routeService, RoutePathService routePathService, Clock clock) {
         this.routeService = routeService;
         this.routePathService = routePathService;
+        this.clock = clock;
     }
 
     @GetMapping
@@ -53,10 +57,14 @@ public class RouteController {
     @GetMapping("/{routeId}/stops")
     public List<RouteStopResponse> getRouteStops(
         @PathVariable Long routeId,
+        @RequestParam(required = false) Trip.TripType trip,
         @RequestParam(defaultValue = "false") boolean evening,
         @AuthenticationPrincipal AuthUser user
     ) {
-        return routeService.getRouteStops(routeId, evening, user).stream()
+        Trip.TripType effectiveTrip = trip != null
+                ? trip
+                : (evening ? Trip.TripType.EVENING : Trip.TripType.MORNING);
+        return routeService.getRouteStops(routeId, effectiveTrip, user).stream()
                 .map(RouteStopResponse::from)
                 .toList();
     }
@@ -64,9 +72,13 @@ public class RouteController {
     @GetMapping("/{routeId}/path")
     public RoutePathService.RoutePathResponse getRoutePath(
         @PathVariable Long routeId,
+        @RequestParam(required = false) Trip.TripType trip,
         @AuthenticationPrincipal AuthUser user
     ) {
-        return routePathService.getPath(routeId, user);
+        Trip.TripType effectiveTrip = trip != null
+                ? trip
+                : (LocalTime.now(clock).isBefore(LocalTime.NOON) ? Trip.TripType.MORNING : Trip.TripType.EVENING);
+        return routePathService.getPath(routeId, effectiveTrip, user);
     }
 
     @GetMapping("/stops")

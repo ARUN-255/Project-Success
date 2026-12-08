@@ -1,5 +1,6 @@
 package com.bronzera.mybus.route;
 
+import com.bronzera.mybus.trip.Trip;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
@@ -15,8 +16,10 @@ import java.sql.Date;
 import java.sql.Time;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Component
@@ -59,7 +62,7 @@ public class RouteSeedRunner implements CommandLineRunner {
             return;
         }
 
-        Set<Long> importedRouteIds = new LinkedHashSet<>();
+        Map<Long, Set<Trip.TripType>> importedRouteTrips = new LinkedHashMap<>();
         try (BufferedReader reader = Files.newBufferedReader(csvPath)) {
             String line;
             boolean header = true;
@@ -86,25 +89,31 @@ public class RouteSeedRunner implements CommandLineRunner {
                 double lon = Double.parseDouble(cols[6].trim());
                 LocalTime morning = LocalTime.parse(cols[7].trim());
                 LocalTime evening = LocalTime.parse(cols[8].trim());
+                Trip.TripType tripType = (cols.length >= 10 && !cols[9].trim().isEmpty())
+                        ? Trip.TripType.valueOf(cols[9].trim().toUpperCase())
+                        : Trip.TripType.MORNING;
 
                 Long collegeId = upsertCollege(collegeCode);
                 Long busId = upsertBus(collegeId, busNumber);
                 Long stopId = upsertStop(collegeId, stopName, lat, lon);
                 Long routeId = upsertRoute(collegeId, busId, routeName);
-                upsertRouteStop(routeId, stopId, stopOrder, morning, evening);
-                importedRouteIds.add(routeId);
+                upsertRouteStop(routeId, stopId, tripType, stopOrder, morning, evening);
+                importedRouteTrips.computeIfAbsent(routeId, k -> new LinkedHashSet<>()).add(tripType);
             }
         }
 
-        log.info("Imported/verified {} route(s) from {}", importedRouteIds.size(), csvPath);
+        log.info("Imported/verified {} route(s) from {}", importedRouteTrips.size(), csvPath);
 
         if (generatePaths) {
-            for (Long routeId : importedRouteIds) {
-                try {
-                    RoutePathService.RoutePathResponse res = routePathService.generate(routeId);
-                    log.info("Generated path for route {} ({} m)", routeId, res.lengthM());
-                } catch (Exception e) {
-                    log.error("Failed to generate path for route {}: {}", routeId, e.getMessage());
+            for (Map.Entry<Long, Set<Trip.TripType>> entry : importedRouteTrips.entrySet()) {
+                Long routeId = entry.getKey();
+                for (Trip.TripType tripType : entry.getValue()) {
+                    try {
+                        RoutePathService.RoutePathResponse res = routePathService.generate(routeId, tripType);
+                        log.info("Generated {} path for route {} ({} m)", tripType, routeId, res.lengthM());
+                    } catch (Exception e) {
+                        log.error("Failed to generate {} path for route {}: {}", tripType, routeId, e.getMessage());
+                    }
                 }
             }
         }
@@ -196,16 +205,17 @@ public class RouteSeedRunner implements CommandLineRunner {
     private void upsertRouteStop(
         Long routeId,
         Long stopId,
+        Trip.TripType tripType,
         int order,
         LocalTime morning,
         LocalTime evening
     ) {
         jdbcTemplate.update(
-            "INSERT INTO route_stop (route_id, stop_id, sequence_order, morning_time, evening_time) " +
-            "VALUES (?, ?, ?, ?, ?) " +
-            "ON CONFLICT (route_id, sequence_order) DO UPDATE SET " +
+            "INSERT INTO route_stop (route_id, stop_id, trip_type, sequence_order, morning_time, evening_time) " +
+            "VALUES (?, ?, ?, ?, ?, ?) " +
+            "ON CONFLICT (route_id, trip_type, sequence_order) DO UPDATE SET " +
             "stop_id = EXCLUDED.stop_id, morning_time = EXCLUDED.morning_time, evening_time = EXCLUDED.evening_time",
-            routeId, stopId, order, Time.valueOf(morning), Time.valueOf(evening)
+            routeId, stopId, tripType.name(), order, Time.valueOf(morning), Time.valueOf(evening)
         );
     }
 
