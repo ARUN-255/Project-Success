@@ -188,7 +188,7 @@ public class RouteSeedRunner implements CommandLineRunner {
             LocalTime eveningEnd = startTime.plusMinutes(60);
 
             for (Trip.TripType tripType : List.of(Trip.TripType.MORNING, Trip.TripType.EVENING)) {
-                List> rows = jdbcTemplate.queryForList(
+                var rows = jdbcTemplate.queryForList(
                     "SELECT id, distance_along_path_m FROM route_stop " +
                     "WHERE route_id = ? AND trip_type = ? ORDER BY sequence_order ASC",
                     routeId, tripType.name()
