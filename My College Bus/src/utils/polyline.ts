@@ -1,0 +1,287 @@
+import { haversineDistanceMeters } from "@/api/location";
+
+export type LatLng = {
+  lat: number;
+  lon: number;
+};
+
+export type SnapResult = {
+  snapped: LatLng;
+  progressM: number;
+  distanceToPathM: number;
+  offRoute: boolean;
+};
+
+export type EtaStatusKind = "early" | "ontime" | "late_amber" | "late_red";
+
+export type EtaDetails = {
+  minutes: number;
+  arrivalTimeLabel: string;
+  statusKind: EtaStatusKind;
+  lateMinutes: number;
+};
+
+export function decodePolyline(encoded: string): LatLng[] {
+  const points: LatLng[] = [];
+  if (!encoded) return points;
+
+  let index = 0;
+  let lat = 0;
+  let lon = 0;
+  const len = encoded.length;
+
+  while (index < len) {
+    for (const isLon of [false, true]) {
+      let shift = 0;
+      let result = 0;
+      while (index < len) {
+        const b = encoded.charCodeAt(index++) - 63;
+        result |= (b & 0x1f) << shift;
+        shift += 5;
+        if (b < 0x20) break;
+      }
+      const delta = (result & 1) !== 0 ? ~(result >> 1) : result >> 1;
+      if (isLon) {
+        lon += delta;
+      } else {
+        lat += delta;
+      }
+    }
+    points.push({ lat: lat / 1e5, lon: lon / 1e5 });
+  }
+  return points;
+}
+
+export function cumulativeDistancesMeters(points: LatLng[]): number[] {
+  if (points.length === 0) return [];
+  const cum: number[] = [0];
+  for (let i = 0; i < points.length - 1; i++) {
+    const d = haversineDistanceMeters(
+      points[i].lat,
+      points[i].lon,
+      points[i + 1].lat,
+      points[i + 1].lon
+    );
+    cum.push(cum[i] + d);
+  }
+  return cum;
+}
+
+export function interpolateAtDistance(
+  points: LatLng[],
+  cumDists: number[],
+  distanceM: number
+): LatLng {
+  if (points.length === 0) return { lat: 0, lon: 0 };
+  if (distanceM <= 0 || points.length === 1) return points[0];
+  const total = cumDists[cumDists.length - 1];
+  if (distanceM >= total) return points[points.length - 1];
+
+  for (let i = 0; i < cumDists.length - 1; i++) {
+    if (cumDists[i] <= distanceM && distanceM <= cumDists[i + 1]) {
+      const seg = cumDists[i + 1] - cumDists[i];
+      const t = seg > 0 ? (distanceM - cumDists[i]) / seg : 0;
+      return {
+        lat: points[i].lat + t * (points[i + 1].lat - points[i].lat),
+        lon: points[i].lon + t * (points[i + 1].lon - points[i].lon),
+      };
+    }
+  }
+  return points[points.length - 1];
+}
+
+export function splitPolylineAtDistance(
+  points: LatLng[],
+  cumDists: number[],
+  distanceM: number
+): { travelled: [number, number][]; upcoming: [number, number][] } {
+  if (points.length < 2) {
+    const coords = points.map((p) => [p.lon, p.lat] as [number, number]);
+    return { travelled: [], upcoming: coords };
+  }
+  const total = cumDists[cumDists.length - 1];
+  const clamped = Math.max(0, Math.min(total, distanceM));
+  const splitPt = interpolateAtDistance(points, cumDists, clamped);
+
+  const travelled: [number, number][] = [];
+  const upcoming: [number, number][] = [];
+
+  for (let i = 0; i < points.length; i++) {
+    if (cumDists[i] <= clamped) {
+      travelled.push([points[i].lon, points[i].lat]);
+    } else {
+      if (upcoming.length === 0) {
+        const splitCoord: [number, number] = [splitPt.lon, splitPt.lat];
+        if (travelled.length > 0) {
+          const last = travelled[travelled.length - 1];
+          if (last[0] !== splitCoord[0] || last[1] !== splitCoord[1]) {
+            travelled.push(splitCoord);
+          }
+        }
+        upcoming.push(splitCoord);
+      }
+      upcoming.push([points[i].lon, points[i].lat]);
+    }
+  }
+
+  if (upcoming.length === 0) {
+    upcoming.push([splitPt.lon, splitPt.lat]);
+  }
+
+  return { travelled, upcoming };
+}
+
+export function snapToPath(
+  points: LatLng[],
+  cumDists: number[],
+  targetLat: number,
+  targetLon: number,
+  lastProgressM: number,
+  maxBackwardsM = 50,
+  maxOffRouteM = 80
+): SnapResult {
+  if (points.length < 2) {
+    return {
+      snapped: { lat: targetLat, lon: targetLon },
+      progressM: lastProgressM,
+      distanceToPathM: 0,
+      offRoute: false,
+    };
+  }
+
+  const minAlong = Math.max(0, lastProgressM - maxBackwardsM);
+  let startSeg = 0;
+  for (let i = 0; i < cumDists.length - 1; i++) {
+    if (cumDists[i + 1] >= minAlong) {
+      startSeg = i;
+      break;
+    }
+  }
+
+  let bestDist = Number.MAX_VALUE;
+  let bestAlong = minAlong;
+  let bestPoint: LatLng = { lat: targetLat, lon: targetLon };
+
+  for (let i = startSeg; i < points.length - 1; i++) {
+    const a = points[i];
+    const b = points[i + 1];
+    const segLen = cumDists[i + 1] - cumDists[i];
+
+    const cosLat = Math.cos(((a.lat + b.lat) / 2) * (Math.PI / 180));
+    const dx = (b.lon - a.lon) * cosLat;
+    const dy = b.lat - a.lat;
+    const px = (targetLon - a.lon) * cosLat;
+    const py = targetLat - a.lat;
+    const lenSq = dx * dx + dy * dy;
+
+    let t = lenSq === 0 ? 0 : Math.max(0, Math.min(1, (px * dx + py * dy) / lenSq));
+    if (segLen > 0 && cumDists[i] + t * segLen < minAlong) {
+      t = Math.min(1, Math.max(0, (minAlong - cumDists[i]) / segLen));
+    }
+
+    const projLat = a.lat + t * (b.lat - a.lat);
+    const projLon = a.lon + t * (b.lon - a.lon);
+    const dist = haversineDistanceMeters(targetLat, targetLon, projLat, projLon);
+
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestAlong = cumDists[i] + t * segLen;
+      bestPoint = { lat: projLat, lon: projLon };
+    }
+  }
+
+  if (bestDist > maxOffRouteM) {
+    return {
+      snapped: { lat: targetLat, lon: targetLon },
+      progressM: lastProgressM,
+      distanceToPathM: bestDist,
+      offRoute: true,
+    };
+  }
+
+  return {
+    snapped: bestPoint,
+    progressM: bestAlong,
+    distanceToPathM: bestDist,
+    offRoute: false,
+  };
+}
+
+export function computeMedianSpeedKmh(recentSpeeds: number[]): number {
+  if (recentSpeeds.length === 0) return 10;
+  const sorted = [...recentSpeeds].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  const median =
+    sorted.length % 2 === 1
+      ? sorted[mid]
+      : (sorted[mid - 1] + sorted[mid]) / 2;
+  return Math.max(10, median);
+}
+
+export function computeEtaDetails(
+  remainingMeters: number,
+  speedKmh: number,
+  scheduledTimeStr: string | null | undefined,
+  now = new Date()
+): EtaDetails {
+  const safeSpeed = Math.max(10, speedKmh);
+  const safeMeters = Math.max(0, remainingMeters);
+  const minutes = Math.max(0, Math.round(((safeMeters / 1000) / safeSpeed) * 60));
+
+  const arrival = new Date(now.getTime() + minutes * 60_000);
+  const hour24 = arrival.getHours();
+  const minStr = String(arrival.getMinutes()).padStart(2, "0");
+  const suffix = hour24 >= 12 ? "PM" : "AM";
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  const arrivalTimeLabel = `${hour12}:${minStr} ${suffix}`;
+
+  let statusKind: EtaStatusKind = "ontime";
+  let lateMinutes = 0;
+
+  if (scheduledTimeStr) {
+    const parts = scheduledTimeStr.split(":");
+    if (parts.length >= 2) {
+      const schedH = Number(parts[0]);
+      const schedM = Number(parts[1]);
+      if (!Number.isNaN(schedH) && !Number.isNaN(schedM)) {
+        const sched = new Date(now);
+        sched.setHours(schedH, schedM, 0, 0);
+        const diffMin = Math.round((arrival.getTime() - sched.getTime()) / 60_000);
+        if (diffMin <= -2) {
+          statusKind = "early";
+        } else if (diffMin <= 1) {
+          statusKind = "ontime";
+        } else if (diffMin <= 5) {
+          statusKind = "late_amber";
+          lateMinutes = diffMin;
+        } else {
+          statusKind = "late_red";
+          lateMinutes = diffMin;
+        }
+      }
+    }
+  }
+
+  return { minutes, arrivalTimeLabel, statusKind, lateMinutes };
+}
+
+export function computeBounds(points: LatLng[]): {
+  ne: [number, number];
+  sw: [number, number];
+} | null {
+  if (points.length === 0) return null;
+  let minLat = points[0].lat;
+  let maxLat = points[0].lat;
+  let minLon = points[0].lon;
+  let maxLon = points[0].lon;
+  for (const p of points) {
+    if (p.lat < minLat) minLat = p.lat;
+    if (p.lat > maxLat) maxLat = p.lat;
+    if (p.lon < minLon) minLon = p.lon;
+    if (p.lon > maxLon) maxLon = p.lon;
+  }
+  return {
+    ne: [maxLon, maxLat],
+    sw: [minLon, minLat],
+  };
+}

@@ -1,5 +1,7 @@
 import { apiRequest } from "./client";
 
+export type TripType = "MORNING" | "EVENING";
+
 export type RouteItem = {
   id: number;
   busId: number;
@@ -15,6 +17,19 @@ export type RouteStop = {
   sequenceOrder: number;
   morningTime: string;
   eveningTime: string;
+};
+
+export type StopPathDistance = {
+  stopId: number;
+  distanceAlongM: number | null;
+};
+
+export type RoutePathResponse = {
+  routeId: number;
+  tripType: TripType;
+  polyline: string;
+  lengthM: number;
+  stops: StopPathDistance[];
 };
 
 export type BusItem = {
@@ -39,10 +54,24 @@ export function getRoutes(): Promise<RouteItem[]> {
 
 export function getRouteStops(
   routeId: number,
-  evening = false
+  tripOrEvening: TripType | boolean = "MORNING"
 ): Promise<RouteStop[]> {
+  const query =
+    typeof tripOrEvening === "boolean"
+      ? `evening=${tripOrEvening}`
+      : `trip=${tripOrEvening}`;
   return apiRequest<RouteStop[]>(
-    `/api/v1/routes/${routeId}/stops?evening=${evening}`,
+    `/api/v1/routes/${routeId}/stops?${query}`,
+    { auth: true }
+  );
+}
+
+export function getRoutePath(
+  routeId: number,
+  trip: TripType
+): Promise<RoutePathResponse> {
+  return apiRequest<RoutePathResponse>(
+    `/api/v1/routes/${routeId}/path?trip=${trip}`,
     { auth: true }
   );
 }
@@ -58,7 +87,7 @@ export function getMyRoutePref(): Promise<RoutePref[]> {
 export function saveMyRoutePref(
   routeId: number,
   stopId: number,
-  tripType = "MORNING"
+  tripType: TripType = "MORNING"
 ): Promise<void> {
   return apiRequest<void>("/api/v1/me/route-pref", {
     method: "PUT",

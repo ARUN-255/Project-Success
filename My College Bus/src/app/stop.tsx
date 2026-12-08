@@ -15,7 +15,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { ApiError } from "@/api/client";
 import { formatTime12h } from "@/api/location";
-import { getRouteStops, saveMyRoutePref, type RouteStop } from "@/api/routes";
+import {
+  getRouteStops,
+  saveMyRoutePref,
+  type RouteStop,
+  type TripType,
+} from "@/api/routes";
 import { SunriseBackground } from "@/components/SunriseBackground";
 import { useLanguage } from "@/i18n";
 import {
@@ -31,14 +36,16 @@ import {
 
 export default function StopScreen() {
   const router = useRouter();
-  const { routeId, routeName, busNumber } = useLocalSearchParams<{
+  const { routeId, routeName, busNumber, trip } = useLocalSearchParams<{
     routeId?: string;
     routeName?: string;
     busNumber?: string;
+    trip?: string;
   }>();
   const { lang, t } = useLanguage();
 
   const numericRouteId = Number(routeId);
+  const effectiveTrip: TripType = trip === "EVENING" ? "EVENING" : "MORNING";
   const [stops, setStops] = useState<RouteStop[]>([]);
   const [selectedStopId, setSelectedStopId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -63,7 +70,7 @@ export default function StopScreen() {
     setLoading(true);
     setLoadError(null);
     try {
-      const list = await getRouteStops(numericRouteId, false);
+      const list = await getRouteStops(numericRouteId, effectiveTrip);
       const sorted = [...list].sort(
         (a, b) => a.sequenceOrder - b.sequenceOrder
       );
@@ -77,7 +84,7 @@ export default function StopScreen() {
     } finally {
       setLoading(false);
     }
-  }, [numericRouteId, t]);
+  }, [numericRouteId, effectiveTrip, t]);
 
   useEffect(() => {
     if (!numericRouteId) {
@@ -98,7 +105,7 @@ export default function StopScreen() {
     setSaveError(null);
     setSaving(true);
     try {
-      await saveMyRoutePref(numericRouteId, selectedStopId, "MORNING");
+      await saveMyRoutePref(numericRouteId, selectedStopId, effectiveTrip);
       if (router.canDismiss()) {
         router.dismissAll();
       }
@@ -147,7 +154,9 @@ export default function StopScreen() {
           </View>
 
           <View style={styles.heroTextWrap}>
-            <Text style={styles.heroTitle}>{t("stopTitle")}</Text>
+            <Text style={styles.heroTitle}>
+              {effectiveTrip === "EVENING" ? t("stopEveningTitle") : t("stopTitle")}
+            </Text>
             <Text
               numberOfLines={1}
               style={[styles.heroSub, { fontFamily: bodyFont }]}
@@ -196,11 +205,14 @@ export default function StopScreen() {
               {stops.length > 1 ? <View style={styles.trackLine} /> : null}
 
               {stops.map((stop, idx) => {
-                const isLast = idx === stops.length - 1;
-                const isSelected = !isLast && stop.stopId === selectedStopId;
-                const timeLabel = formatTime12h(stop.morningTime);
+                const isLockedCollege =
+                  effectiveTrip === "MORNING" && idx === stops.length - 1;
+                const isSelected = !isLockedCollege && stop.stopId === selectedStopId;
+                const timeLabel = formatTime12h(
+                  effectiveTrip === "EVENING" ? stop.eveningTime : stop.morningTime
+                );
 
-                if (isLast) {
+                if (isLockedCollege) {
                   return (
                     <View
                       key={stop.stopId}

@@ -1,103 +1,746 @@
+import type { CameraRef } from "@maplibre/maplibre-react-native";
 import * as Haptics from "expo-haptics";
-import { useRouter } from "expo-router";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  AppState,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
-import { SunriseBackground } from "@/components/SunriseBackground";
+import { ApiError } from "@/api/client";
+import {
+  formatTime12h,
+  getLiveLocationByRoute,
+  haversineDistanceMeters,
+  type LiveLocationResponse,
+} from "@/api/location";
+import {
+  getBuses,
+  getMyRoutePref,
+  getRoutePath,
+  getRouteStops,
+  getRoutes,
+  type RouteItem,
+  type RouteStop,
+  type TripType,
+} from "@/api/routes";
+import { clearSession } from "@/api/session";
+import { LiveTrackingMap } from "@/components/LiveTrackingMap";
+import { TrackingBottomSheet } from "@/components/TrackingBottomSheet";
 import { useLanguage } from "@/i18n";
 import {
   colors,
   fonts,
-  gradientTextShadow,
+  gradients,
   radii,
   shadows,
   spacing,
   typography,
 } from "@/theme";
+import {
+  computeBounds,
+  computeEtaDetails,
+  computeMedianSpeedKmh,
+  cumulativeDistancesMeters,
+  decodePolyline,
+  snapToPath,
+  type LatLng,
+} from "@/utils/polyline";
 
-export default function TrackPlaceholderScreen() {
+const BASE_POLL_MS = 5000;
+const BACKOFF_STEPS_MS = [5000, 10000, 20000];
+
+export default function TrackScreen() {
   const router = useRouter();
   const { lang, t } = useLanguage();
   const bodyFont = lang === "ta" ? fonts.bodyTa : fonts.bodyEn;
 
-  return (
-    <View style={styles.screen}>
-      <SunriseBackground style={styles.hero}>
-        <SafeAreaView edges={["top"]} style={styles.heroInner}>
+  const tripType: TripType = useMemo(
+    () => (new Date().getHours() < 12 ? "MORNING" : "EVENING"),
+    []
+  );
+
+  const [loading, setLoading] = useState(true);
+  const [fatalError, setFatalError] = useState<
+    "network" | "expired" | "generic" | null
+  >(null);
+
+  const [route, setRoute] = useState<RouteItem | null>(null);
+  const [busNumber, setBusNumber] = useState("");
+  const [stops, setStops] = useState<RouteStop[]>([]);
+  const [studentStopId, setStudentStopId] = useState<number | null>(null);
+  const [missingEveningPref, setMissingEveningPref] = useState(false);
+
+  const [pathPoints, setPathPoints] = useState<LatLng[]>([]);
+  const [cumDists, setCumDists] = useState<number[]>([]);
+  const [stopDistMap, setStopDistMap] = useState<Record<number, number>>({});
+
+  const [live, setLive] = useState<LiveLocationResponse | null>(null);
+  const [wasLive, setWasLive] = useState(false);
+  const [tripEnded, setTripEnded] = useState(false);
+  const [busProgressM, setBusProgressM] = useState(0);
+  const [offRoute, setOffRoute] = useState(false);
+  const [renderedBusPos, setRenderedBusPos] = useState<LatLng | null>(null);
+  const [recentSpeeds, setRecentSpeeds] = useState<number[]>([]);
+
+  const [followBus, setFollowBus] = useState(true);
+  const [sheetExpanded, setSheetExpanded] = useState(false);
+  const [isFocused, setIsFocused] = useState(true);
+  const [appState, setAppState] = useState(AppState.currentState);
+
+  const cameraRef = useRef<CameraRef>(null);
+  const lastProgressRef = useRef(0);
+  const busPosRef = useRef<LatLng | null>(null);
+  const animFrameRef = useRef<number | null>(null);
+  const backoffIdxRef = useRef(0);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", setAppState);
+    return () => sub.remove();
+  }, []);
+
+  const animateBusTo = useCallback((target: LatLng) => {
+    if (animFrameRef.current != null) {
+      cancelAnimationFrame(animFrameRef.current);
+    }
+    const start = busPosRef.current;
+    if (!start) {
+      busPosRef.current = target;
+      setRenderedBusPos(target);
+      return;
+    }
+    const startTime = Date.now();
+    const duration = 700;
+
+    const step = () => {
+      const tNorm = Math.min(1, (Date.now() - startTime) / duration);
+      const ease = 1 - Math.pow(1 - tNorm, 3);
+      const next: LatLng = {
+        lat: start.lat + (target.lat - start.lat) * ease,
+        lon: start.lon + (target.lon - start.lon) * ease,
+      };
+      busPosRef.current = next;
+      setRenderedBusPos(next);
+      if (tNorm < 1) {
+        animFrameRef.current = requestAnimationFrame(step);
+      }
+    };
+    animFrameRef.current = requestAnimationFrame(step);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (animFrameRef.current != null) {
+        cancelAnimationFrame(animFrameRef.current);
+      }
+    };
+  }, []);
+
+  const loadRouteBundle = useCallback(async () => {
+    setLoading(true);
+    setFatalError(null);
+
+    try {
+      const prefs = await getMyRoutePref();
+      const morningPref = prefs.find((p) => p.tripType === "MORNING");
+      const activePref = prefs.find((p) => p.tripType === tripType);
+      const routeId = activePref?.routeId ?? morningPref?.routeId;
+
+      if (!routeId) {
+        router.replace("/route");
+        return;
+      }
+
+      if (tripType === "EVENING" && !activePref) {
+        setMissingEveningPref(true);
+        setStudentStopId(null);
+      } else {
+        setMissingEveningPref(false);
+        setStudentStopId(activePref?.stopId ?? null);
+      }
+
+      const [routesList, busesList, stopsList] = await Promise.all([
+        getRoutes(),
+        getBuses(),
+        getRouteStops(routeId, tripType),
+      ]);
+
+      const foundRoute = routesList.find((r) => r.id === routeId) ?? null;
+      if (!foundRoute) {
+        router.replace("/route");
+        return;
+      }
+      setRoute(foundRoute);
+
+      const foundBus = busesList.find((b) => b.id === foundRoute.busId);
+      setBusNumber(foundBus?.busNumber ?? "");
+
+      const sortedStops = [...stopsList].sort(
+        (a, b) => a.sequenceOrder - b.sequenceOrder
+      );
+      setStops(sortedStops);
+
+      let decoded: LatLng[] = [];
+      let distMap: Record<number, number> = {};
+
+      try {
+        const pathRes = await getRoutePath(routeId, tripType);
+        decoded = decodePolyline(pathRes.polyline);
+        for (const s of pathRes.stops) {
+          if (s.distanceAlongM != null) {
+            distMap[s.stopId] = s.distanceAlongM;
+          }
+        }
+      } catch (pathErr) {
+        if (pathErr instanceof ApiError && pathErr.status === 404) {
+          decoded = sortedStops.map((s) => ({
+            lat: s.latitude,
+            lon: s.longitude,
+          }));
+        } else {
+          throw pathErr;
+        }
+      }
+
+      if (decoded.length < 2 && sortedStops.length >= 2) {
+        decoded = sortedStops.map((s) => ({
+          lat: s.latitude,
+          lon: s.longitude,
+        }));
+      }
+
+      const cum = cumulativeDistancesMeters(decoded);
+      if (Object.keys(distMap).length === 0 && cum.length > 0) {
+        sortedStops.forEach((s) => {
+          const res = snapToPath(decoded, cum, s.latitude, s.longitude, 0, 0, 100000);
+          distMap[s.stopId] = Math.round(res.progressM);
+        });
+      }
+
+      setPathPoints(decoded);
+      setCumDists(cum);
+      setStopDistMap(distMap);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        await clearSession();
+        setFatalError("expired");
+      } else if (err instanceof ApiError && err.status === 0) {
+        setFatalError("network");
+      } else {
+        setFatalError("generic");
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [router, tripType]);
+
+  useFocusEffect(
+    useCallback(() => {
+      setIsFocused(true);
+      loadRouteBundle();
+      return () => {
+        setIsFocused(false);
+      };
+    }, [loadRouteBundle])
+  );
+
+  useEffect(() => {
+    if (!isFocused || appState !== "active" || !route || fatalError) return;
+
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const poll = async () => {
+      try {
+        const res = await getLiveLocationByRoute(route.id);
+        if (cancelled) return;
+        backoffIdxRef.current = 0;
+
+        if (!res) {
+          setLive(null);
+          if (wasLive) {
+            setTripEnded(true);
+          }
+        } else {
+          setLive(res);
+          setWasLive(true);
+          setTripEnded(false);
+
+          setRecentSpeeds((prev) => [...prev.slice(-9), res.speedKmh]);
+
+          if (pathPoints.length >= 2 && cumDists.length >= 2) {
+            const snap = snapToPath(
+              pathPoints,
+              cumDists,
+              res.lat,
+              res.lon,
+              lastProgressRef.current,
+              50,
+              80
+            );
+            lastProgressRef.current = snap.progressM;
+            setBusProgressM(snap.progressM);
+            setOffRoute(snap.offRoute);
+            animateBusTo(snap.snapped);
+
+            const totalM = cumDists[cumDists.length - 1] ?? 0;
+            if (totalM > 0 && snap.progressM >= totalM - 25) {
+              setTripEnded(true);
+            }
+          } else {
+            animateBusTo({ lat: res.lat, lon: res.lon });
+          }
+        }
+      } catch (err) {
+        if (cancelled) return;
+        if (err instanceof ApiError && err.status === 401) {
+          await clearSession();
+          setFatalError("expired");
+          return;
+        }
+        backoffIdxRef.current = Math.min(
+          backoffIdxRef.current + 1,
+          BACKOFF_STEPS_MS.length - 1
+        );
+      }
+
+      if (!cancelled) {
+        const delay = BACKOFF_STEPS_MS[backoffIdxRef.current] ?? BASE_POLL_MS;
+        timer = setTimeout(poll, delay);
+      }
+    };
+
+    poll();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [isFocused, appState, route, fatalError, pathPoints, cumDists, wasLive, animateBusTo]);
+
+  const studentStop = useMemo(
+    () => stops.find((s) => s.stopId === studentStopId) ?? null,
+    [stops, studentStopId]
+  );
+
+  const { nearStop, nextStop } = useMemo(() => {
+    if (stops.length === 0) return { nearStop: null, nextStop: null };
+    let near: RouteStop | null = null;
+    for (const s of stops) {
+      const d = stopDistMap[s.stopId];
+      if (d != null && Math.abs(d - busProgressM) <= 150) {
+        near = s;
+        break;
+      }
+    }
+    const next =
+      stops.find((s) => (stopDistMap[s.stopId] ?? 0) > busProgressM + 30) ??
+      stops[stops.length - 1];
+    return { nearStop: near, nextStop: next };
+  }, [stops, stopDistMap, busProgressM]);
+
+  const studentStopDistM =
+    studentStop != null ? stopDistMap[studentStop.stopId] ?? null : null;
+
+  const passedStudentStop =
+    live != null &&
+    studentStopDistM != null &&
+    busProgressM > studentStopDistM + 60;
+
+  const remainingMeters =
+    live != null && studentStopDistM != null
+      ? Math.max(0, studentStopDistM - busProgressM)
+      : null;
+
+  const etaDetails = useMemo(() => {
+    if (!live || live.stale || passedStudentStop || remainingMeters == null || !studentStop) {
+      return null;
+    }
+    const medianSpeed = computeMedianSpeedKmh(recentSpeeds);
+    const sched =
+      tripType === "EVENING" ? studentStop.eveningTime : studentStop.morningTime;
+    return computeEtaDetails(remainingMeters, medianSpeed, sched);
+  }, [live, passedStudentStop, remainingMeters, studentStop, recentSpeeds, tripType]);
+
+  const directDistLabel = useMemo(() => {
+    if (!live || !studentStop) return null;
+    const meters =
+      remainingMeters != null
+        ? remainingMeters
+        : haversineDistanceMeters(
+            live.lat,
+            live.lon,
+            studentStop.latitude,
+            studentStop.longitude
+          );
+    if (meters >= 1000) {
+      return `${(meters / 1000).toFixed(1)}${t("kmAwaySuffix")}`;
+    }
+    return `${Math.round(meters)}${t("mAwaySuffix")}`;
+  }, [live, studentStop, remainingMeters, t]);
+
+  const firstStopTime = useMemo(() => {
+    if (stops.length === 0) return "";
+    const first = stops[0];
+    return formatTime12h(
+      tripType === "EVENING" ? first.eveningTime : first.morningTime
+    );
+  }, [stops, tripType]);
+
+  const handleRecenter = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setFollowBus(true);
+    if (renderedBusPos) {
+      cameraRef.current?.easeTo({
+        center: [renderedBusPos.lon, renderedBusPos.lat],
+        zoom: 14.5,
+        duration: 500,
+      });
+    } else {
+      const bounds = computeBounds(pathPoints);
+      if (bounds) {
+        cameraRef.current?.fitBounds(
+          [bounds.sw[0], bounds.sw[1], bounds.ne[0], bounds.ne[1]],
+          { padding: { top: 110, right: 44, bottom: 50, left: 44 }, duration: 500 }
+        );
+      }
+    }
+  };
+
+  const handleMyStop = () => {
+    if (!studentStop) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setFollowBus(false);
+    cameraRef.current?.easeTo({
+      center: [studentStop.longitude, studentStop.latitude],
+      zoom: 15.5,
+      duration: 500,
+    });
+  };
+
+  const topChip = (() => {
+    if (tripEnded) {
+      return { label: t("trackTripEndedChip"), bg: "#E8F9EF", dot: "#14B85A", text: "#14B85A" };
+    }
+    if (!live) {
+      return { label: t("trackScheduledChip"), bg: "#F4F2FA", dot: colors.electricBlue, text: colors.electricBlue };
+    }
+    if (live.stale) {
+      return { label: t("trackStaleChip"), bg: "#FEF3C7", dot: "#D97706", text: "#B45309" };
+    }
+    if (offRoute) {
+      return { label: t("trackOffRouteChip"), bg: "#FEF3C7", dot: "#F59E0B", text: "#B45309" };
+    }
+    return { label: t("trackLiveChip"), bg: "#E8F9EF", dot: "#14B85A", text: "#14B85A" };
+  })();
+
+  const topSecondLine = (() => {
+    if (tripEnded) return t("trackTripEndedSub");
+    if (!live) {
+      return firstStopTime ? `${t("trackScheduledStartPrefix")}${firstStopTime}` : "";
+    }
+    if (nearStop) return `${t("trackNearPrefix")}${nearStop.stopName}`;
+    if (nextStop) return `${t("trackNextPrefix")}${nextStop.stopName}`;
+    return "";
+  })();
+
+  if (loading) {
+    return (
+      <View style={styles.centerScreen}>
+        <ActivityIndicator size="large" color={colors.deepOrange} />
+      </View>
+    );
+  }
+
+  if (fatalError) {
+    const isExpired = fatalError === "expired";
+    const isNet = fatalError === "network";
+    return (
+      <SafeAreaView style={styles.errorScreen}>
+        <View style={styles.errorCard}>
+          <Text style={styles.errorTitle}>
+            {isExpired
+              ? t("trackSessionExpiredTitle")
+              : isNet
+              ? t("trackNoInternetTitle")
+              : t("trackErrorTitle")}
+          </Text>
+          <Text style={[styles.errorSub, { fontFamily: bodyFont }]}>
+            {isExpired
+              ? t("trackSessionExpiredSub")
+              : isNet
+              ? t("trackNoInternetSub")
+              : t("trackErrorSub")}
+          </Text>
           <Pressable
             onPress={() => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              router.back();
+              if (isExpired) {
+                router.replace("/college");
+              } else {
+                loadRouteBundle();
+              }
             }}
             accessibilityRole="button"
-            accessibilityLabel={t("goBackA11y")}
-            style={styles.backBtn}
+            style={styles.ctaShadow}
           >
-            <Svg width={18} height={18} viewBox="0 0 18 18" fill="none">
-              <Path
-                d="M11.25 4.5L6.75 9L11.25 13.5"
-                stroke={colors.deepNavy}
-                strokeWidth={2.2}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </Svg>
+            <LinearGradient
+              colors={gradients.button.colors}
+              start={gradients.button.start}
+              end={gradients.button.end}
+              style={styles.ctaBtn}
+            >
+              <Text style={[styles.ctaText, { fontFamily: bodyFont }]}>
+                {isExpired
+                  ? t("trackSignInAgainBtn")
+                  : isNet
+                  ? t("retryBtn")
+                  : t("tryAgainBtn")}
+              </Text>
+            </LinearGradient>
           </Pressable>
-          <Text style={styles.heroTitle}>{t("trackPlaceholderTitle")}</Text>
-        </SafeAreaView>
-      </SunriseBackground>
-
-      <SafeAreaView edges={["bottom"]} style={styles.sheet}>
-        <Text style={[styles.sub, { fontFamily: bodyFont }]}>
-          {t("trackPlaceholderSub")}
-        </Text>
+        </View>
       </SafeAreaView>
+    );
+  }
+
+  return (
+    <View style={styles.screen}>
+      <View style={styles.mapWrap}>
+        <LiveTrackingMap
+          pathPoints={pathPoints}
+          cumDists={cumDists}
+          stops={stops}
+          studentStop={studentStop}
+          live={live}
+          tripEnded={tripEnded}
+          busProgressM={busProgressM}
+          renderedBusPos={renderedBusPos}
+          followBus={followBus}
+          onUserPan={() => setFollowBus(false)}
+          yourStopLabel={t("trackYourStopPin")}
+          bodyFont={bodyFont}
+          cameraRef={cameraRef}
+        />
+
+        <SafeAreaView edges={["top"]} style={styles.topOverlay} pointerEvents="box-none">
+          <View style={styles.topBar}>
+            <Pressable
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                router.back();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={t("goBackA11y")}
+              style={styles.backBtn}
+            >
+              <Svg width={18} height={18} viewBox="0 0 18 18" fill="none">
+                <Path
+                  d="M11.25 4.5L6.75 9L11.25 13.5"
+                  stroke={colors.deepNavy}
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </Svg>
+            </Pressable>
+
+            <View style={styles.topTextCol}>
+              <Text numberOfLines={1} style={styles.topRouteTitle}>
+                {busNumber ? `${t("trackRoutePrefix")}${busNumber} · ` : ""}
+                {route?.name ?? ""}
+              </Text>
+              {topSecondLine ? (
+                <Text numberOfLines={1} style={[styles.topSecondLine, { fontFamily: bodyFont }]}>
+                  {topSecondLine}
+                </Text>
+              ) : null}
+            </View>
+
+            <View style={[styles.statusChip, { backgroundColor: topChip.bg }]}>
+              <View style={[styles.chipDot, { backgroundColor: topChip.dot }]} />
+              <Text style={[styles.statusChipText, { color: topChip.text, fontFamily: bodyFont }]}>
+                {topChip.label}
+              </Text>
+            </View>
+          </View>
+
+          {missingEveningPref && route ? (
+            <Pressable
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                router.push({
+                  pathname: "/stop",
+                  params: {
+                    routeId: String(route.id),
+                    routeName: route.name,
+                    busNumber,
+                    trip: "EVENING",
+                  },
+                });
+              }}
+              style={styles.eveningBanner}
+            >
+              <Text style={[styles.eveningBannerText, { fontFamily: bodyFont }]}>
+                {t("trackChooseEveningBanner")}
+              </Text>
+            </Pressable>
+          ) : null}
+
+          {live && !tripEnded && live.accuracy > 100 ? (
+            <View style={styles.weakGpsBanner}>
+              <Text style={[styles.weakGpsText, { fontFamily: bodyFont }]}>
+                {t("trackWeakGpsBanner")}
+              </Text>
+            </View>
+          ) : null}
+        </SafeAreaView>
+
+        <View style={styles.mapControls}>
+          {!followBus ? (
+            <Pressable onPress={handleRecenter} style={styles.controlPill}>
+              <Text style={[styles.controlText, { fontFamily: bodyFont }]}>
+                {t("trackRecenterBtn")}
+              </Text>
+            </Pressable>
+          ) : null}
+          {studentStop ? (
+            <Pressable onPress={handleMyStop} style={styles.controlPill}>
+              <Text style={[styles.controlText, { fontFamily: bodyFont }]}>
+                {t("trackMyStopBtn")}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+
+      <TrackingBottomSheet
+        tripType={tripType}
+        tripEnded={tripEnded}
+        live={live}
+        firstStopTime={firstStopTime}
+        studentStop={studentStop}
+        studentStopId={studentStopId}
+        passedStudentStop={passedStudentStop}
+        etaDetails={etaDetails}
+        directDistLabel={directDistLabel}
+        nextStop={nextStop}
+        stops={stops}
+        sheetExpanded={sheetExpanded}
+        onToggleExpand={() => setSheetExpanded((prev) => !prev)}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
+  screen: { flex: 1, backgroundColor: "#EFEFF7" },
+  centerScreen: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.white },
+  errorScreen: {
     flex: 1,
-    backgroundColor: colors.white,
-  },
-  hero: {
-    paddingHorizontal: spacing.pageMargin,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.xxl + spacing.md,
-  },
-  heroInner: {
-    gap: spacing.md,
-    paddingTop: spacing.xs,
-  },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: radii.pill,
-    backgroundColor: colors.white,
+    backgroundColor: "#F4F2FA",
     alignItems: "center",
     justifyContent: "center",
+    padding: spacing.pageMargin,
+  },
+  errorCard: {
+    width: "100%",
+    padding: spacing.lg,
+    borderRadius: radii.sheet,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    gap: 12,
     ...shadows.soft,
   },
-  heroTitle: {
-    ...typography.headline,
-    color: colors.white,
-    ...gradientTextShadow,
+  errorTitle: { ...typography.cardTitle, color: colors.deepNavy },
+  errorSub: { ...typography.bodyMd, color: colors.textSecondary },
+  ctaShadow: { borderRadius: radii.pill, ...shadows.orangeGlow },
+  ctaBtn: { height: 54, borderRadius: radii.pill, alignItems: "center", justifyContent: "center" },
+  ctaText: { ...typography.buttonLabel, color: colors.white },
+  mapWrap: { flex: 1, position: "relative" },
+  topOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.xs,
+    gap: 8,
   },
-  sheet: {
-    flex: 1,
-    marginTop: -spacing.xl,
+  topBar: {
+    minHeight: 56,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: radii.pill,
     backgroundColor: colors.white,
-    borderTopLeftRadius: radii.sheet,
-    borderTopRightRadius: radii.sheet,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    ...shadows.soft,
+  },
+  backBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: radii.pill,
+    backgroundColor: "#F4F2FA",
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: spacing.pageMargin,
-    ...shadows.sheet,
   },
-  sub: {
-    ...typography.bodyLg,
-    color: colors.textSecondary,
-    textAlign: "center",
+  topTextCol: { flex: 1, gap: 1 },
+  topRouteTitle: {
+    fontFamily: fonts.headingExtraBold,
+    fontSize: 15,
+    lineHeight: 20,
+    color: colors.deepNavy,
   },
+  topSecondLine: { fontSize: 13, lineHeight: 17, color: colors.textSecondary },
+  statusChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+  },
+  chipDot: { width: 8, height: 8, borderRadius: 4 },
+  statusChipText: { fontSize: 13, fontWeight: "700" },
+  eveningBanner: {
+    alignSelf: "center",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: radii.pill,
+    backgroundColor: colors.deepOrange,
+    ...shadows.orangeGlow,
+  },
+  eveningBannerText: { fontSize: 14, fontWeight: "700", color: colors.white },
+  weakGpsBanner: {
+    alignSelf: "center",
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: radii.pill,
+    backgroundColor: "#FFF7E6",
+    borderWidth: 1,
+    borderColor: "#FFD166",
+    ...shadows.soft,
+  },
+  weakGpsText: { fontSize: 14, fontWeight: "700", color: colors.deepNavy },
+  mapControls: { position: "absolute", right: spacing.md, bottom: 44, gap: 8, alignItems: "flex-end" },
+  controlPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: radii.pill,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    ...shadows.soft,
+  },
+  controlText: { fontSize: 14, fontWeight: "700", color: colors.deepNavy },
 });
