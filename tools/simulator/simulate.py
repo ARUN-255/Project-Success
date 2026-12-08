@@ -7,6 +7,8 @@ import json
 import math
 import os
 import random
+import shutil
+import subprocess
 import sys
 import time
 import urllib.error
@@ -126,6 +128,38 @@ def add_gps_noise(lat: float, lon: float, meters_sd: float) -> tuple[float, floa
     return lat + d_lat, lon + d_lon
 
 
+def retime_demo_on_server(start_arg: str) -> None:
+    compose_file = os.path.abspath("docker-compose.prod.yml")
+    if not os.path.exists(compose_file) or not shutil.which("docker"):
+        raise SystemExit(
+            "--retime must be run on the Lightsail server inside ~/Project-Success.\n"
+            "Run this one-liner on the server before starting the simulator from your laptop:\n\n"
+            f"  docker compose -f docker-compose.prod.yml run --rm --no-deps "
+            f"-e SPRING_PROFILES_ACTIVE=prod,seed backend --retime-demo --start={start_arg}"
+        )
+
+    cmd = [
+        "docker", "compose", "-f", compose_file,
+        "run", "--rm", "--no-deps",
+        "-e", "SPRING_PROFILES_ACTIVE=prod,seed",
+        "backend", "--retime-demo", f"--start={start_arg}",
+    ]
+    print(f"Running server retime (--start={start_arg})...")
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    assert proc.stdout is not None
+    retimed = False
+    for line in proc.stdout:
+        if "Retimed DEMO" in line or "Retime complete" in line:
+            print(line.rstrip())
+        if "Retime complete" in line:
+            retimed = True
+            proc.terminate()
+            break
+    proc.wait(timeout=15)
+    if not retimed:
+        raise SystemExit("Server retime did not complete cleanly. Check backend seed logs.")
+
+
 def authenticate(base_url: str, device_id: str) -> str:
     login_id = os.environ.get("DEMO_DRIVER_LOGIN_ID", "demodriver")
     driver_password = os.environ.get("DEMO_DRIVER_PASSWORD")
@@ -172,7 +206,12 @@ def main() -> None:
         default="ontime",
     )
     parser.add_argument("--device-id", default="sim-device-1")
+    parser.add_argument("--retime", action="store_true", help="Retime DEMO routes on the server before starting")
+    parser.add_argument("--start", default="now+2m", help="Start time for --retime (HH:mm or now+Nm)")
     args = parser.parse_args()
+
+    if args.retime:
+        retime_demo_on_server(args.start)
 
     base_url = args.base_url.rstrip("/")
     trip_type = args.trip or ("MORNING" if datetime.now().hour < 12 else "EVENING")

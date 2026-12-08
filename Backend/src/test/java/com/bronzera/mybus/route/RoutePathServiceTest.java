@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.time.LocalTime;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -159,5 +160,22 @@ class RoutePathServiceTest {
         assertTrue(sql.contains("ROW_NUMBER()"));
         assertTrue(sql.contains("CREATE TABLE route_path"));
         assertTrue(sql.contains("INSERT INTO route_path"));
+    }
+
+    @Test
+    void parseStartTimeSupportsNowPlusMinutesAndAbsoluteTime() {
+        LocalTime base = LocalTime.of(11, 50, 15);
+        assertEquals(LocalTime.of(11, 52), RouteSeedRunner.parseStartTime("now+2m", base));
+        assertEquals(LocalTime.of(14, 30), RouteSeedRunner.parseStartTime("14:30", base));
+    }
+
+    @Test
+    void computeRetimedStopsUses25KmhAnd30sPause() {
+        LocalTime start = LocalTime.of(12, 0);
+        // 0m, 2500m (360s + 30s = 390s = 6m30s), 5000m (another 390s = 13m00s)
+        LocalTime[] times = RouteSeedRunner.computeRetimedStops(start, List.of(0, 2500, 5000));
+        assertEquals(LocalTime.of(12, 0, 0), times[0]);
+        assertEquals(LocalTime.of(12, 6, 30), times[1]);
+        assertEquals(LocalTime.of(12, 13, 0), times[2]);
     }
 }
