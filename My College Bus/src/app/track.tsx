@@ -11,6 +11,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { ApiError } from "@/api/client";
@@ -44,11 +45,13 @@ import {
   typography,
 } from "@/theme";
 import {
+  computeBearingDeg,
   computeBounds,
   computeEtaDetails,
   computeMedianSpeedKmh,
   cumulativeDistancesMeters,
   decodePolyline,
+  interpolateWithBearing,
   snapToPath,
   type LatLng,
 } from "@/utils/polyline";
@@ -87,15 +90,16 @@ export default function TrackScreen() {
   const [busProgressM, setBusProgressM] = useState(0);
   const [offRoute, setOffRoute] = useState(false);
   const [renderedBusPos, setRenderedBusPos] = useState<LatLng | null>(null);
+  const [busBearingDeg, setBusBearingDeg] = useState(0);
   const [recentSpeeds, setRecentSpeeds] = useState<number[]>([]);
 
   const [followBus, setFollowBus] = useState(true);
-  const [sheetExpanded, setSheetExpanded] = useState(false);
   const [isFocused, setIsFocused] = useState(true);
   const [appState, setAppState] = useState(AppState.currentState);
 
   const cameraRef = useRef<CameraRef>(null);
   const lastProgressRef = useRef(0);
+  const renderedProgressRef = useRef(0);
   const busPosRef = useRef<LatLng | null>(null);
   const animFrameRef = useRef<number | null>(null);
   const backoffIdxRef = useRef(0);
@@ -104,6 +108,47 @@ export default function TrackScreen() {
     const sub = AppState.addEventListener("change", setAppState);
     return () => sub.remove();
   }, []);
+
+  const animateAlongPath = useCallback(
+    (points: LatLng[], cum: number[], targetProgressM: number) => {
+      if (animFrameRef.current != null) {
+        cancelAnimationFrame(animFrameRef.current);
+      }
+      const startProg = renderedProgressRef.current;
+      if (!busPosRef.current || Math.abs(targetProgressM - startProg) > 1500) {
+        renderedProgressRef.current = targetProgressM;
+        const { point, bearingDeg } = interpolateWithBearing(points, cum, targetProgressM);
+        busPosRef.current = point;
+        setRenderedBusPos(point);
+        setBusBearingDeg(bearingDeg);
+        setBusProgressM(targetProgressM);
+        return;
+      }
+      const startTime = Date.now();
+      const duration = 5200;
+      let lastTick = 0;
+
+      const step = () => {
+        const now = Date.now();
+        const tNorm = Math.min(1, (now - startTime) / duration);
+        const curProg = startProg + (targetProgressM - startProg) * tNorm;
+        renderedProgressRef.current = curProg;
+        if (now - lastTick >= 33 || tNorm >= 1) {
+          lastTick = now;
+          const { point, bearingDeg } = interpolateWithBearing(points, cum, curProg);
+          busPosRef.current = point;
+          setRenderedBusPos(point);
+          setBusBearingDeg(bearingDeg);
+          setBusProgressM(curProg);
+        }
+        if (tNorm < 1) {
+          animFrameRef.current = requestAnimationFrame(step);
+        }
+      };
+      animFrameRef.current = requestAnimationFrame(step);
+    },
+    []
+  );
 
   const animateBusTo = useCallback((target: LatLng) => {
     if (animFrameRef.current != null) {
@@ -116,14 +161,15 @@ export default function TrackScreen() {
       return;
     }
     const startTime = Date.now();
-    const duration = 700;
+    const duration = 5200;
+    const bearing = computeBearingDeg(start, target);
+    setBusBearingDeg(bearing);
 
     const step = () => {
       const tNorm = Math.min(1, (Date.now() - startTime) / duration);
-      const ease = 1 - Math.pow(1 - tNorm, 3);
       const next: LatLng = {
-        lat: start.lat + (target.lat - start.lat) * ease,
-        lon: start.lon + (target.lon - start.lon) * ease,
+        lat: start.lat + (target.lat - start.lat) * tNorm,
+        lon: start.lon + (target.lon - start.lon) * tNorm,
       };
       busPosRef.current = next;
       setRenderedBusPos(next);
@@ -285,14 +331,15 @@ export default function TrackScreen() {
               80
             );
             lastProgressRef.current = snap.progressM;
-            setBusProgressM(snap.progressM);
             setOffRoute(snap.offRoute);
-            animateBusTo(snap.snapped);
-
-            const totalM = cumDists[cumDists.length - 1] ?? 0;
-            if (totalM > 0 && snap.progressM >= totalM - 25) {
-              setTripEnded(true);
+            if (snap.offRoute) {
+              setBusProgressM(snap.progressM);
+              animateBusTo(snap.snapped);
+            } else {
+              animateAlongPath(pathPoints, cumDists, snap.progressM);
             }
+
+
           } else {
             animateBusTo({ lat: res.lat, lon: res.lon });
           }
@@ -321,7 +368,7 @@ export default function TrackScreen() {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [isFocused, appState, route, fatalError, pathPoints, cumDists, wasLive, animateBusTo]);
+  }, [isFocused, appState, route, fatalError, pathPoints, cumDists, wasLive, animateBusTo, animateAlongPath]);
 
   const studentStop = useMemo(
     () => stops.find((s) => s.stopId === studentStopId) ?? null,
@@ -346,6 +393,10 @@ export default function TrackScreen() {
 
   const studentStopDistM =
     studentStop != null ? stopDistMap[studentStop.stopId] ?? null : null;
+
+  const totalPathM = cumDists[cumDists.length - 1] ?? 0;
+  const reachedDestination =
+    live != null && !tripEnded && totalPathM > 0 && busProgressM >= totalPathM - 50;
 
   const passedStudentStop =
     live != null &&
@@ -398,7 +449,9 @@ export default function TrackScreen() {
     if (renderedBusPos) {
       cameraRef.current?.easeTo({
         center: [renderedBusPos.lon, renderedBusPos.lat],
-        zoom: 14.5,
+        zoom: 16.5,
+        bearing: 0,
+        padding: { top: 90, right: 0, bottom: 260, left: 0 },
         duration: 500,
       });
     } else {
@@ -418,7 +471,8 @@ export default function TrackScreen() {
     setFollowBus(false);
     cameraRef.current?.easeTo({
       center: [studentStop.longitude, studentStop.latitude],
-      zoom: 15.5,
+      zoom: 16.5,
+      padding: { top: 90, right: 0, bottom: 260, left: 0 },
       duration: 500,
     });
   };
@@ -444,6 +498,7 @@ export default function TrackScreen() {
     if (!live) {
       return firstStopTime ? `${t("trackScheduledStartPrefix")}${firstStopTime}` : "";
     }
+    if (reachedDestination && stops.length > 0) return `${t("trackReachedDestPrefix")}${stops[stops.length - 1].stopName}`;
     if (nearStop) return `${t("trackNearPrefix")}${nearStop.stopName}`;
     if (nextStop) return `${t("trackNextPrefix")}${nextStop.stopName}`;
     return "";
@@ -510,7 +565,7 @@ export default function TrackScreen() {
   }
 
   return (
-    <View style={styles.screen}>
+    <GestureHandlerRootView style={styles.screen}>
       <View style={styles.mapWrap}>
         <LiveTrackingMap
           pathPoints={pathPoints}
@@ -521,6 +576,7 @@ export default function TrackScreen() {
           tripEnded={tripEnded}
           busProgressM={busProgressM}
           renderedBusPos={renderedBusPos}
+          busBearingDeg={busBearingDeg}
           followBus={followBus}
           onUserPan={() => setFollowBus(false)}
           yourStopLabel={t("trackYourStopPin")}
@@ -601,22 +657,6 @@ export default function TrackScreen() {
           ) : null}
         </SafeAreaView>
 
-        <View style={styles.mapControls}>
-          {!followBus ? (
-            <Pressable onPress={handleRecenter} style={styles.controlPill}>
-              <Text style={[styles.controlText, { fontFamily: bodyFont }]}>
-                {t("trackRecenterBtn")}
-              </Text>
-            </Pressable>
-          ) : null}
-          {studentStop ? (
-            <Pressable onPress={handleMyStop} style={styles.controlPill}>
-              <Text style={[styles.controlText, { fontFamily: bodyFont }]}>
-                {t("trackMyStopBtn")}
-              </Text>
-            </Pressable>
-          ) : null}
-        </View>
       </View>
 
       <TrackingBottomSheet
@@ -627,14 +667,17 @@ export default function TrackScreen() {
         studentStop={studentStop}
         studentStopId={studentStopId}
         passedStudentStop={passedStudentStop}
+        reachedDestination={reachedDestination}
         etaDetails={etaDetails}
         directDistLabel={directDistLabel}
         nextStop={nextStop}
         stops={stops}
-        sheetExpanded={sheetExpanded}
-        onToggleExpand={() => setSheetExpanded((prev) => !prev)}
+        followBus={followBus}
+        showMyStop={Boolean(studentStop && !passedStudentStop && !tripEnded)}
+        onRecenter={handleRecenter}
+        onMyStop={handleMyStop}
       />
-    </View>
+    </GestureHandlerRootView>
   );
 }
 
@@ -732,7 +775,7 @@ const styles = StyleSheet.create({
     ...shadows.soft,
   },
   weakGpsText: { fontSize: 14, fontWeight: "700", color: colors.deepNavy },
-  mapControls: { position: "absolute", right: spacing.md, bottom: 44, gap: 8, alignItems: "flex-end" },
+  mapControls: { alignSelf: "flex-end", marginTop: 4, gap: 8, alignItems: "flex-end" },
   controlPill: {
     paddingHorizontal: 14,
     paddingVertical: 9,

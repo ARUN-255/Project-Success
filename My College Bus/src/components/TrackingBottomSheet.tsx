@@ -1,6 +1,21 @@
 import * as Haptics from "expo-haptics";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useEffect, useState } from "react";
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, {
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { formatTime12h, type LiveLocationResponse } from "@/api/location";
 import type { RouteStop, TripType } from "@/api/routes";
@@ -16,13 +31,18 @@ type Props = {
   studentStop: RouteStop | null;
   studentStopId: number | null;
   passedStudentStop: boolean;
+  reachedDestination: boolean;
   etaDetails: EtaDetails | null;
   directDistLabel: string | null;
   nextStop: RouteStop | null;
   stops: RouteStop[];
-  sheetExpanded: boolean;
-  onToggleExpand: () => void;
+  followBus: boolean;
+  showMyStop: boolean;
+  onRecenter: () => void;
+  onMyStop: () => void;
 };
+
+const SPRING_CONFIG = { damping: 22, stiffness: 220, mass: 0.8 };
 
 export function TrackingBottomSheet({
   tripType,
@@ -32,232 +52,481 @@ export function TrackingBottomSheet({
   studentStop,
   studentStopId,
   passedStudentStop,
+  reachedDestination,
   etaDetails,
   directDistLabel,
   nextStop,
   stops,
-  sheetExpanded,
-  onToggleExpand,
+  followBus,
+  showMyStop,
+  onRecenter,
+  onMyStop,
 }: Props) {
   const { lang, t } = useLanguage();
   const bodyFont = lang === "ta" ? fonts.bodyTa : fonts.bodyEn;
+  const { height: winH } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+
+  const collapsedH = Math.max(225, Math.min(255, Math.round(winH * 0.29))) + insets.bottom;
+  const halfH = Math.round(winH * 0.49);
+  const expandedH = Math.round(winH * 0.78);
+
+  const [snapIndex, setSnapIndex] = useState<0 | 1 | 2>(0);
+  const sheetH = useSharedValue(collapsedH);
+  const startH = useSharedValue(collapsedH);
+  const scrollY = useSharedValue(0);
+  const draggingListSheet = useSharedValue(false);
+
+  const canExpand = Boolean(live && !tripEnded && stops.length > 0);
+
+  useEffect(() => {
+    if (!canExpand) {
+      sheetH.value = withSpring(collapsedH, SPRING_CONFIG);
+      setSnapIndex(0);
+    }
+  }, [canExpand, collapsedH, sheetH]);
+
+  const snapToIndex = (idx: 0 | 1 | 2) => {
+    const targets = [collapsedH, halfH, expandedH];
+    sheetH.value = withSpring(targets[idx], SPRING_CONFIG);
+    setSnapIndex(idx);
+  };
+
+  const resolveSnapIndex = (current: number, start: number, velocityY: number): 0 | 1 | 2 => {
+    "worklet";
+    const points = [collapsedH, halfH, expandedH];
+    let startIdx = 0;
+    let minStartDiff = Math.abs(start - points[0]);
+    for (let i = 1; i < 3; i++) {
+      const d = Math.abs(start - points[i]);
+      if (d < minStartDiff) {
+        minStartDiff = d;
+        startIdx = i;
+      }
+    }
+
+    if (velocityY < -450) {
+      return Math.min(2, startIdx + 1) as 0 | 1 | 2;
+    }
+    if (velocityY > 450) {
+      return Math.max(0, startIdx - 1) as 0 | 1 | 2;
+    }
+
+    let nearest = 0;
+    let minDiff = Math.abs(current - points[0]);
+    for (let i = 1; i < 3; i++) {
+      const d = Math.abs(current - points[i]);
+      if (d < minDiff) {
+        minDiff = d;
+        nearest = i;
+      }
+    }
+    return nearest as 0 | 1 | 2;
+  };
+
+  const headerPan = Gesture.Pan()
+    .enabled(canExpand)
+    .activeOffsetY([-6, 6])
+    .onStart(() => {
+      startH.value = sheetH.value;
+    })
+    .onUpdate((e) => {
+      const next = startH.value - e.translationY;
+      sheetH.value = Math.max(collapsedH, Math.min(expandedH, next));
+    })
+    .onEnd((e) => {
+      const targetIdx = resolveSnapIndex(sheetH.value, startH.value, e.velocityY);
+      const targets = [collapsedH, halfH, expandedH];
+      sheetH.value = withSpring(targets[targetIdx], SPRING_CONFIG);
+      runOnJS(setSnapIndex)(targetIdx);
+    });
+
+  const listPan = Gesture.Pan()
+    .enabled(canExpand)
+    .activeOffsetY([-8, 8])
+    .onStart(() => {
+      startH.value = sheetH.value;
+      draggingListSheet.value = false;
+    })
+    .onUpdate((e) => {
+      const atTop = scrollY.value <= 1;
+      if (!draggingListSheet.value) {
+        if ((atTop && e.translationY > 0) || (sheetH.value < expandedH - 4 && e.translationY < 0)) {
+          draggingListSheet.value = true;
+        }
+      }
+      if (draggingListSheet.value) {
+        const next = startH.value - e.translationY;
+        sheetH.value = Math.max(collapsedH, Math.min(expandedH, next));
+      }
+    })
+    .onEnd((e) => {
+      if (!draggingListSheet.value) return;
+      const targetIdx = resolveSnapIndex(sheetH.value, startH.value, e.velocityY);
+      const targets = [collapsedH, halfH, expandedH];
+      sheetH.value = withSpring(targets[targetIdx], SPRING_CONFIG);
+      runOnJS(setSnapIndex)(targetIdx);
+    });
+
+  const nativeScroll = Gesture.Native();
+  const combinedListGesture = Gesture.Simultaneous(listPan, nativeScroll);
+
+  const animatedSheetStyle = useAnimatedStyle(() => ({
+    height: sheetH.value,
+  }));
+
+  const showTimeline = canExpand && snapIndex > 0;
 
   return (
-    <SafeAreaView edges={["bottom"]} style={styles.bottomSheet}>
-      <View style={styles.handle} />
-
-      {tripEnded ? (
-        <View style={styles.tripEndedRow}>
-          <View style={styles.tripEndedIcon}>
-            <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
-              <Path
-                d="M6 12.5L10 16.5L18 8.5"
-                stroke="#14B85A"
-                strokeWidth={2.6}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </Svg>
-          </View>
-          <View style={styles.tripEndedTextWrap}>
-            <Text style={styles.sheetHeading}>{t("trackTripEndedTitle")}</Text>
-            <Text style={[styles.sheetSub, { fontFamily: bodyFont }]}>
-              {t("trackTripEndedSub")}
-            </Text>
-          </View>
-        </View>
-      ) : !live ? (
-        <View style={styles.notStartedWrap}>
-          <View style={styles.notStartedHeader}>
-            <Text style={styles.sheetHeading}>{t("trackNotStartedTitle")}</Text>
-            <View style={styles.schedBadge}>
-              <Text style={[styles.schedBadgeText, { fontFamily: bodyFont }]}>
-                {t("trackScheduledChip")}
+    <View style={styles.sheetOuter} pointerEvents="box-none">
+      <View style={styles.floatingRow} pointerEvents="box-none">
+        <View style={styles.leftSlot} pointerEvents="box-none">
+          {live && !tripEnded && !live.stale ? (
+            <View
+              style={[
+                styles.speedBadge,
+                {
+                  borderColor:
+                    live.speedKmh >= 80
+                      ? colors.error
+                      : live.speedKmh > 55
+                      ? "#FF8A00"
+                      : "#14B85A",
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.speedValue,
+                  live.speedKmh >= 80 && styles.speedValueFast,
+                ]}
+              >
+                {Math.max(0, Math.round(live.speedKmh))}
+              </Text>
+              <Text style={[styles.speedUnit, { fontFamily: bodyFont }]}>
+                {t("trackSpeedUnit")}
               </Text>
             </View>
-          </View>
-          {firstStopTime ? (
-            <Text style={[styles.schedStartText, { fontFamily: bodyFont }]}>
-              {t("trackScheduledStartPrefix")}
-              {firstStopTime}
-            </Text>
           ) : null}
-          <View style={styles.waitNoteBox}>
-            <Text style={[styles.waitNoteText, { fontFamily: bodyFont }]}>
-              {t("trackWaitDriverNote")}
-            </Text>
-          </View>
         </View>
-      ) : (
-        <View style={styles.liveSheetContent}>
-          {studentStop ? (
-            <View style={styles.etaCard}>
-              <Text style={[styles.etaStopLabel, { fontFamily: bodyFont }]}>
-                {t("toStopPrefix")}
-                {studentStop.stopName}
-                {t("yourStopSuffix")}
+
+        <View style={styles.floatingControls} pointerEvents="box-none">
+          {!followBus ? (
+            <Pressable onPress={onRecenter} style={styles.controlPill}>
+              <Text style={[styles.controlText, { fontFamily: bodyFont }]}>
+                {t("trackRecenterBtn")}
               </Text>
+            </Pressable>
+          ) : null}
+          {showMyStop ? (
+            <Pressable onPress={onMyStop} style={styles.controlPill}>
+              <Text style={[styles.controlText, { fontFamily: bodyFont }]}>
+                {t("trackMyStopBtn")}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
 
-              {live.stale ? (
-                <Text style={[styles.staleLine, { fontFamily: bodyFont }]}>
-                  {t("trackUpdatedPrefix")}
-                  {live.ageSeconds}
-                  {t("trackUpdatedSuffix")}
+      <Animated.View
+        style={[
+          styles.bottomSheet,
+          { paddingBottom: Math.max(spacing.md, insets.bottom) },
+          animatedSheetStyle,
+        ]}
+      >
+      <GestureDetector gesture={headerPan}>
+        <View style={styles.dragHeader}>
+          <View style={styles.handle} />
+
+          {tripEnded ? (
+            <View style={styles.tripEndedRow}>
+              <View style={styles.tripEndedIcon}>
+                <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
+                  <Path
+                    d="M6 12.5L10 16.5L18 8.5"
+                    stroke="#14B85A"
+                    strokeWidth={2.6}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </Svg>
+              </View>
+              <View style={styles.tripEndedTextWrap}>
+                <Text style={styles.sheetHeading}>{t("trackTripEndedTitle")}</Text>
+                <Text style={[styles.sheetSub, { fontFamily: bodyFont }]}>
+                  {t("trackTripEndedSub")}
                 </Text>
-              ) : passedStudentStop ? (
-                <Text style={styles.passedText}>{t("trackPassedYourStop")}</Text>
-              ) : etaDetails ? (
-                <>
-                  <View style={styles.etaRow}>
-                    <Text style={styles.etaBig}>
-                      {t("trackAboutPrefix")}
-                      {etaDetails.minutes} {t("trackMinUnit")}
-                    </Text>
-
-                    <View
-                      style={[
-                        styles.etaStatusChip,
-                        etaDetails.statusKind === "late_amber"
-                          ? styles.chipAmberBg
-                          : etaDetails.statusKind === "late_red"
-                          ? styles.chipRedBg
-                          : styles.chipGreenBg,
-                      ]}
-                    >
-                      <View
-                        style={[
-                          styles.chipDot,
-                          {
-                            backgroundColor:
-                              etaDetails.statusKind === "late_amber"
-                                ? "#F59E0B"
-                                : etaDetails.statusKind === "late_red"
-                                ? colors.error
-                                : "#14B85A",
-                          },
-                        ]}
-                      />
-                      <Text
-                        style={[
-                          styles.etaStatusText,
-                          {
-                            fontFamily: bodyFont,
-                            color:
-                              etaDetails.statusKind === "late_amber"
-                                ? "#B45309"
-                                : etaDetails.statusKind === "late_red"
-                                ? colors.error
-                                : "#14B85A",
-                          },
-                        ]}
-                      >
-                        {etaDetails.statusKind === "early"
-                          ? t("trackEarly")
-                          : etaDetails.statusKind === "ontime"
-                          ? t("trackOnTime")
-                          : `${etaDetails.lateMinutes}${t("trackLateSuffix")}`}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <Text style={[styles.arrivalTimeText, { fontFamily: bodyFont }]}>
-                    {t("trackArrivesAtPrefix")}
-                    {etaDetails.arrivalTimeLabel}
+              </View>
+            </View>
+          ) : !live ? (
+            <View style={styles.notStartedWrap}>
+              <View style={styles.notStartedHeader}>
+                <Text style={styles.sheetHeading}>{t("trackNotStartedTitle")}</Text>
+                <View style={styles.schedBadge}>
+                  <Text style={[styles.schedBadgeText, { fontFamily: bodyFont }]}>
+                    {t("trackScheduledChip")}
+                  </Text>
+                </View>
+              </View>
+              {firstStopTime ? (
+                <Text style={[styles.schedStartText, { fontFamily: bodyFont }]}>
+                  {t("trackScheduledStartPrefix")}
+                  {firstStopTime}
+                </Text>
+              ) : null}
+              <View style={styles.waitNoteBox}>
+                <Text style={[styles.waitNoteText, { fontFamily: bodyFont }]}>
+                  {t("trackWaitDriverNote")}
+                </Text>
+              </View>
+            </View>
+          ) : (
+            <View style={styles.liveHeaderContent}>
+              {studentStop ? (
+                <View style={styles.etaCard}>
+                  <Text style={[styles.etaStopLabel, { fontFamily: bodyFont }]}>
+                    {t("toStopPrefix")}
+                    {studentStop.stopName}
+                    {t("yourStopSuffix")}
                   </Text>
 
-                  {directDistLabel ? (
-                    <Text style={[styles.metaLine, { fontFamily: bodyFont }]}>
-                      {directDistLabel}
-                      {t("trackAwayUpdatedMid")}
+                  {live.stale ? (
+                    <Text style={[styles.staleLine, { fontFamily: bodyFont }]}>
+                      {t("trackUpdatedPrefix")}
                       {live.ageSeconds}
                       {t("trackUpdatedSuffix")}
                     </Text>
+                  ) : passedStudentStop ? (
+                    <Text style={styles.passedText}>{t("trackPassedYourStop")}</Text>
+                  ) : etaDetails ? (
+                    <>
+                      <View style={styles.etaRow}>
+                        <Text style={styles.etaBig}>
+                          {t("trackAboutPrefix")}
+                          {etaDetails.minutes} {t("trackMinUnit")}
+                        </Text>
+
+                        <View
+                          style={[
+                            styles.etaStatusChip,
+                            etaDetails.statusKind === "late_amber"
+                              ? styles.chipAmberBg
+                              : etaDetails.statusKind === "late_red"
+                              ? styles.chipRedBg
+                              : styles.chipGreenBg,
+                          ]}
+                        >
+                          <View
+                            style={[
+                              styles.chipDot,
+                              {
+                                backgroundColor:
+                                  etaDetails.statusKind === "late_amber"
+                                    ? "#F59E0B"
+                                    : etaDetails.statusKind === "late_red"
+                                    ? colors.error
+                                    : "#14B85A",
+                              },
+                            ]}
+                          />
+                          <Text
+                            style={[
+                              styles.etaStatusText,
+                              {
+                                fontFamily: bodyFont,
+                                color:
+                                  etaDetails.statusKind === "late_amber"
+                                    ? "#B45309"
+                                    : etaDetails.statusKind === "late_red"
+                                    ? colors.error
+                                    : "#14B85A",
+                              },
+                            ]}
+                          >
+                            {etaDetails.statusKind === "early"
+                              ? t("trackEarly")
+                              : etaDetails.statusKind === "ontime"
+                              ? t("trackOnTime")
+                              : `${etaDetails.lateMinutes}${t("trackLateSuffix")}`}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <Text style={[styles.arrivalTimeText, { fontFamily: bodyFont }]}>
+                        {t("trackArrivesAtPrefix")}
+                        {etaDetails.arrivalTimeLabel}
+                      </Text>
+
+                      {directDistLabel ? (
+                        <Text style={[styles.metaLine, { fontFamily: bodyFont }]}>
+                          {directDistLabel}
+                          {t("trackAwayUpdatedMid")}
+                          {live.ageSeconds}
+                          {t("trackUpdatedSuffix")}
+                        </Text>
+                      ) : null}
+                    </>
                   ) : null}
-                </>
+                </View>
+              ) : null}
+
+              {nextStop ? (
+                <Pressable
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    snapToIndex(snapIndex === 0 ? 2 : 0);
+                  }}
+                  style={styles.nextStopBar}
+                >
+                  <Text numberOfLines={1} style={[styles.nextStopText, { fontFamily: bodyFont }]}>
+                    {t("trackNextPrefix")}
+                    {nextStop.stopName}
+                  </Text>
+                  <Svg width={18} height={18} viewBox="0 0 18 18" fill="none">
+                    <Path
+                      d={
+                        snapIndex > 0
+                          ? "M4.5 6.75L9 11.25L13.5 6.75"
+                          : "M4.5 11.25L9 6.75L13.5 11.25"
+                      }
+                      stroke={colors.deepOrange}
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </Svg>
+                </Pressable>
               ) : null}
             </View>
-          ) : null}
-
-          {nextStop ? (
-            <Pressable
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                onToggleExpand();
-              }}
-              style={styles.nextStopBar}
-            >
-              <Text numberOfLines={1} style={[styles.nextStopText, { fontFamily: bodyFont }]}>
-                {t("trackNextPrefix")}
-                {nextStop.stopName}
-              </Text>
-              <Svg width={18} height={18} viewBox="0 0 18 18" fill="none">
-                <Path
-                  d={
-                    sheetExpanded
-                      ? "M4.5 6.75L9 11.25L13.5 6.75"
-                      : "M4.5 11.25L9 6.75L13.5 11.25"
-                  }
-                  stroke={colors.deepOrange}
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </Svg>
-            </Pressable>
-          ) : null}
-
-          {sheetExpanded ? (
-            <ScrollView style={styles.stopsScroll} showsVerticalScrollIndicator={false}>
-              {stops.map((s) => {
-                const isMine = s.stopId === studentStopId;
-                const timeStr = formatTime12h(
-                  tripType === "EVENING" ? s.eveningTime : s.morningTime
-                );
-                return (
-                  <View key={s.stopId} style={styles.timelineRow}>
-                    <View style={[styles.timelineDot, isMine && styles.timelineDotMine]} />
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        styles.timelineName,
-                        { fontFamily: bodyFont },
-                        isMine && styles.timelineNameMine,
-                      ]}
-                    >
-                      {s.stopName}
-                    </Text>
-                    {isMine ? (
-                      <View style={styles.youTag}>
-                        <Text style={[styles.youTagText, { fontFamily: bodyFont }]}>
-                          {t("trackYouBadge")}
-                        </Text>
-                      </View>
-                    ) : null}
-                    <Text style={[styles.timelineTime, { fontFamily: bodyFont }]}>
-                      {timeStr}
-                    </Text>
-                  </View>
-                );
-              })}
-            </ScrollView>
-          ) : null}
+          )}
         </View>
-      )}
-    </SafeAreaView>
+      </GestureDetector>
+
+      {showTimeline ? (
+        <GestureDetector gesture={combinedListGesture}>
+          <ScrollView
+            style={styles.stopsScroll}
+            contentContainerStyle={styles.stopsScrollContent}
+            showsVerticalScrollIndicator={false}
+            bounces={false}
+            scrollEventThrottle={16}
+            onScroll={(e) => {
+              scrollY.value = e.nativeEvent.contentOffset.y;
+            }}
+          >
+            {stops.map((s) => {
+              const isMine = s.stopId === studentStopId;
+              const timeStr = formatTime12h(
+                tripType === "EVENING" ? s.eveningTime : s.morningTime
+              );
+              return (
+                <View key={s.stopId} style={styles.timelineRow}>
+                  <View style={[styles.timelineDot, isMine && styles.timelineDotMine]} />
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.timelineName,
+                      { fontFamily: bodyFont },
+                      isMine && styles.timelineNameMine,
+                    ]}
+                  >
+                    {s.stopName}
+                  </Text>
+                  {isMine ? (
+                    <View style={styles.youTag}>
+                      <Text style={[styles.youTagText, { fontFamily: bodyFont }]}>
+                        {t("trackYouBadge")}
+                      </Text>
+                    </View>
+                  ) : null}
+                  <Text style={[styles.timelineTime, { fontFamily: bodyFont }]}>
+                    {timeStr}
+                  </Text>
+                </View>
+              );
+            })}
+          </ScrollView>
+        </GestureDetector>
+      ) : null}
+      </Animated.View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  sheetOuter: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    zIndex: 30,
+  },
+  floatingRow: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+    paddingHorizontal: spacing.md,
+    marginBottom: 10,
+  },
+  leftSlot: {
+    alignItems: "flex-start",
+  },
+  speedBadge: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: colors.white,
+    borderWidth: 3.5,
+    alignItems: "center",
+    justifyContent: "center",
+    ...shadows.soft,
+  },
+  speedValue: {
+    fontFamily: fonts.headingExtraBold,
+    fontSize: 21,
+    lineHeight: 23,
+    color: colors.deepNavy,
+    fontVariant: ["tabular-nums"],
+  },
+  speedValueFast: {
+    color: colors.error,
+  },
+  speedUnit: {
+    fontSize: 13,
+    lineHeight: 15,
+    fontWeight: "700",
+    color: colors.textSecondary,
+  },
+  floatingControls: {
+    gap: 8,
+    alignItems: "flex-end",
+  },
+  controlPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: radii.pill,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    ...shadows.soft,
+  },
+  controlText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: colors.deepNavy,
+  },
   bottomSheet: {
-    marginTop: -24,
     backgroundColor: colors.white,
     borderTopLeftRadius: radii.sheet,
     borderTopRightRadius: radii.sheet,
     paddingHorizontal: spacing.pageMargin,
     paddingTop: 10,
-    paddingBottom: spacing.md,
-    gap: 10,
+    gap: 8,
     ...shadows.sheet,
+  },
+  dragHeader: {
+    gap: 10,
   },
   handle: {
     width: 44,
@@ -306,7 +575,7 @@ const styles = StyleSheet.create({
     borderColor: "#FFD8B8",
   },
   waitNoteText: { fontSize: 15, color: colors.deepNavy },
-  liveSheetContent: { gap: 10 },
+  liveHeaderContent: { gap: 10 },
   etaCard: {
     padding: 14,
     borderRadius: radii.card,
@@ -366,8 +635,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   nextStopText: { flex: 1, fontSize: 15, fontWeight: "700", color: colors.deepNavy },
-  stopsScroll: { maxHeight: 180 },
-  timelineRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 7 },
+  stopsScroll: { flex: 1 },
+  stopsScrollContent: { paddingBottom: 8 },
+  timelineRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8 },
   timelineDot: {
     width: 10,
     height: 10,

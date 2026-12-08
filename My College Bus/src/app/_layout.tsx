@@ -10,6 +10,7 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { LanguageProvider } from "@/i18n";
 import { SignupSessionProvider } from "@/utils/signupSession";
 
@@ -35,11 +36,13 @@ export default function RootLayout() {
   }
 
   return (
-    <LanguageProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <LanguageProvider>
       <SignupSessionProvider>
         <StatusBar style="light" />
         <Stack screenOptions={{ headerShown: false, animation: "fade" }} />
       </SignupSessionProvider>
-    </LanguageProvider>
+      </LanguageProvider>
+    </GestureHandlerRootView>
   );
 }

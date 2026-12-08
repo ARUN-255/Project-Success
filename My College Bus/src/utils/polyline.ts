@@ -285,3 +285,46 @@ export function computeBounds(points: LatLng[]): {
     sw: [minLon, minLat],
   };
 }
+export function computeBearingDeg(a: LatLng, b: LatLng): number {
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const toDeg = (r: number) => (r * 180) / Math.PI;
+  const lat1 = toRad(a.lat);
+  const lat2 = toRad(b.lat);
+  const dLon = toRad(b.lon - a.lon);
+  const y = Math.sin(dLon) * Math.cos(lat2);
+  const x =
+    Math.cos(lat1) * Math.sin(lat2) -
+    Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
+  return (toDeg(Math.atan2(y, x)) + 360) % 360;
+}
+
+export function interpolateWithBearing(
+  points: LatLng[],
+  cumDists: number[],
+  distanceM: number
+): { point: LatLng; bearingDeg: number } {
+  if (points.length === 0) return { point: { lat: 0, lon: 0 }, bearingDeg: 0 };
+  if (points.length === 1) return { point: points[0], bearingDeg: 0 };
+
+  const total = cumDists[cumDists.length - 1];
+  const clamped = Math.max(0, Math.min(total, distanceM));
+
+  for (let i = 0; i < cumDists.length - 1; i++) {
+    if (cumDists[i] <= clamped && clamped <= cumDists[i + 1]) {
+      const seg = cumDists[i + 1] - cumDists[i];
+      const t = seg > 0 ? (clamped - cumDists[i]) / seg : 0;
+      return {
+        point: {
+          lat: points[i].lat + t * (points[i + 1].lat - points[i].lat),
+          lon: points[i].lon + t * (points[i + 1].lon - points[i].lon),
+        },
+        bearingDeg: computeBearingDeg(points[i], points[i + 1]),
+      };
+    }
+  }
+
+  return {
+    point: points[points.length - 1],
+    bearingDeg: computeBearingDeg(points[points.length - 2], points[points.length - 1]),
+  };
+}

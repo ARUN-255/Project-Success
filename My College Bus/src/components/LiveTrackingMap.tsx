@@ -7,17 +7,18 @@ import {
   Marker,
   type ViewStateChangeEvent,
 } from "@maplibre/maplibre-react-native";
-import { useEffect, useMemo, useRef } from "react";
-import { Animated, type NativeSyntheticEvent, StyleSheet, Text, View } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { type NativeSyntheticEvent, StyleSheet, Text, View } from "react-native";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import type { LiveLocationResponse } from "@/api/location";
 import type { RouteStop } from "@/api/routes";
 import { MAP_STYLE_URL } from "@/config/map";
-import { colors, radii } from "@/theme";
+import { colors, radii, shadows } from "@/theme";
 import { computeBounds, splitPolylineAtDistance, type LatLng } from "@/utils/polyline";
 
 type MapRegionEvent = ViewStateChangeEvent & {
   userInteraction?: boolean;
+  bearing?: number;
 };
 
 type Props = {
@@ -29,6 +30,7 @@ type Props = {
   tripEnded: boolean;
   busProgressM: number;
   renderedBusPos: LatLng | null;
+  busBearingDeg: number;
   followBus: boolean;
   onUserPan: () => void;
   yourStopLabel: string;
@@ -45,6 +47,7 @@ export function LiveTrackingMap({
   tripEnded,
   busProgressM,
   renderedBusPos,
+  busBearingDeg,
   followBus,
   onUserPan,
   yourStopLabel,
@@ -52,49 +55,36 @@ export function LiveTrackingMap({
   cameraRef,
 }: Props) {
   const initialFittedRef = useRef(false);
-  const pulseScale = useRef(new Animated.Value(0.95)).current;
-  const pulseOpacity = useRef(new Animated.Value(0.75)).current;
+  const [mapReady, setMapReady] = useState(false);
+  const [mapBearing, setMapBearing] = useState(0);
 
   useEffect(() => {
-    const loop = Animated.loop(
-      Animated.parallel([
-        Animated.timing(pulseScale, {
-          toValue: 1.5,
-          duration: 1600,
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulseOpacity, {
-          toValue: 0,
-          duration: 1600,
-          useNativeDriver: true,
-        }),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [pulseScale, pulseOpacity]);
-
-  useEffect(() => {
-    if (initialFittedRef.current || pathPoints.length < 2) return;
+    if (!MAP_STYLE_URL || !mapReady || initialFittedRef.current || pathPoints.length < 2) return;
     const bounds = computeBounds(pathPoints);
     if (!bounds) return;
     initialFittedRef.current = true;
     setTimeout(() => {
-      cameraRef.current?.fitBounds(
-        [bounds.sw[0], bounds.sw[1], bounds.ne[0], bounds.ne[1]],
-        { padding: { top: 110, right: 44, bottom: 50, left: 44 }, duration: 500 }
-      );
+      try {
+        cameraRef.current?.fitBounds(
+          [bounds.sw[0], bounds.sw[1], bounds.ne[0], bounds.ne[1]],
+          { padding: { top: 110, right: 44, bottom: 260, left: 44 }, duration: 500 }
+        );
+      } catch {}
     }, 250);
-  }, [pathPoints, cameraRef]);
+  }, [mapReady, pathPoints, cameraRef]);
 
   useEffect(() => {
-    if (!followBus || !renderedBusPos) return;
-    cameraRef.current?.easeTo({
-      center: [renderedBusPos.lon, renderedBusPos.lat],
-      zoom: 14.5,
-      duration: 550,
-    });
-  }, [followBus, renderedBusPos, cameraRef]);
+    if (!MAP_STYLE_URL || !mapReady || !followBus || !renderedBusPos) return;
+    try {
+      cameraRef.current?.easeTo({
+        center: [renderedBusPos.lon, renderedBusPos.lat],
+        zoom: 16.5,
+        bearing: 0,
+        padding: { top: 90, right: 0, bottom: 260, left: 0 },
+        duration: 550,
+      });
+    } catch {}
+  }, [mapReady, followBus, renderedBusPos, cameraRef]);
 
   const { travelled, upcoming } = useMemo(() => {
     if (pathPoints.length < 2 || cumDists.length < 2) {
@@ -137,30 +127,53 @@ export function LiveTrackingMap({
     [upcoming]
   );
 
-  const stopsGeoJson = useMemo(
-    () => ({
-      type: "FeatureCollection" as const,
-      features: stops.map((s) => ({
-        type: "Feature" as const,
-        properties: { id: s.stopId, name: s.stopName },
-        geometry: {
-          type: "Point" as const,
-          coordinates: [s.longitude, s.latitude],
-        },
-      })),
-    }),
-    [stops]
+  const otherStops = useMemo(
+    () => stops.filter((s) => s.stopId !== studentStop?.stopId),
+    [stops, studentStop]
   );
 
   const handleRegionWillChange = (e: NativeSyntheticEvent<ViewStateChangeEvent>) => {
     const evt = e.nativeEvent as MapRegionEvent;
+    if (typeof evt?.bearing === "number") {
+      setMapBearing(evt.bearing);
+    }
     if (evt?.userInteraction) {
       onUserPan();
     }
   };
 
+  const handleRegionChange = (e: NativeSyntheticEvent<ViewStateChangeEvent>) => {
+    const evt = e.nativeEvent as MapRegionEvent;
+    if (typeof evt?.bearing === "number") {
+      setMapBearing(evt.bearing);
+    }
+  };
+
+  if (!MAP_STYLE_URL) {
+    return (
+      <View style={styles.missingKeyWrap}>
+        {__DEV__ ? (
+          <View style={styles.missingKeyCard}>
+            <Text style={[styles.missingKeyText, { fontFamily: bodyFont }]}>
+              Map key missing, see .env
+            </Text>
+          </View>
+        ) : null}
+      </View>
+    );
+  }
+
+  const relativeBusDeg = ((busBearingDeg - mapBearing) % 360 + 360) % 360;
+
   return (
-    <MapLibreMap style={styles.map} mapStyle={MAP_STYLE_URL} onRegionWillChange={handleRegionWillChange}>
+    <MapLibreMap
+      style={styles.map}
+      mapStyle={MAP_STYLE_URL}
+      onRegionWillChange={handleRegionWillChange}
+      onRegionIsChanging={handleRegionChange}
+      onRegionDidChange={handleRegionChange}
+      onDidFinishLoadingStyle={() => setMapReady(true)}
+    >
       <Camera ref={cameraRef} />
 
       <GeoJSONSource id="travelled-source" data={travelledGeoJson}>
@@ -193,34 +206,31 @@ export function LiveTrackingMap({
         />
       </GeoJSONSource>
 
-      <GeoJSONSource id="stops-source" data={stopsGeoJson}>
-        <Layer
-          type="circle"
-          id="stops-dots"
-          paint={{
-            "circle-radius": 6.5,
-            "circle-color": "#FFFFFF",
-            "circle-stroke-color": "#1B1450",
-            "circle-stroke-width": 2.5,
-          }}
-        />
-        <Layer
-          type="symbol"
-          id="stops-labels"
-          layout={{
-            "text-field": ["get", "name"],
-            "text-size": 13,
-            "text-offset": [0, 1.3],
-            "text-allow-overlap": false,
-            "text-ignore-placement": false,
-          }}
-          paint={{
-            "text-color": "#1B1450",
-            "text-halo-color": "#FFFFFF",
-            "text-halo-width": 1.5,
-          }}
-        />
-      </GeoJSONSource>
+      {otherStops.map((s) => (
+        <Marker
+          key={`stop-${s.stopId}`}
+          id={`stop-marker-${s.stopId}`}
+          lngLat={[s.longitude, s.latitude]}
+          anchor="bottom"
+        >
+          <View style={styles.stopMarkerRow}>
+            <Svg width={20} height={24} viewBox="0 0 24 28" fill="none">
+              <Path
+                d="M12 1C6.477 1 2 5.477 2 11C2 18.2 12 27 12 27C12 27 22 18.2 22 11C22 5.477 17.523 1 12 1Z"
+                fill="#1B1450"
+                stroke="#FFFFFF"
+                strokeWidth={2}
+              />
+              <Circle cx={12} cy={11} r={3.5} fill="#FFFFFF" />
+            </Svg>
+            <View style={styles.stopLabelPill}>
+              <Text numberOfLines={1} style={[styles.stopLabelText, { fontFamily: bodyFont }]}>
+                {s.stopName}
+              </Text>
+            </View>
+          </View>
+        </Marker>
+      ))}
 
       {studentStop ? (
         <Marker
@@ -234,7 +244,7 @@ export function LiveTrackingMap({
                 {yourStopLabel}
               </Text>
             </View>
-            <Svg width={24} height={28} viewBox="0 0 24 28" fill="none">
+            <Svg width={26} height={30} viewBox="0 0 24 28" fill="none">
               <Path
                 d="M12 1C6.477 1 2 5.477 2 11C2 18.2 12 27 12 27C12 27 22 18.2 22 11C22 5.477 17.523 1 12 1Z"
                 fill={colors.deepOrange}
@@ -253,46 +263,41 @@ export function LiveTrackingMap({
           lngLat={[renderedBusPos.lon, renderedBusPos.lat]}
           anchor="center"
         >
-          <View style={styles.busMarkerWrap}>
-            {!live.stale ? (
-              <Animated.View
-                style={[
-                  styles.busPulseRing,
-                  { transform: [{ scale: pulseScale }], opacity: pulseOpacity },
-                ]}
+          <View
+            style={[
+              styles.busToyWrap,
+              { transform: [{ rotate: `${relativeBusDeg}deg` }] },
+            ]}
+          >
+            <Svg width={36} height={54} viewBox="0 0 36 54" fill="none">
+              <Rect x={5} y={4} width={26} height={46} rx={7} fill="rgba(27,20,80,0.22)" />
+              <Rect
+                x={4}
+                y={2}
+                width={28}
+                height={46}
+                rx={7}
+                fill={live.stale ? "#8E8AA8" : "#FF9F1C"}
+                stroke="#FFFFFF"
+                strokeWidth={2}
               />
-            ) : null}
-            <View style={[styles.busCircle, live.stale && styles.busCircleStale]}>
-              <Svg width={22} height={22} viewBox="0 0 20 20" fill="none">
-                <Rect x={4} y={3.5} width={12} height={11} rx={3} fill={colors.white} />
-                <Rect
-                  x={5.75}
-                  y={5.5}
-                  width={8.5}
-                  height={4.2}
-                  rx={1.2}
-                  fill={live.stale ? colors.textSecondary : colors.electricBlue}
-                />
-                <Circle
-                  cx={6.75}
-                  cy={12}
-                  r={1.1}
-                  fill={live.stale ? colors.textSecondary : colors.electricBlue}
-                />
-                <Circle
-                  cx={13.25}
-                  cy={12}
-                  r={1.1}
-                  fill={live.stale ? colors.textSecondary : colors.electricBlue}
-                />
-                <Path
-                  d="M6.25 14.5V16.25M13.75 14.5V16.25"
-                  stroke={colors.white}
-                  strokeWidth={1.8}
-                  strokeLinecap="round"
-                />
-              </Svg>
-            </View>
+              <Rect x={7} y={6} width={22} height={9} rx={3} fill="#1B1450" />
+              <Rect
+                x={8}
+                y={18}
+                width={20}
+                height={18}
+                rx={3}
+                fill={live.stale ? "#B4B1C9" : "#FFC21A"}
+              />
+              <Rect x={11} y={21} width={14} height={5} rx={1.5} fill="#FFFFFF" opacity={0.75} />
+              <Rect x={11} y={29} width={14} height={5} rx={1.5} fill="#FFFFFF" opacity={0.75} />
+              <Rect x={7} y={39} width={22} height={4} rx={1.5} fill="#1B1450" opacity={0.7} />
+              <Circle cx={9} cy={4} r={1.8} fill="#FFF7AE" />
+              <Circle cx={27} cy={4} r={1.8} fill="#FFF7AE" />
+              <Rect x={7} y={45} width={5} height={2} rx={1} fill="#E5384F" />
+              <Rect x={24} y={45} width={5} height={2} rx={1} fill="#E5384F" />
+            </Svg>
           </View>
         </Marker>
       ) : null}
@@ -302,6 +307,47 @@ export function LiveTrackingMap({
 
 const styles = StyleSheet.create({
   map: { flex: 1 },
+  missingKeyWrap: {
+    flex: 1,
+    backgroundColor: "#EFEFF7",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+  },
+  missingKeyCard: {
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    borderRadius: radii.card,
+    backgroundColor: "#FFF1F2",
+    borderWidth: 1.5,
+    borderColor: "#FECDD3",
+  },
+  missingKeyText: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: colors.error,
+    textAlign: "center",
+  },
+  stopMarkerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  stopLabelPill: {
+    maxWidth: 150,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+    backgroundColor: "rgba(255, 255, 255, 0.94)",
+    borderWidth: 1,
+    borderColor: "rgba(27, 20, 80, 0.14)",
+    ...shadows.soft,
+  },
+  stopLabelText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#1B1450",
+  },
   yourStopPinWrap: { alignItems: "center" },
   yourStopBadge: {
     paddingHorizontal: 10,
@@ -309,25 +355,8 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
     backgroundColor: colors.deepOrange,
     marginBottom: 2,
+    ...shadows.soft,
   },
   yourStopBadgeText: { fontSize: 13, fontWeight: "700", color: colors.white },
-  busMarkerWrap: { width: 64, height: 64, alignItems: "center", justifyContent: "center" },
-  busPulseRing: {
-    position: "absolute",
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: "rgba(43, 47, 208, 0.3)",
-  },
-  busCircle: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: colors.electricBlue,
-    borderWidth: 2.5,
-    borderColor: colors.white,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  busCircleStale: { backgroundColor: colors.textSecondary },
+  busToyWrap: { width: 44, height: 60, alignItems: "center", justifyContent: "center" },
 });
