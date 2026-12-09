@@ -1,6 +1,6 @@
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
@@ -167,6 +167,7 @@ function RouteCard({
 
 export default function RouteScreen() {
   const router = useRouter();
+  const { trip } = useLocalSearchParams<{ trip?: string }>();
   const { lang, t } = useLanguage();
 
   const [routes, setRoutes] = useState<EnrichedRoute[]>([]);
@@ -267,6 +268,7 @@ export default function RouteScreen() {
         routeId: String(selectedRoute.id),
         routeName: selectedRoute.name,
         busNumber: selectedRoute.busNumber,
+        ...(trip ? { trip } : {}),
       },
     });
   };

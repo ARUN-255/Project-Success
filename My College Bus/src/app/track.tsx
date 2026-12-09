@@ -1,11 +1,13 @@
 import type { CameraRef } from "@maplibre/maplibre-react-native";
 import * as Haptics from "expo-haptics";
+import * as Location from "expo-location";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   AppState,
+  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -31,7 +33,11 @@ import {
   type RouteStop,
   type TripType,
 } from "@/api/routes";
-import { clearSession } from "@/api/session";
+import { sendStudentPing } from "@/api/me";
+import { createBusRequest, getBusRequestCount } from "@/api/requests";
+import { clearSession, getStudent } from "@/api/session";
+import { AdBanner } from "@/components/AdBanner";
+import { getShareLocationPref } from "@/utils/settings";
 import { LiveTrackingMap } from "@/components/LiveTrackingMap";
 import { TrackingBottomSheet } from "@/components/TrackingBottomSheet";
 import { useLanguage } from "@/i18n";
@@ -95,6 +101,13 @@ export default function TrackScreen() {
   const [recentSpeeds, setRecentSpeeds] = useState<number[]>([]);
 
   const [followBus, setFollowBus] = useState(true);
+  const [shareLocEnabled, setShareLocEnabled] = useState(false);
+  const [requestLoading, setRequestLoading] = useState(false);
+  const [requestError, setRequestError] = useState<string | null>(null);
+  const [requestModal, setRequestModal] = useState<{
+    kind: "sent" | "already";
+    count: number;
+  } | null>(null);
   const [isFocused, setIsFocused] = useState(true);
   const [appState, setAppState] = useState(AppState.currentState);
 
@@ -292,6 +305,11 @@ export default function TrackScreen() {
   useFocusEffect(
     useCallback(() => {
       setIsFocused(true);
+      Promise.all([getStudent(), getShareLocationPref()]).then(
+        ([sess, localShare]) => {
+          setShareLocEnabled(sess?.shareLocationAllowed ?? localShare);
+        }
+      );
       loadRouteBundle();
       return () => {
         setIsFocused(false);
@@ -413,6 +431,94 @@ export default function TrackScreen() {
   const totalPathM = cumDists[cumDists.length - 1] ?? 0;
   const reachedDestination =
     live != null && !tripEnded && totalPathM > 0 && busProgressM >= totalPathM - 50;
+
+  useEffect(() => {
+    if (
+      !shareLocEnabled ||
+      !isFocused ||
+      appState !== "active" ||
+      !route ||
+      !live ||
+      tripEnded ||
+      reachedDestination
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    let timer: ReturnType<typeof setInterval> | null = null;
+
+    const pingOnce = async () => {
+      try {
+        const perm = await Location.getForegroundPermissionsAsync();
+        if (perm.status !== "granted" || cancelled) return;
+        const pos = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
+        });
+        if (cancelled) return;
+        await sendStudentPing({
+          routeId: route.id,
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          speedMps: pos.coords.speed,
+          accuracy: pos.coords.accuracy,
+          clientTimeMs: pos.timestamp,
+        });
+      } catch {
+        // Quietly ignore student ping errors
+      }
+    };
+
+    pingOnce();
+    timer = setInterval(pingOnce, 10000);
+
+    return () => {
+      cancelled = true;
+      if (timer) clearInterval(timer);
+    };
+  }, [
+    shareLocEnabled,
+    isFocused,
+    appState,
+    route,
+    live,
+    tripEnded,
+    reachedDestination,
+  ]);
+
+  const handleBusNotRunning = async () => {
+    if (!route || requestLoading) return;
+    setRequestLoading(true);
+    setRequestError(null);
+    try {
+      const res = await createBusRequest(route.id, tripType);
+      setRequestModal({ kind: "sent", count: res.routeRequestCount });
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        const msg = err.message.toLowerCase();
+        if (msg.includes("already requested")) {
+          const countRes = await getBusRequestCount(route.id, tripType).catch(
+            () => ({ count: 1 })
+          );
+          setRequestModal({ kind: "already", count: countRes.count });
+        } else if (msg.includes("window")) {
+          setRequestError(t("reqOutsideWindow"));
+        } else if (msg.includes("already running")) {
+          setRequestError(t("reqAlreadyRunning"));
+        } else {
+          setRequestError(t("trackErrorSub"));
+        }
+      } else if (err instanceof ApiError && err.status === 400) {
+        setRequestError(t("reqNoPref"));
+      } else if (err instanceof ApiError && err.status === 0) {
+        setRequestError(t("trackNoInternetSub"));
+      } else {
+        setRequestError(t("trackErrorSub"));
+      }
+    } finally {
+      setRequestLoading(false);
+    }
+  };
 
   const passedStudentStop =
     live != null &&
@@ -664,6 +770,18 @@ export default function TrackScreen() {
             </Pressable>
           ) : null}
 
+          <View pointerEvents="none">
+            <AdBanner compact />
+          </View>
+
+          {requestError ? (
+            <View style={styles.reqErrorBanner}>
+              <Text style={[styles.reqErrorText, { fontFamily: bodyFont }]}>
+                {requestError}
+              </Text>
+            </View>
+          ) : null}
+
           {live && !tripEnded && live.accuracy > 100 ? (
             <View style={styles.weakGpsBanner}>
               <Text style={[styles.weakGpsText, { fontFamily: bodyFont }]}>
@@ -692,7 +810,76 @@ export default function TrackScreen() {
         showMyStop={Boolean(studentStop && !passedStudentStop && !tripEnded)}
         onRecenter={handleRecenter}
         onMyStop={handleMyStop}
+        onBusNotRunning={!live && !tripEnded ? handleBusNotRunning : undefined}
+        requestLoading={requestLoading}
       />
+
+      <Modal
+        visible={requestModal !== null}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+      >
+        <View style={styles.reqBackdrop}>
+          <View style={styles.reqSheet}>
+            <View style={styles.reqHandle} />
+            <View
+              style={[
+                styles.reqBadge,
+                requestModal?.kind === "already"
+                  ? styles.reqBadgeBlue
+                  : styles.reqBadgeOrange,
+              ]}
+            >
+              <Svg width={36} height={36} viewBox="0 0 24 24" fill="none">
+                <Path
+                  d="M5 13l4 4L19 7"
+                  stroke={colors.white}
+                  strokeWidth={2.8}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </Svg>
+            </View>
+            <Text style={styles.reqTitle}>
+              {requestModal?.kind === "already"
+                ? t("reqAlreadyTitle")
+                : t("reqSentTitle")}
+            </Text>
+            <Text style={[styles.reqSub, { fontFamily: bodyFont }]}>
+              {requestModal?.kind === "already"
+                ? `${t("reqAlreadyPrefix")}${requestModal.count}${
+                    requestModal.count === 1
+                      ? t("reqAlreadyOneSuffix")
+                      : t("reqAlreadySuffix")
+                  }`
+                : `${requestModal?.count ?? 1}${
+                    (requestModal?.count ?? 1) === 1
+                      ? t("reqCountOneSuffix")
+                      : t("reqCountSuffix")
+                  }`}
+            </Text>
+            <Pressable
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                setRequestModal(null);
+              }}
+              style={styles.ctaShadow}
+            >
+              <LinearGradient
+                colors={gradients.button.colors}
+                start={gradients.button.start}
+                end={gradients.button.end}
+                style={styles.ctaBtn}
+              >
+                <Text style={[styles.ctaText, { fontFamily: bodyFont }]}>
+                  {t("reqDoneBtn")}
+                </Text>
+              </LinearGradient>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </GestureHandlerRootView>
   );
 }
@@ -802,4 +989,58 @@ const styles = StyleSheet.create({
     ...shadows.soft,
   },
   controlText: { fontSize: 14, fontWeight: "700", color: colors.deepNavy },
+  reqErrorBanner: {
+    alignSelf: "center",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: radii.pill,
+    backgroundColor: colors.errorBg,
+    borderWidth: 1,
+    borderColor: colors.errorBorder,
+    ...shadows.soft,
+  },
+  reqErrorText: { fontSize: 14, fontWeight: "700", color: colors.error, textAlign: "center" },
+  reqBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(27, 20, 80, 0.50)",
+    justifyContent: "flex-end",
+  },
+  reqSheet: {
+    backgroundColor: colors.white,
+    borderTopLeftRadius: radii.sheet,
+    borderTopRightRadius: radii.sheet,
+    paddingHorizontal: spacing.lg,
+    paddingTop: 14,
+    paddingBottom: spacing.xl,
+    alignItems: "center",
+    gap: 12,
+    ...shadows.sheet,
+  },
+  reqHandle: {
+    width: 44,
+    height: 5,
+    borderRadius: radii.pill,
+    backgroundColor: colors.borderLight,
+    marginBottom: 8,
+  },
+  reqBadge: {
+    width: 84,
+    height: 84,
+    borderRadius: radii.pill,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  reqBadgeOrange: { backgroundColor: colors.deepOrange },
+  reqBadgeBlue: { backgroundColor: colors.electricBlue },
+  reqTitle: {
+    ...typography.badgeTitle,
+    color: colors.deepNavy,
+    textAlign: "center",
+  },
+  reqSub: {
+    fontSize: 16,
+    color: colors.textSecondary,
+    textAlign: "center",
+    marginBottom: 8,
+  },
 });

@@ -39,11 +39,12 @@ export default function CodeScreen() {
   const router = useRouter();
   const { lang, t } = useLanguage();
   const {
+    college,
     lookup,
     email,
     setSignedInName,
     clearLookup,
-  } = useSignupSession();
+  } = useSignupSession(); 
 
   const [digits, setDigits] = useState<string[]>(Array(CODE_LENGTH).fill(""));
   const [focusedIdx, setFocusedIdx] = useState(0);
@@ -155,6 +156,8 @@ export default function CodeScreen() {
         studentId: loginRes.studentId,
         name: loginRes.name,
         email: loginRes.email,
+        regNo: lookup.regNo,
+        collegeName: college?.name,
       });
       completedRef.current = true;
       setSignedInName(loginRes.name);

@@ -40,6 +40,8 @@ type Props = {
   showMyStop: boolean;
   onRecenter: () => void;
   onMyStop: () => void;
+  onBusNotRunning?: () => void;
+  requestLoading?: boolean;
 };
 
 const SPRING_CONFIG = { damping: 22, stiffness: 220, mass: 0.8 };
@@ -61,13 +63,16 @@ export function TrackingBottomSheet({
   showMyStop,
   onRecenter,
   onMyStop,
+  onBusNotRunning,
+  requestLoading = false,
 }: Props) {
   const { lang, t } = useLanguage();
   const bodyFont = lang === "ta" ? fonts.bodyTa : fonts.bodyEn;
   const { height: winH } = useWindowDimensions();
   const insets = useSafeAreaInsets();
 
-  const collapsedH = Math.max(225, Math.min(255, Math.round(winH * 0.29))) + insets.bottom;
+  const baseCollapsed = !live && !tripEnded && onBusNotRunning ? 285 : 235;
+  const collapsedH = Math.max(baseCollapsed, Math.min(310, Math.round(winH * 0.32))) + insets.bottom;
   const halfH = Math.round(winH * 0.49);
   const expandedH = Math.round(winH * 0.78);
 
@@ -280,6 +285,20 @@ export function TrackingBottomSheet({
                   {t("trackWaitDriverNote")}
                 </Text>
               </View>
+              {onBusNotRunning ? (
+                <Pressable
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    onBusNotRunning();
+                  }}
+                  disabled={requestLoading}
+                  style={[styles.notRunningBtn, requestLoading && { opacity: 0.6 }]}
+                >
+                  <Text style={[styles.notRunningBtnText, { fontFamily: bodyFont }]}>
+                    {t("reqNotRunningBtn")}
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
           ) : (
             <View style={styles.liveHeaderContent}>
@@ -656,6 +675,23 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFF3E8",
   },
   youTagText: { fontSize: 13, fontWeight: "700", color: colors.deepOrange },
+  notRunningBtn: {
+    marginTop: 4,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: radii.pill,
+    backgroundColor: "#FFF1F2",
+    borderWidth: 1,
+    borderColor: "#FECDD3",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  notRunningBtnText: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: colors.error,
+    textAlign: "center",
+  },
   timelineTime: {
     fontSize: 15,
     color: colors.textSecondary,

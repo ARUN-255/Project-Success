@@ -30,6 +30,7 @@ import {
   type TripType,
 } from "@/api/routes";
 import { getStudent } from "@/api/session";
+import { AdBanner } from "@/components/AdBanner";
 import { BottomTabBar } from "@/components/BottomTabBar";
 import { useLanguage } from "@/i18n";
 import {
@@ -278,6 +279,7 @@ export default function HomeScreen() {
             </LinearGradient>
           </View>
 
+          <AdBanner />
           {loading ? (
             <View style={styles.skeletonCard} />
           ) : errorMsg ? (

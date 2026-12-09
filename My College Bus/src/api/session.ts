@@ -7,6 +7,9 @@ export type StudentSession = {
   studentId: number;
   name: string;
   email: string;
+  regNo?: string;
+  collegeName?: string;
+  shareLocationAllowed?: boolean;
 };
 
 export async function getToken(): Promise<string | null> {
@@ -29,6 +32,17 @@ export async function saveSession(
 ): Promise<void> {
   await SecureStore.setItemAsync(TOKEN_KEY, token);
   await SecureStore.setItemAsync(STUDENT_KEY, JSON.stringify(student));
+}
+
+export async function updateStudentSession(
+  patch: Partial<StudentSession>
+): Promise<void> {
+  const current = await getStudent();
+  if (!current) return;
+  await SecureStore.setItemAsync(
+    STUDENT_KEY,
+    JSON.stringify({ ...current, ...patch })
+  );
 }
 
 export async function clearSession(): Promise<void> {

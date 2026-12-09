@@ -37,7 +37,7 @@ import { useSignupSession } from "@/utils/signupSession";
 export default function VerifyEmailScreen() {
   const router = useRouter();
   const { lang, t } = useLanguage();
-  const { lookup, setSignedInName, clearLookup } = useSignupSession();
+  const { college, lookup, setSignedInName, clearLookup } = useSignupSession(); 
 
   const [loading, setLoading] = useState(false);
   const [errorCard, setErrorCard] = useState<{
@@ -97,6 +97,8 @@ export default function VerifyEmailScreen() {
         studentId: loginRes.studentId,
         name: loginRes.name,
         email: loginRes.email,
+        regNo: lookup.regNo,
+        collegeName: college?.name,
       });
       completedRef.current = true;
       setSignedInName(loginRes.name);
