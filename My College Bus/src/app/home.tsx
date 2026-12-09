@@ -21,6 +21,8 @@ import {
   type LiveLocationResponse,
 } from "@/api/location";
 import {
+  type ActiveTripResponse,
+  getActiveTrip,
   getBuses,
   getMyRoutePref,
   getRoutes,
@@ -50,6 +52,7 @@ type HomeData = {
   stops: RouteStop[];
   userStop: RouteStop | null;
   live: LiveLocationResponse | null;
+  activeTrip: ActiveTripResponse | null;
 };
 
 function getInitials(name: string): string {
@@ -81,6 +84,7 @@ export default function HomeScreen() {
     stops: [],
     userStop: null,
     live: null,
+    activeTrip: null,
   });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -125,6 +129,7 @@ export default function HomeScreen() {
           stops: [],
           userStop: null,
           live: null,
+          activeTrip: null,
         });
         setErrorMsg(null);
         return;
@@ -140,15 +145,17 @@ export default function HomeScreen() {
           stops: [],
           userStop: null,
           live: null,
+          activeTrip: null,
         });
         setErrorMsg(null);
         return;
       }
 
       const matchedBus = buses.find((b) => b.id === matchedRoute.busId);
-      const [stopsList, live] = await Promise.all([
+      const [stopsList, live, activeTrip] = await Promise.all([
         getRouteStops(matchedRoute.id, tripType),
-        getLiveLocationByRoute(matchedRoute.id),
+        getLiveLocationByRoute(matchedRoute.id).catch(() => null),
+        getActiveTrip(matchedRoute.id).catch(() => null),
       ]);
 
       const sortedStops = [...stopsList].sort(
@@ -165,6 +172,7 @@ export default function HomeScreen() {
         stops: sortedStops,
         userStop,
         live,
+        activeTrip,
       });
       setErrorMsg(null);
     } catch (err) {
@@ -188,9 +196,12 @@ export default function HomeScreen() {
         const routeId = activeRouteIdRef.current;
         if (!routeId) return;
         try {
-          const live = await getLiveLocationByRoute(routeId);
+          const [live, activeTrip] = await Promise.all([
+            getLiveLocationByRoute(routeId).catch(() => null),
+            getActiveTrip(routeId).catch(() => null),
+          ]);
           if (isActive) {
-            setData((prev) => ({ ...prev, live }));
+            setData((prev) => ({ ...prev, live, activeTrip }));
           }
         } catch {
           // Keep last known data on auto-refresh failure
@@ -214,9 +225,12 @@ export default function HomeScreen() {
     ? `${t(getGreetingKey())}, ${firstName}`
     : t(getGreetingKey());
 
-  const isRunning = Boolean(
-    data.route?.active && data.live && !data.live.stale
+  const isTripActive = Boolean(data.route?.active && data.activeTrip);
+  const isLiveFresh = Boolean(
+    data.live && !data.live.stale && data.live.ageSeconds < 30
   );
+  const isRunning = isTripActive && isLiveFresh;
+  const isSignalLost = isTripActive && !isLiveFresh;
 
   const distanceText = (() => {
     if (!isRunning || !data.live || !data.userStop) return null;
@@ -258,6 +272,8 @@ export default function HomeScreen() {
           <View style={styles.header}>
             <Text
               numberOfLines={2}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
               style={[
                 styles.greeting,
                 lang === "ta" && styles.greetingTamil,
@@ -368,7 +384,7 @@ export default function HomeScreen() {
                   <View style={styles.badgeError}>
                     <Text style={styles.badgeErrorText}>{data.busNumber}</Text>
                   </View>
-                  <Text numberOfLines={2} style={styles.routeTitle}>
+                  <Text numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.85} style={styles.routeTitle}>
                     {data.route.name}
                   </Text>
                 </View>
@@ -405,6 +421,176 @@ export default function HomeScreen() {
                 </Text>
               </Pressable>
             </View>
+          ) : isSignalLost ? (
+            <>
+              <View style={styles.card}>
+                <View style={styles.cardTopRow}>
+                  <View style={styles.routeLeft}>
+                    <View style={styles.badgeAmber}>
+                      <Text style={styles.badgeAmberText}>
+                        {data.busNumber}
+                      </Text>
+                    </View>
+                    <Text
+                      numberOfLines={2}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.85}
+                      style={styles.routeTitle}
+                    >
+                      {data.route.name}
+                    </Text>
+                  </View>
+
+                  <View style={styles.chipAmber}>
+                    <View style={styles.chipDotAmber} />
+                    <Text
+                      style={[styles.chipAmberText, { fontFamily: bodyFont }]}
+                    >
+                      {t("statusSignalLost")}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.infoBlock}>
+                  <Text style={[styles.stopLabel, { fontFamily: bodyFont }]}>
+                    {t("toStopPrefix")}
+                    {data.userStop.stopName}
+                    {t("yourStopSuffix")}
+                  </Text>
+                  <Text style={[styles.signalLostText, { fontFamily: bodyFont }]}>
+                    {data.live
+                      ? `${t("lastSeenPrefix")}${Math.max(0, Math.round(data.live.ageSeconds))}${t("lastSeenSuffix")}`
+                      : t("waitingFirstPing")}
+                  </Text>
+                </View>
+
+                <Animated.View
+                  style={[styles.btnWrap, { transform: [{ scale: btnScale }] }]}
+                >
+                  <Pressable
+                    onPress={() => {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      router.push("/track");
+                    }}
+                    onPressIn={() => animateBtn(0.97)}
+                    onPressOut={() => animateBtn(1)}
+                    accessibilityRole="button"
+                    accessibilityLabel={t("viewRouteBtn")}
+                    style={styles.ctaShadow}
+                  >
+                    <LinearGradient
+                      colors={gradients.button.colors}
+                      start={gradients.button.start}
+                      end={gradients.button.end}
+                      style={styles.ctaBtn}
+                    >
+                      <Text style={[styles.ctaText, { fontFamily: bodyFont }]}>
+                        {t("viewRouteBtn")}
+                      </Text>
+                    </LinearGradient>
+                  </Pressable>
+                </Animated.View>
+              </View>
+
+              <Pressable
+                onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  router.push("/route");
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={t("changeRouteOrStopLink")}
+                style={styles.changeLink}
+              >
+                <Text style={[styles.changeLinkText, { fontFamily: bodyFont }]}>
+                  {t("changeRouteOrStopLink")}
+                </Text>
+              </Pressable>
+            </>
+          ) : isSignalLost ? (
+            <>
+              <View style={styles.card}>
+                <View style={styles.cardTopRow}>
+                  <View style={styles.routeLeft}>
+                    <View style={styles.badgeAmber}>
+                      <Text style={styles.badgeAmberText}>
+                        {data.busNumber}
+                      </Text>
+                    </View>
+                    <Text
+                      numberOfLines={2}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.85}
+                      style={styles.routeTitle}
+                    >
+                      {data.route.name}
+                    </Text>
+                  </View>
+
+                  <View style={styles.chipAmber}>
+                    <View style={styles.chipDotAmber} />
+                    <Text
+                      style={[styles.chipAmberText, { fontFamily: bodyFont }]}
+                    >
+                      {t("statusSignalLost")}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.infoBlock}>
+                  <Text style={[styles.stopLabel, { fontFamily: bodyFont }]}>
+                    {t("toStopPrefix")}
+                    {data.userStop.stopName}
+                    {t("yourStopSuffix")}
+                  </Text>
+                  <Text style={[styles.signalLostText, { fontFamily: bodyFont }]}>
+                    {data.live
+                      ? `${t("lastSeenPrefix")}${Math.max(0, Math.round(data.live.ageSeconds))}${t("lastSeenSuffix")}`
+                      : t("waitingFirstPing")}
+                  </Text>
+                </View>
+
+                <Animated.View
+                  style={[styles.btnWrap, { transform: [{ scale: btnScale }] }]}
+                >
+                  <Pressable
+                    onPress={() => {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      router.push("/track");
+                    }}
+                    onPressIn={() => animateBtn(0.97)}
+                    onPressOut={() => animateBtn(1)}
+                    accessibilityRole="button"
+                    accessibilityLabel={t("viewRouteBtn")}
+                    style={styles.ctaShadow}
+                  >
+                    <LinearGradient
+                      colors={gradients.button.colors}
+                      start={gradients.button.start}
+                      end={gradients.button.end}
+                      style={styles.ctaBtn}
+                    >
+                      <Text style={[styles.ctaText, { fontFamily: bodyFont }]}>
+                        {t("viewRouteBtn")}
+                      </Text>
+                    </LinearGradient>
+                  </Pressable>
+                </Animated.View>
+              </View>
+
+              <Pressable
+                onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  router.push("/route");
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={t("changeRouteOrStopLink")}
+                style={styles.changeLink}
+              >
+                <Text style={[styles.changeLinkText, { fontFamily: bodyFont }]}>
+                  {t("changeRouteOrStopLink")}
+                </Text>
+              </Pressable>
+            </>
           ) : isRunning ? (
             <>
               <View style={styles.card}>
@@ -421,7 +607,7 @@ export default function HomeScreen() {
                         {data.busNumber}
                       </Text>
                     </LinearGradient>
-                    <Text numberOfLines={2} style={styles.routeTitle}>
+                    <Text numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.85} style={styles.routeTitle}>
                       {data.route.name}
                     </Text>
                   </View>
@@ -508,7 +694,7 @@ export default function HomeScreen() {
                         {data.busNumber}
                       </Text>
                     </View>
-                    <Text numberOfLines={2} style={styles.routeTitle}>
+                    <Text numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.85} style={styles.routeTitle}>
                       {data.route.name}
                     </Text>
                   </View>
@@ -527,7 +713,7 @@ export default function HomeScreen() {
                     {t("yourStopSuffix")}
                   </Text>
                   {firstStopTime ? (
-                    <Text style={styles.startsAtText}>
+                    <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={styles.startsAtText}>
                       {t("startsAtPrefix")}
                       {firstStopTime}
                     </Text>
@@ -742,7 +928,9 @@ const styles = StyleSheet.create({
   },
   routeTitle: {
     flex: 1,
-    ...typography.cardTitle,
+    fontFamily: fonts.headingBold,
+    fontSize: 19,
+    lineHeight: 24,
     color: colors.deepNavy,
   },
   chipSuccess: {
@@ -821,8 +1009,52 @@ const styles = StyleSheet.create({
     fontVariant: ["tabular-nums"],
   },
   startsAtText: {
-    ...typography.headline,
+    fontFamily: fonts.headingExtraBold,
+    fontSize: 23,
+    lineHeight: 28,
     color: colors.deepNavy,
+    fontVariant: ["tabular-nums"],
+  },
+  badgeAmber: {
+    width: 44,
+    height: 44,
+    borderRadius: radii.badge,
+    backgroundColor: "#FEF3C7",
+    borderWidth: 1,
+    borderColor: "#FDE68A",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  badgeAmberText: {
+    fontFamily: fonts.headingExtraBold,
+    fontSize: 20,
+    color: "#B45309",
+  },
+  chipAmber: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    backgroundColor: "#FEF3C7",
+  },
+  chipDotAmber: {
+    width: 8,
+    height: 8,
+    borderRadius: radii.pill,
+    backgroundColor: "#D97706",
+  },
+  chipAmberText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#B45309",
+  },
+  signalLostText: {
+    fontSize: 20,
+    lineHeight: 26,
+    fontWeight: "700",
+    color: "#B45309",
     fontVariant: ["tabular-nums"],
   },
   btnWrap: {

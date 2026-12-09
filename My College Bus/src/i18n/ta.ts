@@ -258,4 +258,8 @@ export const ta: Record<TranslationKeys, string> = {
   reqOutsideWindow: "திட்டமிடப்பட்ட பயண நேரத்தில் மட்டுமே பேருந்து வரவில்லை எனப் புகாரளிக்க முடியும்.",
   reqAlreadyRunning: "நல்ல செய்தி — இந்தப் பேருந்து ஏற்கனவே ஓடிக்கொண்டிருக்கிறது!",
   reqNoPref: "முதலில் இந்த வழித்தடத்தை உங்கள் விருப்பங்களில் சேமிக்கவும்.",
+  statusSignalLost: "சிக்னல் இல்லை",
+  lastSeenPrefix: "கடைசியாக ",
+  lastSeenSuffix: " வினாடி முன்",
+  waitingFirstPing: "GPS சிக்னலுக்காகக் காத்திருக்கிறது",
 };

@@ -13,8 +13,10 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { ApiError } from "@/api/client";
-import { formatTime12h, getLiveLocationByRoute } from "@/api/location";
+import { formatTime12h, getLiveLocationByRoute, type LiveLocationResponse } from "@/api/location";
 import {
+  type ActiveTripResponse,
+  getActiveTrip,
   getBuses,
   getRoutes,
   getRouteStops,
@@ -34,7 +36,7 @@ import {
   typography,
 } from "@/theme";
 
-type ScheduleStatus = "running" | "not_started" | "ended" | "not_running";
+type ScheduleStatus = "running" | "signal_lost" | "not_started" | "ended" | "not_running";
 
 type RouteScheduleCard = {
   routeId: number;
@@ -45,7 +47,8 @@ type RouteScheduleCard = {
   eveningStart: string | null;
   eveningEnd: string | null;
   runningToday: boolean;
-  isLiveNow: boolean;
+  live: LiveLocationResponse | null;
+  activeTrip: ActiveTripResponse | null;
 };
 
 function getTodayIso(): string {
@@ -89,11 +92,12 @@ export default function ScheduleScreen() {
 
       const cards = await Promise.all(
         activeRoutes.map(async (route): Promise<RouteScheduleCard> => {
-          const [schedList, live, mStops, eStops] = await Promise.all([
+          const [schedList, live, activeTrip, mStops, eStops] = await Promise.all([
             getSchedules(route.id, today, today).catch(
               (): ScheduleResponse[] => []
             ),
             getLiveLocationByRoute(route.id).catch(() => null),
+            getActiveTrip(route.id).catch(() => null),
             getRouteStops(route.id, "MORNING").catch(() => []),
             getRouteStops(route.id, "EVENING").catch(() => []),
           ]);
@@ -128,7 +132,8 @@ export default function ScheduleScreen() {
             eveningStart: eStart,
             eveningEnd: eEnd,
             runningToday: sched ? sched.running : true,
-            isLiveNow: live !== null,
+            live,
+            activeTrip,
           };
         })
       );
@@ -155,19 +160,19 @@ export default function ScheduleScreen() {
   const nowHms = useMemo(() => getNowHms(), [items, tripType]);
 
   const computeStatus = (card: RouteScheduleCard): ScheduleStatus => {
+    if (card.activeTrip && card.activeTrip.tripType === tripType) {
+      const fresh = Boolean(
+        card.live && !card.live.stale && card.live.ageSeconds < 30
+      );
+      return fresh ? "running" : "signal_lost";
+    }
     if (!card.runningToday) return "not_running";
     const start = tripType === "MORNING" ? card.morningStart : card.eveningStart;
     const end = tripType === "MORNING" ? card.morningEnd : card.eveningEnd;
     if (!start || !end) return "not_running";
-
-    const currentPeriod: TripType =
-      new Date().getHours() < 12 ? "MORNING" : "EVENING";
-    if (card.isLiveNow && tripType === currentPeriod) {
-      return "running";
-    }
     if (nowHms < start) return "not_started";
     if (nowHms > end) return "ended";
-    return card.isLiveNow ? "running" : "not_started";
+    return "not_started";
   };
 
   const renderChip = (status: ScheduleStatus) => {
@@ -182,6 +187,21 @@ export default function ScheduleScreen() {
             ]}
           >
             {t("scheduleRunning")}
+          </Text>
+        </View>
+      );
+    }
+    if (status === "signal_lost") {
+      return (
+        <View style={[styles.chip, { backgroundColor: "#FEF3C7" }]}>
+          <View style={[styles.chipDot, { backgroundColor: "#D97706" }]} />
+          <Text
+            style={[
+              styles.chipText,
+              { color: "#B45309", fontFamily: bodyFont },
+            ]}
+          >
+            {t("statusSignalLost")}
           </Text>
         </View>
       );

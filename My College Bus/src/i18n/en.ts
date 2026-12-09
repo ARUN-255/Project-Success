@@ -256,6 +256,10 @@ export const en = {
   reqOutsideWindow: "You can only report a missing bus during its scheduled trip window.",
   reqAlreadyRunning: "Good news — this bus is already running!",
   reqNoPref: "Save this route in your preferences first.",
+  statusSignalLost: "Signal lost",
+  lastSeenPrefix: "Last seen ",
+  lastSeenSuffix: " s ago",
+  waitingFirstPing: "Waiting for GPS signal",
 } as const;
 
 export type TranslationKeys = keyof typeof en;

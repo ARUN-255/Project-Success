@@ -95,3 +95,23 @@ export function saveMyRoutePref(
     auth: true,
   });
 }
+export type ActiveTripResponse = {
+  id: number;
+  routeId: number;
+  driverId: number | null;
+  tripType: TripType;
+  status: "RUNNING" | "ENDED";
+  startedAt: string;
+  endedAt: string | null;
+  endedBy: string | null;
+};
+
+export async function getActiveTrip(
+  routeId: number
+): Promise<ActiveTripResponse | null> {
+  const res = await apiRequest<ActiveTripResponse | undefined>(
+    `/api/v1/trips/active?routeId=${routeId}`,
+    { auth: true }
+  );
+  return res ?? null;
+}

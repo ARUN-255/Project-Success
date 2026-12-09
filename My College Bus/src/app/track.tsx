@@ -729,12 +729,12 @@ export default function TrackScreen() {
             </Pressable>
 
             <View style={styles.topTextCol}>
-              <Text numberOfLines={1} style={styles.topRouteTitle}>
+              <Text numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.82} style={styles.topRouteTitle}>
                 {busNumber ? `${t("trackRoutePrefix")}${busNumber} · ` : ""}
                 {route?.name ?? ""}
               </Text>
               {topSecondLine ? (
-                <Text numberOfLines={1} style={[styles.topSecondLine, { fontFamily: bodyFont }]}>
+                <Text numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.85} style={[styles.topSecondLine, { fontFamily: bodyFont }]}>
                   {topSecondLine}
                 </Text>
               ) : null}
