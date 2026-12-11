@@ -1,5 +1,14 @@
+import { LinearGradient } from "expo-linear-gradient";
 import { ActivityIndicator, Pressable, StyleSheet, Text } from "react-native";
-import { buttonMetrics, colors, typography } from "@/theme";
+import { useLanguage } from "@/i18n";
+import {
+  buttonMetrics,
+  colors,
+  fonts,
+  gradients,
+  shadows,
+  typography,
+} from "@/theme";
 import { playTap } from "@/utils/feedback";
 
 type PrimaryButtonProps = {
@@ -15,6 +24,8 @@ export function PrimaryButton({
   loading = false,
   disabled = false,
 }: PrimaryButtonProps) {
+  const { language } = useLanguage();
+  const bodyFont = language === "ta" ? fonts.bodyTa : fonts.bodyEn;
   const isDisabled = loading || disabled;
 
   return (
@@ -24,46 +35,54 @@ export function PrimaryButton({
         onPress();
       }}
       disabled={isDisabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
       style={({ pressed }) => [
-        styles.button,
-        pressed && !isDisabled && styles.buttonPressed,
-        isDisabled && styles.buttonDisabled,
+        styles.wrapper,
+        pressed && !isDisabled && styles.pressed,
+        isDisabled && styles.disabled,
       ]}
     >
-      {loading ? (
-        <ActivityIndicator size="small" color={colors.onBrand} />
-      ) : (
-        <Text style={styles.label}>{label}</Text>
-      )}
+      <LinearGradient
+        colors={gradients.button.colors}
+        start={gradients.button.start}
+        end={gradients.button.end}
+        style={styles.gradient}
+      >
+        {loading ? (
+          <ActivityIndicator size="small" color={colors.onBrand} />
+        ) : (
+          <Text style={[styles.label, { fontFamily: bodyFont }]}>{label}</Text>
+        )}
+      </LinearGradient>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  button: {
+  wrapper: {
+    width: "100%",
+    borderRadius: buttonMetrics.radius,
+    ...shadows.sunrise,
+  },
+  gradient: {
     width: "100%",
     minHeight: buttonMetrics.height,
-    backgroundColor: colors.brand,
     borderRadius: buttonMetrics.radius,
     justifyContent: "center",
     alignItems: "center",
-    paddingHorizontal: 20,
-    elevation: 2,
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.12,
-    shadowRadius: 4,
+    paddingHorizontal: 24,
   },
-  buttonPressed: {
-    backgroundColor: colors.brandPressed,
+  pressed: {
     transform: [{ scale: 0.97 }],
-    elevation: 0,
+    opacity: 0.92,
   },
-  buttonDisabled: {
-    opacity: 0.65,
+  disabled: {
+    opacity: 0.6,
   },
   label: {
     ...typography.button,
     color: colors.onBrand,
+    textAlign: "center",
   },
 });

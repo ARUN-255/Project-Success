@@ -1,6 +1,7 @@
 import { AntDesign } from "@expo/vector-icons";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
-import { buttonMetrics, colors, spacing } from "@/theme";
+import { useLanguage } from "@/i18n";
+import { buttonMetrics, colors, fonts, shadows, spacing } from "@/theme";
 import { playTap } from "@/utils/feedback";
 
 type GoogleButtonProps = {
@@ -16,6 +17,8 @@ export function GoogleButton({
   loading = false,
   disabled = false,
 }: GoogleButtonProps) {
+  const { language } = useLanguage();
+  const bodyFont = language === "ta" ? fonts.bodyTa : fonts.bodyEn;
   const isDisabled = loading || disabled;
 
   return (
@@ -25,6 +28,8 @@ export function GoogleButton({
         onPress();
       }}
       disabled={isDisabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
       style={({ pressed }) => [
         styles.button,
         pressed && !isDisabled && styles.buttonPressed,
@@ -35,8 +40,8 @@ export function GoogleButton({
         <ActivityIndicator size="small" color={colors.textPrimary} />
       ) : (
         <View style={styles.content}>
-          <AntDesign name="google" size={22} color="#DB4437" />
-          <Text style={styles.label}>{label}</Text>
+          <AntDesign name="google" size={24} color="#DB4437" />
+          <Text style={[styles.label, { fontFamily: bodyFont }]}>{label}</Text>
         </View>
       )}
     </Pressable>
@@ -50,23 +55,18 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderRadius: buttonMetrics.radius,
     borderWidth: 1.5,
-    borderColor: colors.inputBorder,
+    borderColor: colors.outlineVariant,
     justifyContent: "center",
     alignItems: "center",
-    paddingHorizontal: 20,
-    elevation: 1,
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 3,
+    paddingHorizontal: 24,
+    ...shadows.soft,
   },
   buttonPressed: {
     backgroundColor: colors.surfacePressed,
     transform: [{ scale: 0.97 }],
-    elevation: 0,
   },
   buttonDisabled: {
-    opacity: 0.65,
+    opacity: 0.6,
   },
   content: {
     flexDirection: "row",
@@ -74,7 +74,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   label: {
-    fontSize: 19,
+    fontSize: 20,
     fontWeight: "700",
     color: colors.textPrimary,
   },
