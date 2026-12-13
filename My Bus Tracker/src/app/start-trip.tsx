@@ -1,3 +1,4 @@
+import { StatusBar } from "expo-status-bar";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import * as Location from "expo-location";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -279,6 +280,7 @@ export default function StartTripScreen() {
 
   return (
     <View style={styles.screen}>
+      <StatusBar style="light" />
       <View style={styles.header}>
         <Image
           source={require("../../assets/images/logo.png")}

@@ -1,6 +1,7 @@
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import * as Location from "expo-location";
 import { useRouter } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
@@ -15,13 +16,19 @@ import {
   Text,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { API_BASE_URL } from "@/api/client";
+import { DriverCard } from "@/components/DriverCard";
+import { PrimaryButton } from "@/components/PrimaryButton";
+import { StatusChip } from "@/components/StatusChip";
+import { SunriseBackground } from "@/components/SunriseBackground";
 import { useLanguage } from "@/i18n";
-import { buttonMetrics, colors, radius, spacing, typography } from "@/theme";
+import { colors, fonts, radius, shadows, spacing } from "@/theme";
 
 export default function PermissionsScreen() {
   const router = useRouter();
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
+  const bodyFont = language === "ta" ? fonts.bodyTa : fonts.bodyEn;
 
   const [locationDone, setLocationDone] = useState(false);
   const [alwaysDone, setAlwaysDone] = useState(false);
@@ -58,10 +65,12 @@ export default function PermissionsScreen() {
   }, []);
 
   useEffect(() => {
-    refreshSystemPermissions();
+    Promise.resolve().then(() => {
+      void refreshSystemPermissions();
+    });
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "active") {
-        refreshSystemPermissions();
+        void refreshSystemPermissions();
         if (openedBatterySettings) {
           setBatteryDone(true);
           setOpenedBatterySettings(false);
@@ -137,16 +146,83 @@ export default function PermissionsScreen() {
     }
   };
 
-  const completedCount = [
-    locationDone,
-    alwaysDone,
-    notificationsDone,
-    batteryDone,
-    dataDone,
-  ].filter(Boolean).length;
+  const steps = [
+    {
+      key: "location",
+      icon: (
+        <Ionicons name="location-outline" size={26} color={colors.sunriseStart} />
+      ),
+      label: t("permTurnOnLocation"),
+      done: locationDone,
+      pendingLabel: t("turnOn"),
+      doneLabel: t("done"),
+      onPress: handleTurnOnLocation,
+    },
+    {
+      key: "always",
+      icon: (
+        <MaterialCommunityIcons
+          name="lock-outline"
+          size={26}
+          color={colors.sunriseStart}
+        />
+      ),
+      label: t("permAllowAlways"),
+      done: alwaysDone,
+      pendingLabel: t("allow"),
+      doneLabel: t("allowed"),
+      onPress: handleAllowAlways,
+    },
+    {
+      key: "notifications",
+      icon: (
+        <Ionicons
+          name="notifications-outline"
+          size={26}
+          color={colors.sunriseStart}
+        />
+      ),
+      label: t("permAllowNotifications"),
+      done: notificationsDone,
+      pendingLabel: t("allow"),
+      doneLabel: t("allowed"),
+      onPress: handleAllowNotifications,
+    },
+    {
+      key: "battery",
+      icon: (
+        <MaterialCommunityIcons
+          name="battery-outline"
+          size={26}
+          color={colors.sunriseStart}
+        />
+      ),
+      label: t("permDontRestrict"),
+      done: batteryDone,
+      pendingLabel: t("openSettings"),
+      doneLabel: t("done"),
+      onPress: handleDontRestrict,
+    },
+    {
+      key: "data",
+      icon: (
+        <MaterialCommunityIcons
+          name="cellphone-wireless"
+          size={26}
+          color={colors.sunriseStart}
+        />
+      ),
+      label: t("permKeepDataOn"),
+      done: dataDone,
+      pendingLabel: t("turnOn"),
+      doneLabel: t("done"),
+      onPress: handleKeepDataOn,
+    },
+  ];
 
-  const allReady =
-    completedCount === 5 && termsChecked && privacyChecked;
+  const completedCount = steps.filter((s) => s.done).length;
+  const activeStepKey = steps.find((s) => !s.done)?.key ?? null;
+  const allReady = completedCount === 5 && termsChecked && privacyChecked;
 
   const handleEnter = () => {
     if (!allReady) return;
@@ -157,25 +233,42 @@ export default function PermissionsScreen() {
   };
 
   return (
-    <View style={styles.screen}>
-      <View style={styles.header}>
-        <Image
-          source={require("../../assets/images/logo.png")}
-          style={styles.logo}
-          resizeMode="contain"
-        />
-        <Text style={styles.headerTitle}>
+    <SunriseBackground>
+      <StatusBar style="light" />
+      <SafeAreaView edges={["top"]} style={styles.header}>
+        <View style={styles.logoCard}>
+          <Image
+            source={require("../../assets/images/logo.png")}
+            style={styles.logo}
+            resizeMode="contain"
+          />
+        </View>
+        <Text
+          numberOfLines={2}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
+          style={styles.headerTitle}
+        >
           {submitted ? t("permissionsAllowed") : t("grantPermissions")}
         </Text>
-      </View>
+        {!submitted ? (
+          <View style={styles.progressPill}>
+            <Text style={[styles.progressPillText, { fontFamily: bodyFont }]}>
+              {t("progressLabel")} {completedCount} / 5
+            </Text>
+          </View>
+        ) : null}
+      </SafeAreaView>
 
       <View style={styles.sheet}>
         {submitted ? (
           <View style={styles.successContainer}>
             <View style={styles.successCircle}>
-              <Ionicons name="checkmark" size={90} color="#FFFFFF" />
+              <Ionicons name="checkmark" size={88} color="#FFFFFF" />
             </View>
-            <Text style={styles.successText}>{t("successLoading")}</Text>
+            <Text style={[styles.successText, { fontFamily: bodyFont }]}>
+              {t("successLoading")}
+            </Text>
           </View>
         ) : (
           <ScrollView
@@ -183,396 +276,283 @@ export default function PermissionsScreen() {
             contentContainerStyle={styles.sheetScroll}
             showsVerticalScrollIndicator={false}
           >
-            <View style={styles.progressBox}>
-              <Text style={styles.progressLabel}>{t("progressLabel")}</Text>
-              <View style={styles.dotsRow}>
-                {[0, 1, 2, 3, 4].map((i) => (
-                  <View
-                    key={i}
-                    style={[
-                      styles.progressDot,
-                      i < completedCount && styles.progressDotFilled,
-                    ]}
-                  />
-                ))}
-              </View>
+            <View style={styles.cardsStack}>
+              {steps.map((step) => {
+                const isCurrent = step.key === activeStepKey;
+                return (
+                  <DriverCard
+                    key={step.key}
+                    highlighted={isCurrent}
+                    style={styles.stepCard}
+                  >
+                    <View style={styles.stepTopRow}>
+                      <View style={styles.iconCircle}>{step.icon}</View>
+                      <StatusChip
+                        label={step.done ? step.doneLabel : step.pendingLabel}
+                        variant={step.done ? "ready" : "warning"}
+                      />
+                    </View>
+
+                    <Text
+                      numberOfLines={3}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.85}
+                      style={[styles.stepLabel, { fontFamily: bodyFont }]}
+                    >
+                      {step.label}
+                    </Text>
+
+                    {isCurrent ? (
+                      <PrimaryButton
+                        label={step.pendingLabel}
+                        onPress={step.onPress}
+                      />
+                    ) : !step.done ? (
+                      <Pressable
+                        onPress={step.onPress}
+                        accessibilityRole="button"
+                        accessibilityLabel={step.pendingLabel}
+                        style={({ pressed }) => [
+                          styles.secondaryBtn,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.secondaryBtnText,
+                            { fontFamily: bodyFont },
+                          ]}
+                        >
+                          {step.pendingLabel}
+                        </Text>
+                      </Pressable>
+                    ) : null}
+                  </DriverCard>
+                );
+              })}
             </View>
 
-            <View style={styles.checklistCard}>
-              <PermissionRow
-                icon={
-                  <Ionicons
-                    name="location-outline"
-                    size={26}
-                    color={colors.textPrimary}
-                  />
-                }
-                label={t("permTurnOnLocation")}
-                done={locationDone}
-                pendingLabel={t("turnOn")}
-                doneLabel={t("done")}
-                onPress={handleTurnOnLocation}
-              />
-
-              <PermissionRow
-                icon={
-                  <MaterialCommunityIcons
-                    name="lock-outline"
-                    size={26}
-                    color={colors.textPrimary}
-                  />
-                }
-                label={t("permAllowAlways")}
-                done={alwaysDone}
-                pendingLabel={t("allow")}
-                doneLabel={t("allowed")}
-                onPress={handleAllowAlways}
-              />
-
-              <PermissionRow
-                icon={
-                  <Ionicons
-                    name="notifications-outline"
-                    size={26}
-                    color={colors.textPrimary}
-                  />
-                }
-                label={t("permAllowNotifications")}
-                done={notificationsDone}
-                pendingLabel={t("allow")}
-                doneLabel={t("allowed")}
-                onPress={handleAllowNotifications}
-              />
-
-              <PermissionRow
-                icon={
-                  <MaterialCommunityIcons
-                    name="battery-outline"
-                    size={26}
-                    color={colors.textPrimary}
-                  />
-                }
-                label={t("permDontRestrict")}
-                done={batteryDone}
-                pendingLabel={t("openSettings")}
-                doneLabel={t("done")}
-                onPress={handleDontRestrict}
-              />
-
-              <PermissionRow
-                icon={
-                  <MaterialCommunityIcons
-                    name="cellphone-wireless"
-                    size={26}
-                    color={colors.textPrimary}
-                  />
-                }
-                label={t("permKeepDataOn")}
-                done={dataDone}
-                pendingLabel={t("turnOn")}
-                doneLabel={t("done")}
-                onPress={handleKeepDataOn}
-                isLast
-              />
-            </View>
-
-            <View style={styles.legalRow}>
-              <View style={styles.legalItem}>
+            <View style={styles.legalGroup}>
+              <View style={styles.legalRow}>
                 <Pressable
                   onPress={() => setTermsChecked((v) => !v)}
-                  style={[
-                    styles.checkbox,
-                    termsChecked && styles.checkboxChecked,
-                  ]}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: termsChecked }}
+                  style={styles.legalCheckHit}
                 >
-                  {termsChecked ? (
-                    <Ionicons name="checkmark" size={14} color="#FFFFFF" />
-                  ) : null}
+                  <View
+                    style={[
+                      styles.checkbox,
+                      termsChecked && styles.checkboxChecked,
+                    ]}
+                  >
+                    {termsChecked ? (
+                      <Ionicons name="checkmark" size={18} color="#FFFFFF" />
+                    ) : null}
+                  </View>
                 </Pressable>
                 <Pressable
-                  onPress={() =>
-                    Alert.alert(t("termsLabel"), t("termsSummary"))
-                  }
+                  onPress={() => Alert.alert(t("termsLabel"), t("termsSummary"))}
+                  style={styles.legalTextHit}
                 >
-                  <Text style={styles.legalText}>{t("termsLabel")}</Text>
+                  <Text style={[styles.legalText, { fontFamily: bodyFont }]}>
+                    {t("termsLabel")}
+                  </Text>
                 </Pressable>
               </View>
 
-              <View style={styles.legalItem}>
+              <View style={styles.legalRow}>
                 <Pressable
                   onPress={() => setPrivacyChecked((v) => !v)}
-                  style={[
-                    styles.checkbox,
-                    privacyChecked && styles.checkboxChecked,
-                  ]}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: privacyChecked }}
+                  style={styles.legalCheckHit}
                 >
-                  {privacyChecked ? (
-                    <Ionicons name="checkmark" size={14} color="#FFFFFF" />
-                  ) : null}
+                  <View
+                    style={[
+                      styles.checkbox,
+                      privacyChecked && styles.checkboxChecked,
+                    ]}
+                  >
+                    {privacyChecked ? (
+                      <Ionicons name="checkmark" size={18} color="#FFFFFF" />
+                    ) : null}
+                  </View>
                 </Pressable>
                 <Pressable
                   onPress={() =>
                     Alert.alert(t("privacyLabel"), t("privacySummary"))
                   }
+                  style={styles.legalTextHit}
                 >
-                  <Text style={styles.legalText}>{t("privacyLabel")}</Text>
+                  <Text style={[styles.legalText, { fontFamily: bodyFont }]}>
+                    {t("privacyLabel")}
+                  </Text>
                 </Pressable>
               </View>
             </View>
 
-            <Pressable
+            <PrimaryButton
+              label={t("enterBtn")}
               onPress={handleEnter}
               disabled={!allReady}
-              style={({ pressed }) => [
-                styles.enterButton,
-                allReady ? styles.enterButtonActive : styles.enterButtonDisabled,
-                pressed && allReady && styles.enterButtonPressed,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.enterButtonText,
-                  allReady && styles.enterButtonTextActive,
-                ]}
-              >
-                {t("enterBtn")}
-              </Text>
-            </Pressable>
+            />
           </ScrollView>
         )}
       </View>
-    </View>
-  );
-}
-
-function PermissionRow({
-  icon,
-  label,
-  done,
-  pendingLabel,
-  doneLabel,
-  onPress,
-  isLast = false,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  done: boolean;
-  pendingLabel: string;
-  doneLabel: string;
-  onPress: () => void;
-  isLast?: boolean;
-}) {
-  return (
-    <View style={[styles.row, !isLast && styles.rowBorder]}>
-      <View style={styles.rowLeft}>
-        <View style={styles.iconCircle}>{icon}</View>
-        <Text style={styles.rowLabel}>{label}</Text>
-      </View>
-
-      <Pressable
-        onPress={onPress}
-        style={({ pressed }) => [
-          styles.pillButton,
-          done ? styles.pillDone : styles.pillPending,
-          pressed && styles.pillPressed,
-        ]}
-      >
-        <Text style={styles.pillText}>{done ? doneLabel : pendingLabel}</Text>
-      </Pressable>
-    </View>
+    </SunriseBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.brand,
-  },
   header: {
     alignItems: "center",
-    paddingTop: 42,
-    paddingBottom: spacing.md,
-    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.lg,
+    paddingHorizontal: spacing.pageMargin,
+    gap: spacing.xs,
+  },
+  logoCard: {
+    width: 84,
+    height: 84,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface,
+    padding: 6,
+    justifyContent: "center",
+    alignItems: "center",
+    ...shadows.sunrise,
   },
   logo: {
-    width: 96,
-    height: 96,
+    width: "100%",
+    height: "100%",
     borderRadius: radius.md,
-    marginBottom: spacing.sm,
   },
   headerTitle: {
-    ...typography.title,
+    fontFamily: fonts.headingExtraBold,
+    fontSize: 28,
+    lineHeight: 36,
     color: colors.onBrand,
     textAlign: "center",
   },
+  progressPill: {
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    borderRadius: radius.full,
+    backgroundColor: "rgba(255,255,255,0.24)",
+  },
+  progressPillText: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: colors.onBrand,
+  },
   sheet: {
     flex: 1,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.surfaceContainer,
     borderTopLeftRadius: radius.sheet,
     borderTopRightRadius: radius.sheet,
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.pageMargin,
     paddingTop: spacing.lg,
     alignItems: "center",
+    ...shadows.sheet,
   },
   scrollView: {
     width: "100%",
   },
   sheetScroll: {
     width: "100%",
-    maxWidth: 420,
+    maxWidth: 440,
     alignSelf: "center",
-    paddingBottom: spacing.xl,
+    paddingBottom: spacing.xxl,
+    gap: spacing.md,
   },
-  progressBox: {
+  cardsStack: {
+    gap: spacing.md,
+  },
+  stepCard: {
+    gap: spacing.sm,
+  },
+  stepTopRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    borderWidth: 1.5,
-    borderColor: colors.textPrimary,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    marginBottom: spacing.md,
-  },
-  progressLabel: {
-    fontSize: 17,
-    fontWeight: "700",
-    color: colors.textPrimary,
-  },
-  dotsRow: {
-    flexDirection: "row",
-    gap: 8,
-  },
-  progressDot: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: colors.textPrimary,
-    backgroundColor: colors.surface,
-  },
-  progressDotFilled: {
-    backgroundColor: colors.brand,
-  },
-  checklistCard: {
-    borderWidth: 1.5,
-    borderColor: colors.textPrimary,
-    borderRadius: radius.lg,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    marginBottom: spacing.md,
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 12,
-    gap: 8,
-  },
-  rowBorder: {
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  rowLeft: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
+    gap: spacing.sm,
   },
   iconCircle: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    borderWidth: 1.5,
-    borderColor: colors.textPrimary,
+    width: 48,
+    height: 48,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceContainerHigh,
     justifyContent: "center",
     alignItems: "center",
   },
-  rowLabel: {
-    flex: 1,
-    fontSize: 15,
+  stepLabel: {
+    fontSize: 19,
+    lineHeight: 27,
     fontWeight: "700",
     color: colors.textPrimary,
   },
-  pillButton: {
-    minWidth: 94,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 999,
-    alignItems: "center",
+  secondaryBtn: {
+    width: "100%",
+    minHeight: 56,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surfaceVariant,
+    borderWidth: 1.5,
+    borderColor: colors.outlineVariant,
     justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: spacing.md,
   },
-  pillPending: {
-    backgroundColor: "#6B7280",
-  },
-  pillDone: {
-    backgroundColor: colors.success,
-  },
-  pillPressed: {
-    opacity: 0.8,
-  },
-  pillText: {
-    fontSize: 13,
+  secondaryBtnText: {
+    fontSize: 18,
     fontWeight: "700",
-    color: "#FFFFFF",
-    textAlign: "center",
+    color: colors.textPrimary,
+  },
+  pressed: {
+    opacity: 0.85,
+    transform: [{ scale: 0.98 }],
+  },
+  legalGroup: {
+    gap: spacing.xs,
+    marginTop: spacing.xs,
   },
   legalRow: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: spacing.lg,
-    paddingHorizontal: 4,
-    gap: 8,
+    minHeight: 56,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+    paddingHorizontal: spacing.sm,
   },
-  legalItem: {
-    flexDirection: "row",
+  legalCheckHit: {
+    width: 48,
+    height: 48,
+    justifyContent: "center",
     alignItems: "center",
-    gap: 6,
   },
   checkbox: {
-    width: 20,
-    height: 20,
-    borderRadius: 4,
-    borderWidth: 1.5,
-    borderColor: colors.textPrimary,
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    borderWidth: 2,
+    borderColor: colors.outline,
     justifyContent: "center",
     alignItems: "center",
     backgroundColor: colors.surface,
   },
   checkboxChecked: {
-    backgroundColor: "#1D4ED8",
-    borderColor: "#1D4ED8",
+    backgroundColor: colors.sunriseStart,
+    borderColor: colors.sunriseStart,
+  },
+  legalTextHit: {
+    flex: 1,
+    minHeight: 48,
+    justifyContent: "center",
   },
   legalText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: colors.textPrimary,
-  },
-  enterButton: {
-    width: "100%",
-    minHeight: buttonMetrics.height,
-    borderRadius: buttonMetrics.radius,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 20,
-  },
-  enterButtonDisabled: {
-    backgroundColor: "#6B7280",
-  },
-  enterButtonActive: {
-    backgroundColor: colors.brand,
-    elevation: 2,
-  },
-  enterButtonPressed: {
-    backgroundColor: colors.brandPressed,
-    transform: [{ scale: 0.97 }],
-  },
-  enterButtonText: {
-    ...typography.button,
-    color: "#FFFFFF",
-  },
-  enterButtonTextActive: {
+    fontSize: 16,
+    fontWeight: "700",
     color: colors.textPrimary,
   },
   successContainer: {
@@ -582,16 +562,17 @@ const styles = StyleSheet.create({
     paddingBottom: 60,
   },
   successCircle: {
-    width: 150,
-    height: 150,
-    borderRadius: 75,
+    width: 140,
+    height: 140,
+    borderRadius: 70,
     backgroundColor: colors.success,
     justifyContent: "center",
     alignItems: "center",
     marginBottom: spacing.lg,
   },
   successText: {
-    ...typography.subtitle,
+    fontSize: 20,
+    fontWeight: "700",
     color: colors.textPrimary,
     textAlign: "center",
   },

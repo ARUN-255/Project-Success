@@ -1,3 +1,4 @@
+import { StatusBar } from "expo-status-bar";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Image, StyleSheet, Text, View } from "react-native";
@@ -69,6 +70,7 @@ export default function ErrorStateScreen() {
 
   return (
     <View style={styles.screen}>
+      <StatusBar style="light" />
       <View style={styles.header}>
         <Image
           source={require("../../assets/images/logo.png")}

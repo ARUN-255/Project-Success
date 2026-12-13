@@ -1,6 +1,7 @@
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { GoogleSignin } from "@react-native-google-signin/google-signin";
 import { useFocusEffect, useRouter } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -13,6 +14,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { clearAuth } from "@/api/client";
 import {
   type ActiveTripMeta,
@@ -25,14 +27,18 @@ import {
   type RouteWithBus,
 } from "@/api/routes";
 import { getActiveTrip } from "@/api/trips";
+import { DriverCard } from "@/components/DriverCard";
 import { PrimaryButton } from "@/components/PrimaryButton";
+import { StatusChip } from "@/components/StatusChip";
+import { SunriseBackground } from "@/components/SunriseBackground";
 import { useLanguage } from "@/i18n";
-import { colors, radius, spacing, typography } from "@/theme";
+import { colors, fonts, radius, shadows, spacing } from "@/theme";
 import { playTap } from "@/utils/feedback";
 
 export default function RoutesScreen() {
   const router = useRouter();
-  const { clearLanguage, t } = useLanguage();
+  const { language, clearLanguage, t } = useLanguage();
+  const bodyFont = language === "ta" ? fonts.bodyTa : fonts.bodyEn;
 
   const [routes, setRoutes] = useState<RouteWithBus[]>([]);
   const [lastRouteId, setLastRouteId] = useState<number | null>(null);
@@ -68,7 +74,9 @@ export default function RoutesScreen() {
   );
 
   useEffect(() => {
-    loadRoutes();
+    Promise.resolve().then(() => {
+      void loadRoutes();
+    });
   }, [loadRoutes]);
 
   useFocusEffect(
@@ -92,7 +100,7 @@ export default function RoutesScreen() {
           if (active) setResumableTrip(meta);
         }
       };
-      checkResumable();
+      void checkResumable();
       return () => {
         active = false;
       };
@@ -160,39 +168,59 @@ export default function RoutesScreen() {
   };
 
   return (
-    <View style={styles.screen}>
-      <View style={styles.header}>
-        <View style={styles.topActions}>
-          <Pressable onPress={handleChangeLanguage} style={styles.iconBtn}>
-            <Ionicons name="language" size={20} color={colors.textPrimary} />
-          </Pressable>
-          <Pressable
-            onPress={() => {
-              playTap();
-              router.push("/report-bug");
-            }}
-            style={styles.iconBtn}
-          >
-            <Ionicons name="bug-outline" size={20} color={colors.textPrimary} />
-          </Pressable>
-          <Pressable onPress={handleLogout} style={styles.iconBtn}>
-            <Ionicons
-              name="log-out-outline"
-              size={20}
-              color={colors.textPrimary}
+    <SunriseBackground>
+      <StatusBar style="light" />
+      <SafeAreaView edges={["top"]} style={styles.header}>
+        <View style={styles.headerTopRow}>
+          <View style={styles.busIconBox}>
+            <MaterialCommunityIcons
+              name="bus"
+              size={30}
+              color={colors.sunriseStart}
             />
-          </Pressable>
+          </View>
+
+          <View style={styles.topActions}>
+            <Pressable
+              onPress={handleChangeLanguage}
+              accessibilityRole="button"
+              style={styles.iconBtn}
+            >
+              <Ionicons name="language" size={22} color={colors.textPrimary} />
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                playTap();
+                router.push("/report-bug");
+              }}
+              accessibilityRole="button"
+              style={styles.iconBtn}
+            >
+              <Ionicons name="bug-outline" size={22} color={colors.textPrimary} />
+            </Pressable>
+            <Pressable
+              onPress={handleLogout}
+              accessibilityRole="button"
+              style={styles.iconBtn}
+            >
+              <Ionicons
+                name="log-out-outline"
+                size={22}
+                color={colors.textPrimary}
+              />
+            </Pressable>
+          </View>
         </View>
 
-        <View style={styles.headerCard}>
-          <Text style={styles.headerTitle}>{t("chooseYourRoute")}</Text>
-          <MaterialCommunityIcons
-            name="map-marker-path"
-            size={36}
-            color={colors.textPrimary}
-          />
-        </View>
-      </View>
+        <Text
+          numberOfLines={2}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
+          style={styles.headerTitle}
+        >
+          {t("chooseYourRoute")}
+        </Text>
+      </SafeAreaView>
 
       <View style={styles.sheet}>
         <View style={styles.sheetInner}>
@@ -205,19 +233,25 @@ export default function RoutesScreen() {
               ]}
             >
               <View style={styles.resumeLeft}>
-                <Text style={styles.resumeTitle}>{t("resumeActiveTrip")}</Text>
-                <Text style={styles.resumeSub} numberOfLines={1}>
-                  {resumableTrip.name} • {t("busNoLabel")} : {resumableTrip.busNumber}
+                <Text style={[styles.resumeTitle, { fontFamily: bodyFont }]}>
+                  {t("resumeActiveTrip")}
+                </Text>
+                <Text
+                  style={[styles.resumeSub, { fontFamily: bodyFont }]}
+                  numberOfLines={1}
+                >
+                  {resumableTrip.name} • {t("busNoLabel")} :{" "}
+                  {resumableTrip.busNumber}
                 </Text>
               </View>
-              <Ionicons name="arrow-forward-circle" size={32} color="#FFFFFF" />
+              <Ionicons name="arrow-forward-circle" size={34} color="#FFFFFF" />
             </Pressable>
           ) : null}
 
           <View style={styles.searchBox}>
             <Ionicons name="search" size={22} color={colors.textPrimary} />
             <TextInput
-              style={styles.searchInput}
+              style={[styles.searchInput, { fontFamily: bodyFont }]}
               value={search}
               onChangeText={setSearch}
               placeholder={t("searchYourRoute")}
@@ -226,10 +260,10 @@ export default function RoutesScreen() {
               autoCorrect={false}
             />
             {search.length > 0 ? (
-              <Pressable onPress={() => setSearch("")} hitSlop={8}>
+              <Pressable onPress={() => setSearch("")} hitSlop={10}>
                 <Ionicons
                   name="close-circle"
-                  size={20}
+                  size={22}
                   color={colors.textMuted}
                 />
               </Pressable>
@@ -238,13 +272,17 @@ export default function RoutesScreen() {
 
           {loading ? (
             <View style={styles.centerState}>
-              <ActivityIndicator size="large" color={colors.brand} />
-              <Text style={styles.stateText}>{t("loadingRoutes")}</Text>
+              <ActivityIndicator size="large" color={colors.sunriseStart} />
+              <Text style={[styles.stateText, { fontFamily: bodyFont }]}>
+                {t("loadingRoutes")}
+              </Text>
             </View>
           ) : error ? (
             <View style={styles.centerState}>
               <View style={styles.errorBox}>
-                <Text style={styles.errorText}>{error}</Text>
+                <Text style={[styles.errorText, { fontFamily: bodyFont }]}>
+                  {error}
+                </Text>
               </View>
               <PrimaryButton label={t("retry")} onPress={() => loadRoutes()} />
             </View>
@@ -258,216 +296,256 @@ export default function RoutesScreen() {
                 <RefreshControl
                   refreshing={refreshing}
                   onRefresh={() => loadRoutes(true)}
-                  colors={[colors.brand]}
+                  colors={[colors.sunriseStart]}
                 />
               }
               ListEmptyComponent={
                 <View style={styles.centerState}>
-                  <Text style={styles.stateText}>{t("noRoutesFound")}</Text>
+                  <Text style={[styles.stateText, { fontFamily: bodyFont }]}>
+                    {t("noRoutesFound")}
+                  </Text>
                 </View>
               }
-              renderItem={({ item }) => (
-                <Pressable
-                  onPress={() => handleSelectRoute(item)}
-                  style={({ pressed }) => [
-                    styles.routeCard,
-                    pressed && styles.routeCardPressed,
-                  ]}
-                >
-                  <Image
-                    source={
-                      item.photoUrl
-                        ? { uri: item.photoUrl }
-                        : require("../../assets/images/logo.png")
-                    }
-                    style={styles.busPhoto}
-                    resizeMode="cover"
-                  />
+              renderItem={({ item }) => {
+                const isRemembered = item.id === lastRouteId;
+                return (
+                  <Pressable
+                    onPress={() => handleSelectRoute(item)}
+                    style={({ pressed }) => [pressed && styles.pressed]}
+                  >
+                    <DriverCard highlighted={isRemembered} style={styles.routeCard}>
+                      <View style={styles.cardTopRow}>
+                        <View
+                          style={[
+                            styles.busBadge,
+                            isRemembered && styles.busBadgeHighlighted,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.busBadgeText,
+                              isRemembered && styles.busBadgeTextHighlighted,
+                            ]}
+                          >
+                            {item.busNumber}
+                          </Text>
+                        </View>
 
-                  <View style={styles.routeInfo}>
-                    {item.id === lastRouteId ? (
-                      <View style={styles.lastUsedPill}>
-                        <Text style={styles.lastUsedText}>{t("lastUsed")}</Text>
+                        <StatusChip
+                          label={
+                            isRemembered
+                              ? t("lastUsed")
+                              : item.busType === "AC"
+                              ? t("acLabel")
+                              : t("nonAcLabel")
+                          }
+                          variant={isRemembered ? "ready" : "done"}
+                        />
                       </View>
-                    ) : null}
-                    <Text style={styles.routeName} numberOfLines={2}>
-                      {item.name}
-                    </Text>
-                    <Text style={styles.metaText}>
-                      {t("busNoLabel")} : {item.busNumber}
-                    </Text>
-                    <Text style={styles.metaText}>
-                      {t("busTypeLabel")} :{" "}
-                      {item.busType === "AC" ? t("acLabel") : t("nonAcLabel")}
-                    </Text>
-                    <Text style={styles.metaText}>
-                      {t("regNoLabel")} : {item.registrationNumber}
-                    </Text>
-                  </View>
-                </Pressable>
-              )}
+
+                      <Text
+                        numberOfLines={2}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.85}
+                        style={styles.routeName}
+                      >
+                        {item.name}
+                      </Text>
+
+                      <View style={styles.cardBottomRow}>
+                        <View style={styles.regRow}>
+                          <MaterialCommunityIcons
+                            name="card-text-outline"
+                            size={20}
+                            color={colors.textSecondary}
+                          />
+                          <Text
+                            style={[styles.regText, { fontFamily: bodyFont }]}
+                          >
+                            {item.registrationNumber}
+                          </Text>
+                        </View>
+
+                        {item.photoUrl ? (
+                          <Image
+                            source={{ uri: item.photoUrl }}
+                            style={styles.busThumb}
+                            resizeMode="cover"
+                          />
+                        ) : null}
+                      </View>
+                    </DriverCard>
+                  </Pressable>
+                );
+              }}
             />
           )}
         </View>
       </View>
-    </View>
+    </SunriseBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.brand,
-  },
   header: {
-    paddingTop: 40,
-    paddingBottom: spacing.md,
-    paddingHorizontal: spacing.md,
-    alignItems: "center",
+    paddingTop: spacing.md,
+    paddingBottom: spacing.lg,
+    paddingHorizontal: spacing.pageMargin,
+    gap: spacing.md,
   },
-  topActions: {
-    width: "100%",
-    maxWidth: 420,
-    flexDirection: "row",
-    justifyContent: "flex-end",
-    gap: spacing.xs,
-    marginBottom: spacing.xs,
-  },
-  iconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "rgba(255,255,255,0.7)",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  headerCard: {
-    width: "100%",
-    maxWidth: 420,
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
+  headerTopRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    elevation: 2,
+  },
+  busIconBox: {
+    width: 56,
+    height: 56,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface,
+    justifyContent: "center",
+    alignItems: "center",
+    ...shadows.sunrise,
+  },
+  topActions: {
+    flexDirection: "row",
+    gap: spacing.xs,
+  },
+  iconBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: radius.full,
+    backgroundColor: colors.surface,
+    justifyContent: "center",
+    alignItems: "center",
+    ...shadows.soft,
   },
   headerTitle: {
-    ...typography.title,
-    color: colors.textPrimary,
-    flex: 1,
-    marginRight: spacing.sm,
+    fontFamily: fonts.headingExtraBold,
+    fontSize: 30,
+    lineHeight: 38,
+    color: colors.onBrand,
   },
   sheet: {
     flex: 1,
     backgroundColor: colors.surface,
     borderTopLeftRadius: radius.sheet,
     borderTopRightRadius: radius.sheet,
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.pageMargin,
     paddingTop: spacing.lg,
     alignItems: "center",
+    ...shadows.sheet,
   },
   sheetInner: {
     width: "100%",
-    maxWidth: 420,
+    maxWidth: 440,
     flex: 1,
   },
   resumeBanner: {
-    backgroundColor: colors.success,
-    borderRadius: radius.md,
+    backgroundColor: colors.liveBlue,
+    borderRadius: radius.lg,
+    minHeight: 68,
     padding: spacing.md,
     marginBottom: spacing.md,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: spacing.sm,
+    ...shadows.soft,
   },
   resumeLeft: {
     flex: 1,
   },
   resumeTitle: {
-    fontSize: 17,
+    fontSize: 19,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.onLiveBlue,
   },
   resumeSub: {
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: "600",
-    color: "#ECFDF5",
+    color: colors.liveBlueContainer,
     marginTop: 2,
   },
   pressed: {
-    opacity: 0.9,
+    opacity: 0.92,
     transform: [{ scale: 0.98 }],
   },
   searchBox: {
     flexDirection: "row",
     alignItems: "center",
+    backgroundColor: colors.surfaceContainer,
     borderWidth: 1.5,
-    borderColor: colors.textPrimary,
+    borderColor: colors.outlineVariant,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
-    height: 52,
+    minHeight: 56,
     marginBottom: spacing.md,
     gap: spacing.sm,
   },
   searchInput: {
     flex: 1,
-    fontSize: 17,
+    fontSize: 18,
     color: colors.textPrimary,
   },
   listContent: {
-    paddingBottom: spacing.xl,
+    paddingBottom: spacing.xxl,
     gap: spacing.md,
   },
   routeCard: {
+    gap: spacing.sm,
+  },
+  cardTopRow: {
     flexDirection: "row",
     alignItems: "center",
-    borderWidth: 1.5,
-    borderColor: colors.textPrimary,
-    borderRadius: 18,
-    padding: spacing.sm,
-    backgroundColor: colors.surface,
-    gap: spacing.md,
+    justifyContent: "space-between",
+    gap: spacing.sm,
   },
-  routeCardPressed: {
-    backgroundColor: colors.surfacePressed,
-    transform: [{ scale: 0.98 }],
+  busBadge: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceContainer,
   },
-  busPhoto: {
-    width: 100,
-    height: 76,
-    borderRadius: 12,
-    backgroundColor: colors.background,
+  busBadgeHighlighted: {
+    backgroundColor: colors.surfaceContainerHigh,
   },
-  routeInfo: {
-    flex: 1,
-    gap: 2,
+  busBadgeText: {
+    fontFamily: fonts.headingExtraBold,
+    fontSize: 22,
+    color: colors.textPrimary,
+    fontVariant: ["tabular-nums"],
   },
-  lastUsedPill: {
-    alignSelf: "flex-start",
-    backgroundColor: "#FEF3C7",
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    marginBottom: 2,
-  },
-  lastUsedText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#B45309",
+  busBadgeTextHighlighted: {
+    color: colors.brandPressed,
   },
   routeName: {
-    fontSize: 18,
-    fontWeight: "700",
+    fontFamily: fonts.headingBold,
+    fontSize: 22,
+    lineHeight: 28,
     color: colors.textPrimary,
-    marginBottom: 2,
   },
-  metaText: {
-    fontSize: 14,
+  cardBottomRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.sm,
+  },
+  regRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  regText: {
+    fontSize: 17,
     color: colors.textSecondary,
-    fontWeight: "500",
+    fontVariant: ["tabular-nums"],
+  },
+  busThumb: {
+    width: 68,
+    height: 46,
+    borderRadius: radius.sm,
+    backgroundColor: colors.surfaceContainer,
   },
   centerState: {
     flex: 1,
@@ -477,19 +555,20 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   stateText: {
-    ...typography.body,
+    fontSize: 18,
     color: colors.textSecondary,
+    textAlign: "center",
   },
   errorBox: {
-    backgroundColor: colors.errorBg,
-    borderRadius: radius.sm,
+    backgroundColor: colors.errorContainer,
+    borderRadius: radius.md,
     padding: spacing.md,
     width: "100%",
   },
   errorText: {
-    color: colors.error,
-    fontSize: 15,
-    fontWeight: "600",
+    color: colors.onErrorContainer,
+    fontSize: 17,
+    fontWeight: "700",
     textAlign: "center",
   },
 });

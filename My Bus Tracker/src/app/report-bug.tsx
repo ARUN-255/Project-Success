@@ -1,3 +1,4 @@
+import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
@@ -73,6 +74,7 @@ export default function ReportBugScreen() {
       style={styles.screen}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
+      <StatusBar style="light" />
       <View style={styles.header}>
         {!sent ? (
           <View style={styles.topActions}>

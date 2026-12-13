@@ -8,7 +8,6 @@ import { PlusJakartaSans_600SemiBold } from "@expo-google-fonts/plus-jakarta-san
 import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { LanguageProvider } from "@/i18n";
 import "@/api/locationTask";
@@ -36,7 +35,6 @@ export default function RootLayout() {
 
   return (
     <LanguageProvider>
-      <StatusBar style="light" />
       <Stack screenOptions={{ headerShown: false }} />
     </LanguageProvider>
   );

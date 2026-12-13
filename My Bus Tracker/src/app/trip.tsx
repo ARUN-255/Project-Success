@@ -1,3 +1,4 @@
+import { StatusBar } from "expo-status-bar";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import * as Location from "expo-location";
@@ -457,6 +458,7 @@ export default function TripRunningScreen() {
     const finalStopName = stops[stops.length - 1]?.stopName ?? params.name;
     return (
       <View style={styles.screen}>
+        <StatusBar style="light" />
         <View style={styles.destHeader}>
           <Image
             source={require("../../assets/images/logo.png")}
@@ -514,6 +516,7 @@ export default function TripRunningScreen() {
 
   return (
     <View style={styles.screen}>
+      <StatusBar style="light" />
       <View style={styles.header}>
         <View style={styles.headerTopRow}>
           <Text style={styles.routeTitle} numberOfLines={2}>

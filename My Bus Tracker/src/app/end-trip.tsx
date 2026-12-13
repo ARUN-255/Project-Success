@@ -1,3 +1,4 @@
+import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
@@ -44,6 +45,7 @@ export default function EndTripScreen() {
 
   return (
     <View style={styles.screen}>
+      <StatusBar style="light" />
       <View style={styles.header}>
         <Image
           source={require("../../assets/images/logo.png")}
