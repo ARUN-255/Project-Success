@@ -1,7 +1,7 @@
-import { StatusBar } from "expo-status-bar";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import * as Location from "expo-location";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -24,15 +24,28 @@ import {
 } from "@/api/client";
 import { saveLastRouteId } from "@/api/routes";
 import { startTrip } from "@/api/trips";
+import { DriverCard } from "@/components/DriverCard";
+import { PrimaryButton } from "@/components/PrimaryButton";
+import { StatusChip } from "@/components/StatusChip";
+import { SunriseBackground } from "@/components/SunriseBackground";
 import { useLanguage } from "@/i18n";
-import { buttonMetrics, colors, radius, spacing, typography } from "@/theme";
+import {
+  buttonMetrics,
+  colors,
+  fonts,
+  radius,
+  shadows,
+  spacing,
+  typography,
+} from "@/theme";
 
 type ViewMode = "ready" | "verifying" | "verified";
 type CheckStatus = "pending" | "checking" | "ok" | "fail";
 
 export default function StartTripScreen() {
   const router = useRouter();
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
+  const bodyFont = language === "ta" ? fonts.bodyTa : fonts.bodyEn;
   const params = useLocalSearchParams<{
     routeId: string;
     name: string;
@@ -233,7 +246,7 @@ export default function StartTripScreen() {
     {
       label: t("permTurnOnLocation"),
       icon: (
-        <Ionicons name="location-outline" size={26} color={colors.textPrimary} />
+        <Ionicons name="location-outline" size={24} color={colors.sunriseStart} />
       ),
     },
     {
@@ -241,8 +254,8 @@ export default function StartTripScreen() {
       icon: (
         <MaterialCommunityIcons
           name="lock-outline"
-          size={26}
-          color={colors.textPrimary}
+          size={24}
+          color={colors.sunriseStart}
         />
       ),
     },
@@ -251,8 +264,8 @@ export default function StartTripScreen() {
       icon: (
         <Ionicons
           name="notifications-outline"
-          size={26}
-          color={colors.textPrimary}
+          size={24}
+          color={colors.sunriseStart}
         />
       ),
     },
@@ -261,8 +274,8 @@ export default function StartTripScreen() {
       icon: (
         <MaterialCommunityIcons
           name="battery-outline"
-          size={26}
-          color={colors.textPrimary}
+          size={24}
+          color={colors.sunriseStart}
         />
       ),
     },
@@ -271,23 +284,31 @@ export default function StartTripScreen() {
       icon: (
         <MaterialCommunityIcons
           name="cellphone-wireless"
-          size={26}
-          color={colors.textPrimary}
+          size={24}
+          color={colors.sunriseStart}
         />
       ),
     },
   ];
 
   return (
-    <View style={styles.screen}>
+    <SunriseBackground>
       <StatusBar style="light" />
       <View style={styles.header}>
-        <Image
-          source={require("../../assets/images/logo.png")}
-          style={styles.logo}
-          resizeMode="contain"
-        />
-        <Text style={styles.headerTitle}>{headerTitle}</Text>
+        <View style={styles.logoWrap}>
+          <Image
+            source={require("../../assets/images/logo.png")}
+            style={styles.logo}
+            resizeMode="contain"
+          />
+        </View>
+        <Text
+          style={styles.headerTitle}
+          numberOfLines={2}
+          adjustsFontSizeToFit
+        >
+          {headerTitle}
+        </Text>
       </View>
 
       <View style={styles.sheet}>
@@ -299,80 +320,79 @@ export default function StartTripScreen() {
           >
             {error ? (
               <View style={styles.errorBox}>
-                <Text style={styles.errorText}>{error}</Text>
+                <Text style={[styles.errorText, { fontFamily: bodyFont }]}>
+                  {error}
+                </Text>
               </View>
             ) : null}
 
-            <View style={styles.selectedCard}>
+            <DriverCard highlighted style={styles.selectedCard}>
               <View style={styles.selectedBadge}>
-                <Text style={styles.selectedText}>{t("selected")}</Text>
-                <Ionicons
-                  name="checkmark-circle"
-                  size={20}
-                  color={colors.success}
-                />
+                <StatusChip label={t("selected")} variant="ready" />
               </View>
 
               <View style={styles.cardRow}>
-                <Image
-                  source={
-                    params.photoUrl
-                      ? { uri: params.photoUrl }
-                      : require("../../assets/images/logo.png")
-                  }
-                  style={styles.busPhoto}
-                  resizeMode="cover"
-                />
+                {params.photoUrl ? (
+                  <Image
+                    source={{ uri: params.photoUrl }}
+                    style={styles.busPhoto}
+                    resizeMode="cover"
+                  />
+                ) : null}
 
                 <View style={styles.routeInfo}>
                   <Text style={styles.routeName}>{params.name}</Text>
-                  <Text style={styles.metaText}>
+                  <Text style={[styles.metaText, { fontFamily: bodyFont }]}>
                     {t("busNoLabel")} : {params.busNumber}
                   </Text>
-                  <Text style={styles.metaText}>
-                    {t("busTypeLabel")} :{" "}
-                    {params.busType === "AC" ? t("acLabel") : t("nonAcLabel")}
+                  <Text style={[styles.metaText, { fontFamily: bodyFont }]}>
+                    {t("busTypeLabel")} : {params.busType}
                   </Text>
-                  <Text style={styles.metaText}>
+                  <Text style={[styles.metaText, { fontFamily: bodyFont }]}>
                     {t("regNoLabel")} : {params.registrationNumber}
                   </Text>
-                  <Text style={styles.metaText}>
+                  <Text style={[styles.metaText, { fontFamily: bodyFont }]}>
                     {t("driverLabel")} : {driver?.name ?? "-"}
                   </Text>
                 </View>
               </View>
-            </View>
+            </DriverCard>
 
             <View style={styles.buttonGroup}>
+              <PrimaryButton
+                label={t("startSharingLocation")}
+                onPress={() => {
+                  setError(null);
+                  setMode("verifying");
+                }}
+              />
+
               <Pressable
                 onPress={() => router.back()}
+                accessibilityRole="button"
+                accessibilityLabel={t("changeRoute")}
                 style={({ pressed }) => [
                   styles.changeButton,
                   pressed && styles.pressed,
                 ]}
               >
-                <Text style={styles.whiteBtnText}>{t("changeRoute")}</Text>
-              </Pressable>
-
-              <Pressable
-                onPress={() => {
-                  setError(null);
-                  setMode("verifying");
-                }}
-                style={({ pressed }) => [
-                  styles.startButton,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text style={styles.whiteBtnText}>
-                  {t("startSharingLocation")}
+                <Text
+                  style={[styles.changeBtnText, { fontFamily: bodyFont }]}
+                  numberOfLines={2}
+                  adjustsFontSizeToFit
+                >
+                  {t("changeRoute")}
                 </Text>
               </Pressable>
             </View>
           </ScrollView>
         ) : mode === "verifying" ? (
-          <View style={styles.sheetInner}>
-            <View style={styles.verifyCard}>
+          <ScrollView
+            style={styles.scrollView}
+            contentContainerStyle={styles.sheetInner}
+            showsVerticalScrollIndicator={false}
+          >
+            <DriverCard style={styles.verifyCard}>
               {checkRows.map((row, idx) => {
                 const status = checks[idx];
                 return (
@@ -385,7 +405,9 @@ export default function StartTripScreen() {
                   >
                     <View style={styles.rowLeft}>
                       <View style={styles.iconCircle}>{row.icon}</View>
-                      <Text style={styles.rowLabel}>{row.label}</Text>
+                      <Text style={[styles.rowLabel, { fontFamily: bodyFont }]}>
+                        {row.label}
+                      </Text>
                     </View>
 
                     {status === "ok" ? (
@@ -397,52 +419,71 @@ export default function StartTripScreen() {
                     ) : status === "fail" ? (
                       <Pressable
                         onPress={() => handleFixItem(idx)}
-                        style={styles.allowPill}
+                        accessibilityRole="button"
+                        accessibilityLabel={t("allow")}
+                        style={({ pressed }) => [
+                          styles.allowPill,
+                          pressed && styles.pressed,
+                        ]}
                       >
-                        <Text style={styles.allowPillText}>{t("allow")}</Text>
+                        <Text
+                          style={[styles.allowPillText, { fontFamily: bodyFont }]}
+                        >
+                          {t("allow")}
+                        </Text>
                       </Pressable>
                     ) : status === "checking" ? (
-                      <ActivityIndicator size="small" color={colors.brand} />
+                      <ActivityIndicator
+                        size="small"
+                        color={colors.sunriseStart}
+                      />
                     ) : (
                       <View style={styles.pendingCircle} />
                     )}
                   </View>
                 );
               })}
-            </View>
-          </View>
+            </DriverCard>
+          </ScrollView>
         ) : (
           <View style={styles.successContainer}>
             <View style={styles.successCircle}>
-              <Ionicons name="checkmark" size={90} color="#FFFFFF" />
+              <Ionicons name="checkmark" size={84} color="#FFFFFF" />
             </View>
             <Text style={styles.successText}>{t("verifiedLoading")}</Text>
           </View>
         )}
       </View>
-    </View>
+    </SunriseBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.brand,
-  },
   header: {
     alignItems: "center",
-    paddingTop: 44,
+    paddingTop: 50,
     paddingBottom: spacing.lg,
     paddingHorizontal: spacing.lg,
   },
-  logo: {
-    width: 100,
-    height: 100,
+  logoWrap: {
+    width: 84,
+    height: 84,
     borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    padding: 6,
+    justifyContent: "center",
+    alignItems: "center",
     marginBottom: spacing.sm,
+    ...shadows.soft,
+  },
+  logo: {
+    width: "100%",
+    height: "100%",
+    borderRadius: radius.sm,
   },
   headerTitle: {
     ...typography.title,
+    fontFamily: fonts.headingExtraBold,
     color: colors.onBrand,
     textAlign: "center",
   },
@@ -454,6 +495,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingTop: spacing.xl,
     alignItems: "center",
+    ...shadows.sheet,
   },
   scrollView: {
     width: "100%",
@@ -465,35 +507,26 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.xl,
   },
   errorBox: {
-    backgroundColor: colors.errorBg,
-    borderRadius: radius.sm,
+    backgroundColor: colors.errorContainer,
+    borderWidth: 1,
+    borderColor: colors.error,
+    borderRadius: radius.md,
     padding: spacing.md,
     marginBottom: spacing.md,
   },
   errorText: {
-    color: colors.error,
-    fontSize: 15,
-    fontWeight: "600",
+    color: colors.onErrorContainer,
+    fontSize: 16,
+    lineHeight: 22,
     textAlign: "center",
   },
   selectedCard: {
-    borderWidth: 1.5,
-    borderColor: colors.textPrimary,
-    borderRadius: 18,
-    padding: spacing.md,
-    backgroundColor: colors.surface,
     marginBottom: spacing.xl,
   },
   selectedBadge: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
     marginBottom: spacing.sm,
-  },
-  selectedText: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: colors.textPrimary,
   },
   cardRow: {
     flexDirection: "row",
@@ -503,23 +536,24 @@ const styles = StyleSheet.create({
   busPhoto: {
     width: 100,
     height: 76,
-    borderRadius: 12,
-    backgroundColor: colors.background,
+    borderRadius: radius.sm,
+    backgroundColor: colors.surfaceContainer,
   },
   routeInfo: {
     flex: 1,
-    gap: 2,
+    gap: 3,
   },
   routeName: {
-    fontSize: 18,
-    fontWeight: "700",
+    fontFamily: fonts.headingBold,
+    fontSize: 20,
+    lineHeight: 26,
     color: colors.textPrimary,
     marginBottom: 2,
   },
   metaText: {
-    fontSize: 14,
+    fontSize: 15,
+    lineHeight: 21,
     color: colors.textSecondary,
-    fontWeight: "500",
   },
   buttonGroup: {
     gap: spacing.md,
@@ -528,46 +562,37 @@ const styles = StyleSheet.create({
     width: "100%",
     minHeight: buttonMetrics.height,
     borderRadius: buttonMetrics.radius,
-    backgroundColor: "#6B7280",
+    backgroundColor: colors.surfaceContainerHigh,
+    borderWidth: 1.5,
+    borderColor: colors.outlineVariant,
     justifyContent: "center",
     alignItems: "center",
     paddingHorizontal: 20,
-  },
-  startButton: {
-    width: "100%",
-    minHeight: buttonMetrics.height,
-    borderRadius: buttonMetrics.radius,
-    backgroundColor: "#22C55E",
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 20,
+    paddingVertical: 12,
   },
   pressed: {
     opacity: 0.9,
     transform: [{ scale: 0.97 }],
   },
-  whiteBtnText: {
+  changeBtnText: {
     ...typography.button,
-    color: "#FFFFFF",
+    color: colors.textPrimary,
     textAlign: "center",
   },
   verifyCard: {
-    borderWidth: 1.5,
-    borderColor: colors.textPrimary,
-    borderRadius: radius.lg,
-    paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs,
   },
   verifyRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingVertical: 14,
+    minHeight: 60,
+    paddingVertical: 12,
     gap: 10,
   },
   rowBorder: {
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomColor: colors.outlineVariant,
   },
   rowLeft: {
     flex: 1,
@@ -576,37 +601,41 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   iconCircle: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    borderWidth: 1.5,
-    borderColor: colors.textPrimary,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.surfaceVariant,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
     justifyContent: "center",
     alignItems: "center",
   },
   rowLabel: {
     flex: 1,
+    flexShrink: 1,
     fontSize: 16,
-    fontWeight: "700",
+    lineHeight: 22,
     color: colors.textPrimary,
   },
   pendingCircle: {
     width: 28,
     height: 28,
     borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: colors.inputBorder,
+    borderWidth: 2,
+    borderColor: colors.outlineVariant,
   },
   allowPill: {
-    backgroundColor: colors.brand,
+    backgroundColor: colors.sunriseStart,
+    minHeight: 44,
     paddingHorizontal: 18,
-    paddingVertical: 8,
-    borderRadius: 999,
+    paddingVertical: 10,
+    borderRadius: radius.full,
+    justifyContent: "center",
+    alignItems: "center",
   },
   allowPillText: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: colors.textPrimary,
+    fontSize: 15,
+    color: colors.onBrand,
   },
   successContainer: {
     flex: 1,
@@ -615,16 +644,19 @@ const styles = StyleSheet.create({
     paddingBottom: 60,
   },
   successCircle: {
-    width: 150,
-    height: 150,
-    borderRadius: 75,
+    width: 140,
+    height: 140,
+    borderRadius: 70,
     backgroundColor: colors.success,
     justifyContent: "center",
     alignItems: "center",
     marginBottom: spacing.lg,
+    ...shadows.soft,
   },
   successText: {
-    ...typography.subtitle,
+    fontFamily: fonts.headingBold,
+    fontSize: 22,
+    lineHeight: 30,
     color: colors.textPrimary,
     textAlign: "center",
   },

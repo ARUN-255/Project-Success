@@ -1,24 +1,36 @@
-import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { useState } from "react";
 import {
   ActivityIndicator,
   Image,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 import { stopBackgroundTracking } from "@/api/locationTask";
 import { endTrip } from "@/api/trips";
+import { DriverCard } from "@/components/DriverCard";
 import { PrimaryButton } from "@/components/PrimaryButton";
+import { SunriseBackground } from "@/components/SunriseBackground";
 import { useLanguage } from "@/i18n";
-import { buttonMetrics, colors, radius, spacing, typography } from "@/theme";
+import {
+  buttonMetrics,
+  colors,
+  fonts,
+  radius,
+  shadows,
+  spacing,
+  typography,
+} from "@/theme";
 
 export default function EndTripScreen() {
   const router = useRouter();
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
+  const bodyFont = language === "ta" ? fonts.bodyTa : fonts.bodyEn;
   const params = useLocalSearchParams<{
     tripId: string;
     name: string;
@@ -44,15 +56,21 @@ export default function EndTripScreen() {
   };
 
   return (
-    <View style={styles.screen}>
+    <SunriseBackground>
       <StatusBar style="light" />
       <View style={styles.header}>
-        <Image
-          source={require("../../assets/images/logo.png")}
-          style={styles.logo}
-          resizeMode="contain"
-        />
-        <Text style={styles.headerTitle}>
+        <View style={styles.logoWrap}>
+          <Image
+            source={require("../../assets/images/logo.png")}
+            style={styles.logo}
+            resizeMode="contain"
+          />
+        </View>
+        <Text
+          style={styles.headerTitle}
+          numberOfLines={2}
+          adjustsFontSizeToFit
+        >
           {ended ? t("tripEndedTitle") : t("endTripConfirmTitle")}
         </Text>
       </View>
@@ -61,10 +79,10 @@ export default function EndTripScreen() {
         {ended ? (
           <View style={styles.successContainer}>
             <View style={styles.successCircle}>
-              <Ionicons name="checkmark" size={90} color="#FFFFFF" />
+              <Ionicons name="checkmark" size={84} color="#FFFFFF" />
             </View>
             <Text style={styles.successTitle}>{t("tripEndedSubtitle")}</Text>
-            <Text style={styles.durationText}>
+            <Text style={[styles.durationText, { fontFamily: bodyFont }]}>
               {t("durationLabel")} : {params.duration ?? "00:00:00"}
             </Text>
 
@@ -76,34 +94,31 @@ export default function EndTripScreen() {
             </View>
           </View>
         ) : (
-          <View style={styles.sheetInner}>
-            <View style={styles.summaryCard}>
+          <ScrollView
+            style={styles.scrollView}
+            contentContainerStyle={styles.sheetInner}
+            showsVerticalScrollIndicator={false}
+          >
+            <DriverCard highlighted style={styles.summaryCard}>
               <Text style={styles.routeName}>{params.name}</Text>
-              <Text style={styles.metaText}>
+              <Text style={[styles.metaText, { fontFamily: bodyFont }]}>
                 {t("busNoLabel")} : {params.busNumber}
               </Text>
-              <Text style={styles.metaText}>
+              <Text style={[styles.metaText, { fontFamily: bodyFont }]}>
                 {t("durationLabel")} : {params.duration ?? "00:00:00"}
               </Text>
-            </View>
+            </DriverCard>
 
-            <Text style={styles.confirmMsg}>{t("endTripConfirmMsg")}</Text>
+            <Text style={[styles.confirmMsg, { fontFamily: bodyFont }]}>
+              {t("endTripConfirmMsg")}
+            </Text>
 
             <View style={styles.buttonGroup}>
               <Pressable
-                onPress={() => router.back()}
-                disabled={ending}
-                style={({ pressed }) => [
-                  styles.keepButton,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text style={styles.btnText}>{t("keepRunning")}</Text>
-              </Pressable>
-
-              <Pressable
                 onPress={handleConfirmEnd}
                 disabled={ending}
+                accessibilityRole="button"
+                accessibilityLabel={t("confirmEndTrip")}
                 style={({ pressed }) => [
                   styles.confirmEndButton,
                   pressed && !ending && styles.pressed,
@@ -112,36 +127,68 @@ export default function EndTripScreen() {
                 {ending ? (
                   <ActivityIndicator size="small" color="#FFFFFF" />
                 ) : (
-                  <Text style={styles.btnText}>{t("confirmEndTrip")}</Text>
+                  <Text
+                    style={[styles.endBtnText, { fontFamily: bodyFont }]}
+                    numberOfLines={2}
+                    adjustsFontSizeToFit
+                  >
+                    {t("confirmEndTrip")}
+                  </Text>
                 )}
               </Pressable>
+
+              <Pressable
+                onPress={() => router.back()}
+                disabled={ending}
+                accessibilityRole="button"
+                accessibilityLabel={t("keepRunning")}
+                style={({ pressed }) => [
+                  styles.keepButton,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text
+                  style={[styles.keepBtnText, { fontFamily: bodyFont }]}
+                  numberOfLines={2}
+                  adjustsFontSizeToFit
+                >
+                  {t("keepRunning")}
+                </Text>
+              </Pressable>
             </View>
-          </View>
+          </ScrollView>
         )}
       </View>
-    </View>
+    </SunriseBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.brand,
-  },
   header: {
     alignItems: "center",
-    paddingTop: 44,
+    paddingTop: 50,
     paddingBottom: spacing.lg,
     paddingHorizontal: spacing.lg,
   },
-  logo: {
-    width: 96,
-    height: 96,
+  logoWrap: {
+    width: 84,
+    height: 84,
     borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    padding: 6,
+    justifyContent: "center",
+    alignItems: "center",
     marginBottom: spacing.sm,
+    ...shadows.soft,
+  },
+  logo: {
+    width: "100%",
+    height: "100%",
+    borderRadius: radius.sm,
   },
   headerTitle: {
     ...typography.title,
+    fontFamily: fonts.headingExtraBold,
     color: colors.onBrand,
     textAlign: "center",
   },
@@ -154,47 +201,42 @@ const styles = StyleSheet.create({
     paddingTop: spacing.xl,
     paddingBottom: spacing.xl,
     alignItems: "center",
+    ...shadows.sheet,
+  },
+  scrollView: {
+    width: "100%",
   },
   sheetInner: {
     width: "100%",
     maxWidth: 420,
+    alignSelf: "center",
+    paddingBottom: spacing.lg,
   },
   summaryCard: {
-    borderWidth: 1.5,
-    borderColor: colors.textPrimary,
-    borderRadius: 18,
-    padding: spacing.md,
     marginBottom: spacing.lg,
-    gap: 4,
+    gap: 6,
   },
   routeName: {
-    fontSize: 20,
-    fontWeight: "700",
+    fontFamily: fonts.headingBold,
+    fontSize: 22,
+    lineHeight: 28,
     color: colors.textPrimary,
     marginBottom: 4,
   },
   metaText: {
     fontSize: 16,
-    fontWeight: "600",
+    lineHeight: 22,
     color: colors.textSecondary,
   },
   confirmMsg: {
-    ...typography.body,
+    fontSize: 18,
+    lineHeight: 26,
     color: colors.textSecondary,
     textAlign: "center",
     marginBottom: spacing.xl,
   },
   buttonGroup: {
     gap: spacing.md,
-  },
-  keepButton: {
-    width: "100%",
-    minHeight: buttonMetrics.height,
-    borderRadius: buttonMetrics.radius,
-    backgroundColor: "#6B7280",
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 20,
   },
   confirmEndButton: {
     width: "100%",
@@ -204,14 +246,34 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     paddingHorizontal: 20,
+    paddingVertical: 12,
+    ...shadows.soft,
+  },
+  keepButton: {
+    width: "100%",
+    minHeight: buttonMetrics.height,
+    borderRadius: buttonMetrics.radius,
+    backgroundColor: colors.surfaceContainerHigh,
+    borderWidth: 1.5,
+    borderColor: colors.outlineVariant,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    paddingVertical: 12,
   },
   pressed: {
     opacity: 0.9,
     transform: [{ scale: 0.97 }],
   },
-  btnText: {
+  endBtnText: {
     ...typography.button,
     color: "#FFFFFF",
+    textAlign: "center",
+  },
+  keepBtnText: {
+    ...typography.button,
+    color: colors.textPrimary,
+    textAlign: "center",
   },
   successContainer: {
     width: "100%",
@@ -221,22 +283,26 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   successCircle: {
-    width: 150,
-    height: 150,
-    borderRadius: 75,
+    width: 140,
+    height: 140,
+    borderRadius: 70,
     backgroundColor: colors.success,
     justifyContent: "center",
     alignItems: "center",
     marginBottom: spacing.lg,
+    ...shadows.soft,
   },
   successTitle: {
-    ...typography.subtitle,
+    fontFamily: fonts.headingBold,
+    fontSize: 22,
+    lineHeight: 30,
     color: colors.textPrimary,
     textAlign: "center",
     marginBottom: spacing.xs,
   },
   durationText: {
-    ...typography.body,
+    fontSize: 18,
+    lineHeight: 26,
     color: colors.textSecondary,
     marginBottom: spacing.xl,
   },

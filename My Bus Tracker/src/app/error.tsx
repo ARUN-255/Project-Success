@@ -1,17 +1,19 @@
-import { StatusBar } from "expo-status-bar";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { Image, StyleSheet, Text, View } from "react-native";
 import { clearAuth } from "@/api/client";
 import { PrimaryButton } from "@/components/PrimaryButton";
+import { SunriseBackground } from "@/components/SunriseBackground";
 import { useLanguage } from "@/i18n";
-import { colors, radius, spacing, typography } from "@/theme";
+import { colors, fonts, radius, shadows, spacing, typography } from "@/theme";
 
 type ErrorType = "not-registered" | "disabled" | "auto-ended" | "no-network";
 
 export default function ErrorStateScreen() {
   const router = useRouter();
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
+  const bodyFont = language === "ta" ? fonts.bodyTa : fonts.bodyEn;
   const params = useLocalSearchParams<{ type?: ErrorType }>();
 
   const errorType: ErrorType = params.type ?? "no-network";
@@ -19,7 +21,7 @@ export default function ErrorStateScreen() {
   const config = {
     "not-registered": {
       icon: "account-alert-outline" as const,
-      circleBg: "#FEF3C7",
+      circleBg: colors.warningContainer,
       iconColor: colors.warning,
       title: t("errNotRegisteredTitle"),
       message: t("emailNotRegistered"),
@@ -27,7 +29,7 @@ export default function ErrorStateScreen() {
     },
     disabled: {
       icon: "account-off-outline" as const,
-      circleBg: colors.errorBg,
+      circleBg: colors.errorContainer,
       iconColor: colors.error,
       title: t("errDisabledTitle"),
       message: t("accountDisabled"),
@@ -35,7 +37,7 @@ export default function ErrorStateScreen() {
     },
     "auto-ended": {
       icon: "clock-alert-outline" as const,
-      circleBg: "#FEF3C7",
+      circleBg: colors.warningContainer,
       iconColor: colors.warning,
       title: t("tripAutoEndedTitle"),
       message: t("tripAutoEndedMsg"),
@@ -43,7 +45,7 @@ export default function ErrorStateScreen() {
     },
     "no-network": {
       icon: "wifi-off" as const,
-      circleBg: colors.errorBg,
+      circleBg: colors.errorContainer,
       iconColor: colors.error,
       title: t("errNoNetworkTitle"),
       message: t("noNetwork"),
@@ -69,15 +71,23 @@ export default function ErrorStateScreen() {
   };
 
   return (
-    <View style={styles.screen}>
+    <SunriseBackground>
       <StatusBar style="light" />
       <View style={styles.header}>
-        <Image
-          source={require("../../assets/images/logo.png")}
-          style={styles.logo}
-          resizeMode="contain"
-        />
-        <Text style={styles.headerTitle}>{config.title}</Text>
+        <View style={styles.logoWrap}>
+          <Image
+            source={require("../../assets/images/logo.png")}
+            style={styles.logo}
+            resizeMode="contain"
+          />
+        </View>
+        <Text
+          style={styles.headerTitle}
+          numberOfLines={2}
+          adjustsFontSizeToFit
+        >
+          {config.title}
+        </Text>
       </View>
 
       <View style={styles.sheet}>
@@ -87,41 +97,50 @@ export default function ErrorStateScreen() {
           >
             <MaterialCommunityIcons
               name={config.icon}
-              size={84}
+              size={80}
               color={config.iconColor}
             />
           </View>
 
-          <Text style={styles.messageText}>{config.message}</Text>
+          <Text style={[styles.messageText, { fontFamily: bodyFont }]}>
+            {config.message}
+          </Text>
 
           <View style={styles.btnWrap}>
             <PrimaryButton label={config.buttonLabel} onPress={handleAction} />
           </View>
         </View>
       </View>
-    </View>
+    </SunriseBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.brand,
-  },
   header: {
     alignItems: "center",
-    paddingTop: 44,
+    paddingTop: 50,
     paddingBottom: spacing.lg,
     paddingHorizontal: spacing.lg,
   },
-  logo: {
-    width: 96,
-    height: 96,
+  logoWrap: {
+    width: 84,
+    height: 84,
     borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    padding: 6,
+    justifyContent: "center",
+    alignItems: "center",
     marginBottom: spacing.sm,
+    ...shadows.soft,
+  },
+  logo: {
+    width: "100%",
+    height: "100%",
+    borderRadius: radius.sm,
   },
   headerTitle: {
     ...typography.title,
+    fontFamily: fonts.headingExtraBold,
     color: colors.onBrand,
     textAlign: "center",
   },
@@ -134,6 +153,7 @@ const styles = StyleSheet.create({
     paddingTop: spacing.xl,
     paddingBottom: spacing.xl,
     alignItems: "center",
+    ...shadows.sheet,
   },
   sheetInner: {
     width: "100%",
@@ -143,18 +163,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   iconCircle: {
-    width: 150,
-    height: 150,
-    borderRadius: 75,
+    width: 140,
+    height: 140,
+    borderRadius: 70,
     justifyContent: "center",
     alignItems: "center",
     marginBottom: spacing.lg,
+    ...shadows.soft,
   },
   messageText: {
-    ...typography.subtitle,
+    fontSize: 19,
+    lineHeight: 28,
     color: colors.textSecondary,
     textAlign: "center",
-    lineHeight: 28,
     marginBottom: spacing.xl,
   },
   btnWrap: {

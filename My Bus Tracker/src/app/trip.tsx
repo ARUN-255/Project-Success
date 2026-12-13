@@ -28,8 +28,10 @@ import {
   type RouteStop,
 } from "@/api/routes";
 import { endTrip, getActiveTrip } from "@/api/trips";
+import { StatusChip } from "@/components/StatusChip";
+import { SunriseBackground } from "@/components/SunriseBackground";
 import { useLanguage } from "@/i18n";
-import { buttonMetrics, colors, radius, spacing, typography } from "@/theme";
+import { buttonMetrics, colors, fonts, radius, shadows, spacing, typography } from "@/theme";
 import { playSuccess, playTap } from "@/utils/feedback";
 
 function distanceMeters(
@@ -75,7 +77,8 @@ function formatDistance(meters: number): string {
 
 export default function TripRunningScreen() {
   const router = useRouter();
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
+  const bodyFont = language === "ta" ? fonts.bodyTa : fonts.bodyEn;
   const params = useLocalSearchParams<{
     tripId: string;
     routeId: string;
@@ -457,15 +460,23 @@ export default function TripRunningScreen() {
   if (reachedFinal) {
     const finalStopName = stops[stops.length - 1]?.stopName ?? params.name;
     return (
-      <View style={styles.screen}>
+      <SunriseBackground>
         <StatusBar style="light" />
         <View style={styles.destHeader}>
-          <Image
-            source={require("../../assets/images/logo.png")}
-            style={styles.logo}
-            resizeMode="contain"
-          />
-          <Text style={styles.destTitle}>{t("reachedDestinationTitle")}</Text>
+          <View style={styles.logoWrap}>
+            <Image
+              source={require("../../assets/images/logo.png")}
+              style={styles.logo}
+              resizeMode="contain"
+            />
+          </View>
+          <Text
+            style={styles.destTitle}
+            numberOfLines={2}
+            adjustsFontSizeToFit
+          >
+            {t("reachedDestinationTitle")}
+          </Text>
         </View>
 
         <View style={styles.destSheet}>
@@ -473,22 +484,24 @@ export default function TripRunningScreen() {
             <Animated.View
               style={[styles.destCircle, { transform: [{ scale: destScale }] }]}
             >
-              <Ionicons name="checkmark" size={90} color="#FFFFFF" />
+              <Ionicons name="checkmark" size={84} color="#FFFFFF" />
             </Animated.View>
-            <Text style={styles.destSub}>{t("youHaveReached")}</Text>
+            <Text style={[styles.destSub, { fontFamily: bodyFont }]}>
+              {t("youHaveReached")}
+            </Text>
             <Text style={styles.destStopName}>{finalStopName}</Text>
 
             <View style={styles.countdownBox}>
-              <Text style={styles.countdownText}>
+              <Text style={[styles.countdownText, { fontFamily: bodyFont }]}>
                 {t("autoEndingIn")} {countdownFormatted}
               </Text>
             </View>
 
             <View style={styles.gpsRowDest}>
-              <View style={[styles.gpsDot, gpsOk ? styles.gpsDotOk : styles.gpsDotWarn]} />
-              <Text style={styles.gpsText}>
-                {gpsOk ? t("sharingLocation") : t("retryingLocation")}
-              </Text>
+              <StatusChip
+                label={gpsOk ? t("sharingLocation") : t("retryingLocation")}
+                variant={gpsOk ? "ready" : "warning"}
+              />
             </View>
 
             <Pressable
@@ -497,6 +510,8 @@ export default function TripRunningScreen() {
                 handleFinishDestination();
               }}
               disabled={finishing}
+              accessibilityRole="button"
+              accessibilityLabel={t("endTrip")}
               style={({ pressed }) => [
                 styles.endButton,
                 pressed && !finishing && styles.endButtonPressed,
@@ -505,17 +520,23 @@ export default function TripRunningScreen() {
               {finishing ? (
                 <ActivityIndicator size="small" color="#FFFFFF" />
               ) : (
-                <Text style={styles.endButtonText}>{t("endTrip")}</Text>
+                <Text
+                  style={[styles.endButtonText, { fontFamily: bodyFont }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
+                  {t("endTrip")}
+                </Text>
               )}
             </Pressable>
           </View>
         </View>
-      </View>
+      </SunriseBackground>
     );
   }
 
   return (
-    <View style={styles.screen}>
+    <SunriseBackground>
       <StatusBar style="light" />
       <View style={styles.header}>
         <View style={styles.headerTopRow}>
@@ -524,18 +545,20 @@ export default function TripRunningScreen() {
           </Text>
           <View style={styles.liveBadge}>
             <Animated.View style={[styles.liveDot, { opacity: livePulse }]} />
-            <Text style={styles.liveText}>{t("liveBadge")}</Text>
+            <Text style={[styles.liveText, { fontFamily: bodyFont }]}>
+              {t("liveBadge")}
+            </Text>
           </View>
         </View>
 
         <View style={styles.headerMetaRow}>
-          <Text style={styles.headerMeta}>
+          <Text style={[styles.headerMeta, { fontFamily: bodyFont }]}>
             {t("busNoLabel")} : {params.busNumber} •{" "}
             {isEvening ? t("eveningTrip") : t("morningTrip")} • {elapsedFormatted}
           </Text>
           {waitingCount > 0 ? (
             <View style={styles.waitingPill}>
-              <Text style={styles.waitingText}>
+              <Text style={[styles.waitingText, { fontFamily: bodyFont }]}>
                 {waitingCount} {t("studentsWaiting")}
               </Text>
             </View>
@@ -547,13 +570,13 @@ export default function TripRunningScreen() {
         <View style={styles.sheetInner}>
           <View style={styles.timelineBox}>
             <View style={styles.tableHeader}>
-              <Text style={[styles.colHeader, styles.timeCol]}>
+              <Text style={[styles.colHeader, styles.timeCol, { fontFamily: bodyFont }]}>
                 {t("colTime")}
               </Text>
-              <Text style={[styles.colHeader, styles.stopCol]}>
+              <Text style={[styles.colHeader, styles.stopCol, { fontFamily: bodyFont }]}>
                 {t("colStops")}
               </Text>
-              <Text style={[styles.colHeader, styles.statusCol]}>
+              <Text style={[styles.colHeader, styles.statusCol, { fontFamily: bodyFont }]}>
                 {t("colStatus")}
               </Text>
             </View>
@@ -612,9 +635,9 @@ export default function TripRunningScreen() {
                       ]}
                     >
                       <View style={styles.timeColBox}>
-                        <Text style={styles.timeText}>{schedStr}</Text>
+                        <Text style={[styles.timeText, { fontFamily: bodyFont }]}>{schedStr}</Text>
                         {!isPassed && etaStr ? (
-                          <Text style={styles.etaText}>{etaStr}</Text>
+                          <Text style={[styles.etaText, { fontFamily: bodyFont }]}>{etaStr}</Text>
                         ) : null}
                       </View>
 
@@ -666,7 +689,7 @@ export default function TripRunningScreen() {
                           {item.stopName}
                         </Text>
                         {isNext && !atStop && distToThis !== null ? (
-                          <Text style={styles.distBadge}>
+                          <Text style={[styles.distBadge, { fontFamily: bodyFont }]}>
                             {formatDistance(distToThis)} {t("awayLabel")}
                           </Text>
                         ) : null}
@@ -675,9 +698,12 @@ export default function TripRunningScreen() {
                       <Text
                         style={[
                           styles.statusText,
+                          { fontFamily: bodyFont },
                           isPassed && styles.statusPassed,
                           isNext && styles.statusCurrent,
                         ]}
+                        numberOfLines={2}
+                        adjustsFontSizeToFit
                       >
                         {isPassed
                           ? t("statusPassed")
@@ -714,7 +740,7 @@ export default function TripRunningScreen() {
                   size={16}
                   color={colors.onBrand}
                 />
-                <Text style={styles.jumpBusText}>{t("jumpToBus")}</Text>
+                <Text style={[styles.jumpBusText, { fontFamily: bodyFont }]}>{t("jumpToBus")}</Text>
               </Pressable>
             ) : null}
           </View>
@@ -722,15 +748,10 @@ export default function TripRunningScreen() {
           <View style={styles.bottomArea}>
             <View style={styles.statusRow}>
               <View style={styles.gpsRow}>
-                <View
-                  style={[
-                    styles.gpsDot,
-                    gpsOk ? styles.gpsDotOk : styles.gpsDotWarn,
-                  ]}
+                <StatusChip
+                  label={gpsOk ? t("sharingLocation") : t("retryingLocation")}
+                  variant={gpsOk ? "ready" : "warning"}
                 />
-                <Text style={styles.gpsText}>
-                  {gpsOk ? t("sharingLocation") : t("retryingLocation")}
-                </Text>
               </View>
 
               <Pressable
@@ -738,6 +759,8 @@ export default function TripRunningScreen() {
                   playTap();
                   setKeepAwake((v) => !v);
                 }}
+                accessibilityRole="button"
+                accessibilityLabel={t("keepScreenOn")}
                 style={[
                   styles.awakePill,
                   keepAwake && styles.awakePillActive,
@@ -745,14 +768,16 @@ export default function TripRunningScreen() {
               >
                 <Ionicons
                   name={keepAwake ? "sunny" : "sunny-outline"}
-                  size={15}
+                  size={16}
                   color={keepAwake ? colors.onBrand : colors.textPrimary}
                 />
                 <Text
                   style={[
                     styles.awakeText,
+                    { fontFamily: bodyFont },
                     keepAwake && styles.awakeTextActive,
                   ]}
+                  numberOfLines={1}
                 >
                   {t("keepScreenOn")}
                 </Text>
@@ -761,27 +786,31 @@ export default function TripRunningScreen() {
 
             <Pressable
               onPress={handleEndTrip}
+              accessibilityRole="button"
+              accessibilityLabel={t("endTrip")}
               style={({ pressed }) => [
                 styles.endButton,
                 pressed && styles.endButtonPressed,
               ]}
             >
-              <Text style={styles.endButtonText}>{t("endTrip")}</Text>
+              <Text
+                style={[styles.endButtonText, { fontFamily: bodyFont }]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+              >
+                {t("endTrip")}
+              </Text>
             </Pressable>
           </View>
         </View>
       </View>
-    </View>
+    </SunriseBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.brand,
-  },
   header: {
-    paddingTop: 46,
+    paddingTop: 48,
     paddingBottom: spacing.md,
     paddingHorizontal: spacing.lg,
     alignItems: "center",
@@ -795,9 +824,9 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   routeTitle: {
-    fontSize: 19,
-    fontWeight: "700",
-    lineHeight: 24,
+    fontFamily: fonts.headingBold,
+    fontSize: 21,
+    lineHeight: 27,
     color: colors.onBrand,
     flex: 1,
   },
@@ -805,10 +834,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: colors.success,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: radius.full,
+    gap: 6,
   },
   liveDot: {
     width: 8,
@@ -818,7 +847,7 @@ const styles = StyleSheet.create({
   },
   liveText: {
     fontSize: 12,
-    fontWeight: "700",
+    lineHeight: 16,
     color: "#FFFFFF",
   },
   headerMetaRow: {
@@ -827,25 +856,25 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginTop: 4,
+    marginTop: 6,
     gap: 8,
   },
   headerMeta: {
     fontSize: 14,
-    fontWeight: "600",
-    color: "#DBEAFE",
+    lineHeight: 20,
+    color: "rgba(255,255,255,0.92)",
     flex: 1,
   },
   waitingPill: {
     backgroundColor: colors.surface,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radius.full,
   },
   waitingText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: colors.brand,
+    fontSize: 12,
+    lineHeight: 16,
+    color: colors.sunriseStart,
   },
   sheet: {
     flex: 1,
@@ -856,6 +885,7 @@ const styles = StyleSheet.create({
     paddingTop: spacing.lg,
     paddingBottom: spacing.md,
     alignItems: "center",
+    ...shadows.sheet,
   },
   sheetInner: {
     width: "100%",
@@ -866,33 +896,33 @@ const styles = StyleSheet.create({
   timelineBox: {
     flex: 1,
     borderWidth: 1.5,
-    borderColor: colors.inputBorder,
+    borderColor: colors.outlineVariant,
     borderRadius: radius.lg,
     overflow: "hidden",
     backgroundColor: colors.surface,
-    elevation: 2,
+    ...shadows.soft,
   },
   tableHeader: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: colors.textPrimary,
+    backgroundColor: colors.deepNavy,
     paddingHorizontal: spacing.sm,
-    paddingVertical: 10,
+    paddingVertical: 11,
   },
   colHeader: {
     fontSize: 13,
-    fontWeight: "700",
+    lineHeight: 18,
     color: "#FFFFFF",
   },
   timeCol: {
-    width: 60,
+    width: 64,
   },
   stopCol: {
     flex: 1,
     paddingLeft: 32,
   },
   statusCol: {
-    width: 54,
+    width: 64,
     textAlign: "right",
   },
   loadingBox: {
@@ -905,23 +935,23 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: spacing.sm,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomColor: colors.outlineVariant,
   },
   stopRowActive: {
     backgroundColor: colors.activeRow,
   },
   timeColBox: {
-    width: 60,
+    width: 64,
     justifyContent: "center",
   },
   timeText: {
-    fontSize: 12,
-    fontWeight: "700",
+    fontSize: 13,
+    lineHeight: 17,
     color: colors.textSecondary,
   },
   etaText: {
-    fontSize: 11,
-    fontWeight: "700",
+    fontSize: 12,
+    lineHeight: 16,
     color: colors.success,
     marginTop: 2,
   },
@@ -934,15 +964,15 @@ const styles = StyleSheet.create({
   trackLineTop: {
     flex: 1,
     width: 4,
-    backgroundColor: colors.border,
+    backgroundColor: colors.outlineVariant,
   },
   trackLineBottom: {
     flex: 1,
     width: 4,
-    backgroundColor: colors.border,
+    backgroundColor: colors.outlineVariant,
   },
   trackLinePassed: {
-    backgroundColor: colors.brand,
+    backgroundColor: colors.sunriseStart,
   },
   trackHidden: {
     backgroundColor: "transparent",
@@ -953,9 +983,9 @@ const styles = StyleSheet.create({
     width: 26,
     height: 26,
     borderRadius: 13,
-    backgroundColor: colors.accent,
+    backgroundColor: colors.goldenYellow,
     borderWidth: 1.5,
-    borderColor: colors.textPrimary,
+    borderColor: colors.deepNavy,
     justifyContent: "center",
     alignItems: "center",
     zIndex: 2,
@@ -965,24 +995,24 @@ const styles = StyleSheet.create({
     height: 14,
     borderRadius: 7,
     borderWidth: 2,
-    borderColor: colors.inputBorder,
+    borderColor: colors.outline,
     backgroundColor: colors.surface,
   },
   stopDotPassed: {
-    borderColor: colors.brand,
-    backgroundColor: colors.brand,
+    borderColor: colors.sunriseStart,
+    backgroundColor: colors.sunriseStart,
   },
   stopDotNext: {
-    borderColor: colors.brand,
-    backgroundColor: "#DBEAFE",
+    borderColor: colors.liveBlue,
+    backgroundColor: colors.liveBlueContainer,
   },
   busCircle: {
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: colors.accent,
+    backgroundColor: colors.goldenYellow,
     borderWidth: 1.5,
-    borderColor: colors.textPrimary,
+    borderColor: colors.deepNavy,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -992,45 +1022,47 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   stopName: {
-    fontSize: 15,
-    fontWeight: "700",
+    fontFamily: fonts.headingBold,
+    fontSize: 16,
+    lineHeight: 22,
     color: colors.textPrimary,
   },
   distBadge: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.brand,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.liveBlue,
     marginTop: 2,
   },
   statusText: {
-    width: 54,
+    width: 64,
     fontSize: 12,
-    fontWeight: "700",
+    lineHeight: 16,
     textAlign: "right",
   },
   statusPassed: {
     color: colors.success,
   },
   statusCurrent: {
-    color: colors.brand,
+    color: colors.sunriseStart,
   },
   jumpBusBtn: {
     position: "absolute",
     right: 12,
     bottom: 12,
+    minHeight: 40,
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    backgroundColor: colors.brand,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    elevation: 4,
+    gap: 6,
+    backgroundColor: colors.liveBlue,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: radius.full,
+    ...shadows.soft,
   },
   jumpBusText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.onBrand,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.onLiveBlue,
   },
   bottomArea: {
     gap: spacing.sm,
@@ -1042,45 +1074,30 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   gpsRow: {
+    flex: 1,
+    flexShrink: 1,
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    flex: 1,
-  },
-  gpsDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-  },
-  gpsDotOk: {
-    backgroundColor: colors.success,
-  },
-  gpsDotWarn: {
-    backgroundColor: colors.warning,
-  },
-  gpsText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: colors.textSecondary,
   },
   awakePill: {
+    minHeight: 40,
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radius.full,
     borderWidth: 1,
-    borderColor: colors.inputBorder,
-    backgroundColor: colors.background,
+    borderColor: colors.outlineVariant,
+    backgroundColor: colors.surfaceVariant,
   },
   awakePillActive: {
-    backgroundColor: colors.brand,
-    borderColor: colors.brand,
+    backgroundColor: colors.sunriseStart,
+    borderColor: colors.sunriseStart,
   },
   awakeText: {
     fontSize: 12,
-    fontWeight: "700",
+    lineHeight: 16,
     color: colors.textPrimary,
   },
   awakeTextActive: {
@@ -1094,6 +1111,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     paddingHorizontal: 20,
+    ...shadows.soft,
   },
   endButtonPressed: {
     opacity: 0.9,
@@ -1102,21 +1120,33 @@ const styles = StyleSheet.create({
   endButtonText: {
     ...typography.button,
     color: "#FFFFFF",
+    textAlign: "center",
   },
   destHeader: {
     alignItems: "center",
-    paddingTop: 48,
+    paddingTop: 50,
     paddingBottom: spacing.lg,
     paddingHorizontal: spacing.lg,
   },
-  logo: {
-    width: 96,
-    height: 96,
+  logoWrap: {
+    width: 84,
+    height: 84,
     borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    padding: 6,
+    justifyContent: "center",
+    alignItems: "center",
     marginBottom: spacing.sm,
+    ...shadows.soft,
+  },
+  logo: {
+    width: "100%",
+    height: "100%",
+    borderRadius: radius.sm,
   },
   destTitle: {
     ...typography.title,
+    fontFamily: fonts.headingExtraBold,
     color: colors.onBrand,
     textAlign: "center",
   },
@@ -1129,6 +1159,7 @@ const styles = StyleSheet.create({
     paddingTop: spacing.xl,
     paddingBottom: spacing.xl,
     alignItems: "center",
+    ...shadows.sheet,
   },
   destInner: {
     width: "100%",
@@ -1145,37 +1176,40 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     marginBottom: spacing.lg,
+    ...shadows.soft,
   },
   destSub: {
-    ...typography.body,
+    fontSize: 18,
+    lineHeight: 26,
     color: colors.textSecondary,
     textAlign: "center",
   },
   destStopName: {
-    ...typography.title,
+    fontFamily: fonts.headingBold,
+    fontSize: 26,
+    lineHeight: 34,
     color: colors.textPrimary,
     textAlign: "center",
     marginTop: 4,
     marginBottom: spacing.md,
   },
   countdownBox: {
-    backgroundColor: colors.activeRow,
-    borderWidth: 1,
-    borderColor: colors.brand,
-    borderRadius: 999,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
+    backgroundColor: colors.surfaceVariant,
+    borderWidth: 1.5,
+    borderColor: colors.sunriseStart,
+    borderRadius: radius.full,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
     marginBottom: spacing.md,
   },
   countdownText: {
     fontSize: 15,
-    fontWeight: "700",
-    color: colors.brand,
+    lineHeight: 20,
+    color: colors.sunriseStart,
   },
   gpsRowDest: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
     marginBottom: spacing.xl,
   },
 });
