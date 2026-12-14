@@ -1,0 +1,49 @@
+spring:
+  datasource:
+    password: test
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  mail:
+    host: localhost
+    port: 2525
+  task:
+    scheduling:
+      enabled: false
+
+app:
+  jwt:
+    secret: test-jwt-secret-key-that-is-well-over-64-bytes-long-for-hs256-tests
+    expiration-ms: 2592000000
+    admin-expiration-ms: 43200000
+  otp:
+    expiration-minutes: 10
+  trip:
+    auto-end-minutes: 5
+    max-late-minutes: 60
+    ping-interval-seconds: 3
+  cors:
+    allowed-origins: http://localhost:5173,http://localhost:3000
+  google:
+    client-id: test-google-client-id
+  r2:
+    account-id: ""
+    access-key: ""
+    secret-key: ""
+    bucket: mybus-uploads
+    public-url: ""
+    endpoint: ""
+    region: auto
+  owner:
+    bug-report-email: ""
+    email: ""
+    password: ""
+  routing:
+    ors-base-url: https://api.heigit.org/openrouteservice
+    ors-api-key: test-ors-key
+    max-waypoints: 50
+    timeout-seconds: 10

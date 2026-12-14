@@ -7,8 +7,6 @@ import com.bronzera.mybus.driver.DriverRepository;
 import com.bronzera.mybus.student.Student;
 import com.bronzera.mybus.student.StudentRepository;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-
 import io.jsonwebtoken.Claims;
 import jakarta.persistence.EntityManager;
 
@@ -20,7 +18,6 @@ import org.springframework.core.env.Profiles;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -28,11 +25,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestClient;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.net.http.HttpClient;
 import java.security.SecureRandom;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -61,8 +55,7 @@ public class AuthService {
     private final long otpExpirationMinutes;
     private final Environment env;
     private final Clock clock;
-    private final String googleClientId;
-    private final RestClient restClient;
+    private final GoogleTokenVerifier googleTokenVerifier;
 
     public AuthService(
             DriverRepository driverRepository,
@@ -75,9 +68,9 @@ public class AuthService {
             StringRedisTemplate redisTemplate,
             Environment env,
             Clock clock,
+            GoogleTokenVerifier googleTokenVerifier,
             @Value("${spring.mail.username:}") String mailUsername,
-            @Value("${app.otp.expiration-minutes:10}") long otpExpirationMinutes,
-            @Value("${app.google.client-id:}") String googleClientId) {
+            @Value("${app.otp.expiration-minutes:10}") long otpExpirationMinutes) {
         this.driverRepository = driverRepository;
         this.studentRepository = studentRepository;
         this.adminRepository = adminRepository;
@@ -90,11 +83,7 @@ public class AuthService {
         this.otpExpirationMinutes = otpExpirationMinutes;
         this.env = env;
         this.clock = clock;
-        this.googleClientId = googleClientId;
-        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(
-                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build());
-        requestFactory.setReadTimeout(Duration.ofSeconds(5));
-        this.restClient = RestClient.builder().requestFactory(requestFactory).build();
+        this.googleTokenVerifier = googleTokenVerifier;
     }
 
     @Transactional(noRollbackFor = ResponseStatusException.class)
@@ -180,7 +169,7 @@ public class AuthService {
 
     @Transactional
     public DriverLoginResponse verifyDriverGoogle(String idToken, String deviceId) {
-        GoogleTokenInfo info = fetchVerifiedGoogleToken(idToken);
+        GoogleTokenVerifier.GoogleTokenInfo info = googleTokenVerifier.verify(idToken);
         String cleanEmail = info.email().trim().toLowerCase();
 
         Driver driver = driverRepository.findByEmailIgnoreCase(cleanEmail)
@@ -372,7 +361,7 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Student account is inactive");
         }
 
-        GoogleTokenInfo info = fetchVerifiedGoogleToken(idToken);
+        GoogleTokenVerifier.GoogleTokenInfo info = googleTokenVerifier.verify(idToken);
         String cleanEmail = info.email().trim().toLowerCase();
         String domain = student.getCollege().getEmailDomain().toLowerCase();
         if (!cleanEmail.endsWith("@" + domain)) {
@@ -501,34 +490,6 @@ public class AuthService {
                 .executeUpdate();
     }
 
-    private GoogleTokenInfo fetchVerifiedGoogleToken(String idToken) {
-        if (googleClientId == null || googleClientId.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Google login is not configured");
-        }
-
-        GoogleTokenInfo info;
-        try {
-            info = restClient.get()
-                    .uri("https://oauth2.googleapis.com/tokeninfo?id_token={idToken}", idToken.trim())
-                    .retrieve()
-                    .body(GoogleTokenInfo.class);
-        } catch (HttpClientErrorException e) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid Google ID token");
-        } catch (Exception e) {
-            log.warn("Google token verification failed: {}", e.getClass().getSimpleName());
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Unable to verify Google token. Try again shortly");
-        }
-
-        if (info == null || !"true".equalsIgnoreCase(info.email_verified())
-                || info.email() == null || info.email().isBlank()) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Google email is not verified");
-        }
-        if (!googleClientId.equals(info.aud())) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Google token audience mismatch");
-        }
-        return info;
-    }
-
     private Long extractLookupStudentId(String lookupToken) {
         if (lookupToken == null || lookupToken.isBlank()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "lookupToken is required");
@@ -552,9 +513,6 @@ public class AuthService {
         if (value instanceof Timestamp ts) return ts.toInstant().atOffset(ZoneOffset.UTC);
         throw new IllegalStateException("Unexpected timestamp type: " + value.getClass());
     }
-
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    private record GoogleTokenInfo(String email, String email_verified, String aud) {}
 
     public record DriverLoginResponse(String token, Long driverId, String name, boolean mustChangePassword) {}
     public record AdminLoginResponse(String token, Long adminId, String role, Long collegeId) {}
