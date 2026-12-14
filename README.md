@@ -1,5 +1,7 @@
 # Project-Success (College Bus Tracking System)
 
+[![CI](https://github.com/ARUN-255/Project-Success/actions/workflows/ci.yml/badge.svg)](https://github.com/ARUN-255/Project-Success/actions/workflows/ci.yml)
+
 Monorepo for the Bronzera Labs College Bus Tracking System.
 
 ## Prerequisites

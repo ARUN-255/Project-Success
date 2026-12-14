@@ -1,3 +1,5 @@
+import { test, vi } from "vitest";
+vi.mock("@/api/client", () => ({ apiRequest: vi.fn() }));
 import {
   computeMaxAdvanceMeters,
   cumulativeDistancesMeters,
@@ -45,3 +47,7 @@ export function runPolylineTests(): void {
   assert(off.offRoute, "expected offRoute when >80m away");
   assert(off.progressM === pass2.progressM, "offRoute should preserve progressM");
 }
+
+test("snapToPath handles out-and-back routes and off-route pings", () => {
+  runPolylineTests();
+});

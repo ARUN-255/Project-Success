@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      student_app: ${{ steps.filter.outputs.student_app }}
+      driver_app: ${{ steps.filter.outputs.driver_app }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            backend:
+              - 'Backend/**'
+              - '.github/workflows/ci.yml'
+            student_app:
+              - 'My College Bus/**'
+              - '.github/workflows/ci.yml'
+            driver_app:
+              - 'My Bus Tracker/**'
+              - '.github/workflows/ci.yml'
+
+  backend:
+    needs: changes
+    if: ${{ needs.changes.outputs.backend == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: 'maven'
+      - name: Run unit and integration tests
+        working-directory: Backend
+        run: ./mvnw -B verify
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-surefire-reports
+          path: Backend/target/surefire-reports/**
+          if-no-files-found: ignore
+
+  student-app:
+    needs: changes
+    if: ${{ needs.changes.outputs.student_app == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 'lts/*'
+          cache: 'npm'
+          cache-dependency-path: My College Bus/package-lock.json
+      - name: Install dependencies
+        working-directory: My College Bus
+        run: npm ci
+      - name: TypeScript check
+        working-directory: My College Bus
+        run: npx tsc --noEmit
+      - name: Unit tests
+        working-directory: My College Bus
+        run: npm test
+      - name: Expo lint
+        working-directory: My College Bus
+        continue-on-error: true
+        run: npx expo lint
+
+  driver-app:
+    needs: changes
+    if: ${{ needs.changes.outputs.driver_app == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 'lts/*'
+          cache: 'npm'
+          cache-dependency-path: My Bus Tracker/package-lock.json
+      - name: Install dependencies
+        working-directory: My Bus Tracker
+        run: npm ci
+      - name: TypeScript check
+        working-directory: My Bus Tracker
+        run: npx tsc --noEmit
+      - name: Expo lint
+        working-directory: My Bus Tracker
+        continue-on-error: true
+        run: npx expo lint
