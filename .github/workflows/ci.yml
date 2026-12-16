@@ -11,6 +11,7 @@ jobs:
       backend: ${{ steps.filter.outputs.backend }}
       student_app: ${{ steps.filter.outputs.student_app }}
       driver_app: ${{ steps.filter.outputs.driver_app }}
+      admin_app: ${{ steps.filter.outputs.admin_app }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -25,6 +26,9 @@ jobs:
               - '.github/workflows/ci.yml'
             driver_app:
               - 'My Bus Tracker/**'
+              - '.github/workflows/ci.yml'
+            admin_app:
+              - 'My Bus Admin/**'
               - '.github/workflows/ci.yml'
 
   backend:
@@ -95,3 +99,27 @@ jobs:
         working-directory: My Bus Tracker
         continue-on-error: true
         run: npx expo lint
+
+  admin-app:
+    needs: changes
+    if: ${{ needs.changes.outputs.admin_app == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 'lts/*'
+          cache: 'npm'
+          cache-dependency-path: My Bus Admin/package-lock.json
+      - name: Install dependencies
+        working-directory: My Bus Admin
+        run: npm ci
+      - name: Lint
+        working-directory: My Bus Admin
+        run: npm run lint
+      - name: Unit tests
+        working-directory: My Bus Admin
+        run: npm test
+      - name: Build
+        working-directory: My Bus Admin
+        run: npm run build

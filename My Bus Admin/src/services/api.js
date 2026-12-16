@@ -1,0 +1,224 @@
+const SESSION_STORAGE_KEY = 'mybus_admin_session'
+
+let inMemorySession = null
+let unauthorizedHandler = null
+
+export class ApiError extends Error {
+  constructor(message, { status = 0, retryAfterMinutes = null, data = null } = {}) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.retryAfterMinutes = retryAfterMinutes
+    this.data = data
+  }
+}
+
+export function getApiBaseUrl() {
+  return (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')
+}
+
+export function parseJwtPayload(token) {
+  if (!token || typeof token !== 'string') return null
+  const parts = token.split('.')
+  if (parts.length !== 3) return null
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=')
+    const json = atob(padded)
+    return JSON.parse(json)
+  } catch {
+    return null
+  }
+}
+
+export function isTokenExpired(token, nowMs = Date.now()) {
+  const payload = parseJwtPayload(token)
+  if (!payload || typeof payload.exp !== 'number') return false
+  return payload.exp * 1000 <= nowMs
+}
+
+export function getSession() {
+  if (inMemorySession) {
+    if (isTokenExpired(inMemorySession.token)) {
+      clearSession()
+      return null
+    }
+    return inMemorySession
+  }
+
+  try {
+    const raw = sessionStorage.getItem(SESSION_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (!parsed?.token || isTokenExpired(parsed.token)) {
+      clearSession()
+      return null
+    }
+    inMemorySession = parsed
+    return inMemorySession
+  } catch {
+    clearSession()
+    return null
+  }
+}
+
+export function setSession(session) {
+  inMemorySession = session
+  try {
+    sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session))
+  } catch {
+    // Ignore storage quota errors; in-memory session remains active.
+  }
+}
+
+export function clearSession() {
+  inMemorySession = null
+  try {
+    sessionStorage.removeItem(SESSION_STORAGE_KEY)
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+export function setUnauthorizedHandler(handler) {
+  unauthorizedHandler = handler
+}
+
+function parseRetryAfterMinutes(headers) {
+  if (!headers || typeof headers.get !== 'function') return null
+  const raw = headers.get('Retry-After') || headers.get('retry-after')
+  if (!raw) return null
+  const seconds = Number(raw)
+  if (!Number.isFinite(seconds) || seconds <= 0) return null
+  return Math.max(1, Math.ceil(seconds / 60))
+}
+
+function buildFriendlyError(status, data, headers, { isLogin = false } = {}) {
+  const serverMessage = typeof data?.message === 'string' && data.message.trim() ? data.message.trim() : null
+
+  if (status === 429) {
+    const minutes = parseRetryAfterMinutes(headers)
+    if (minutes !== null) {
+      return new ApiError(
+        `Too many attempts, try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
+        { status, retryAfterMinutes: minutes, data }
+      )
+    }
+    return new ApiError(serverMessage || 'Too many attempts, try again in a few minutes.', { status, data })
+  }
+
+  if (status === 401) {
+    if (isLogin) {
+      return new ApiError('Invalid email or password.', { status, data })
+    }
+    return new ApiError('Your session has expired. Please sign in again.', { status, data })
+  }
+
+  if (status === 403) {
+    return new ApiError(serverMessage || 'You do not have permission to perform this action.', { status, data })
+  }
+
+  return new ApiError(serverMessage || `Request failed (${status || 'network error'}).`, { status, data })
+}
+
+export async function apiRequest(path, { method = 'GET', body, auth = true } = {}) {
+  const baseUrl = getApiBaseUrl()
+  const url = `${baseUrl}${path}`
+  const headers = {}
+
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json'
+  }
+
+  if (auth) {
+    const session = getSession()
+    if (!session?.token || isTokenExpired(session.token)) {
+      clearSession()
+      if (typeof unauthorizedHandler === 'function') {
+        unauthorizedHandler('expired')
+      }
+      throw new ApiError('Your session has expired. Please sign in again.', { status: 401 })
+    }
+    headers.Authorization = `Bearer ${session.token}`
+  }
+
+  let response
+  try {
+    response = await fetch(url, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    })
+  } catch {
+    throw new ApiError('Unable to reach the server. Check your connection and try again.', { status: 0 })
+  }
+
+  let data = null
+  const contentType = response.headers?.get?.('content-type') || ''
+  if (contentType.includes('application/json')) {
+    try {
+      data = await response.json()
+    } catch {
+      data = null
+    }
+  }
+
+  if (!response.ok) {
+    const isLogin = path === '/api/v1/auth/admin/login'
+    if (response.status === 401 && auth && !isLogin) {
+      clearSession()
+      if (typeof unauthorizedHandler === 'function') {
+        unauthorizedHandler('expired')
+      }
+    }
+    throw buildFriendlyError(response.status, data, response.headers, { isLogin })
+  }
+
+  return data
+}
+
+export async function loginAdmin({ email, password }) {
+  return apiRequest('/api/v1/auth/admin/login', {
+    method: 'POST',
+    body: { email: email.trim(), password },
+    auth: false,
+  })
+}
+
+export async function listColleges() {
+  return apiRequest('/api/v1/colleges', { auth: false })
+}
+
+export async function listBuses({ includeInactive = true, collegeId } = {}) {
+  const params = new URLSearchParams()
+  params.set('includeInactive', String(includeInactive))
+  if (collegeId !== undefined && collegeId !== null && collegeId !== '') {
+    params.set('collegeId', String(collegeId))
+  }
+  return apiRequest(`/api/v1/buses?${params.toString()}`)
+}
+
+export async function createBus({ collegeId, busNumber, registrationNumber, busType, photoUrl }) {
+  const payload = {
+    busNumber: busNumber.trim(),
+    registrationNumber: registrationNumber.trim(),
+    busType,
+  }
+  if (collegeId !== undefined && collegeId !== null && collegeId !== '') {
+    payload.collegeId = Number(collegeId)
+  }
+  if (photoUrl && photoUrl.trim()) {
+    payload.photoUrl = photoUrl.trim()
+  }
+  return apiRequest('/api/v1/buses', {
+    method: 'POST',
+    body: payload,
+  })
+}
+
+export async function setBusActive(id, active) {
+  const params = new URLSearchParams({ active: String(Boolean(active)) })
+  return apiRequest(`/api/v1/buses/${id}/active?${params.toString()}`, {
+    method: 'PATCH',
+  })
+}
