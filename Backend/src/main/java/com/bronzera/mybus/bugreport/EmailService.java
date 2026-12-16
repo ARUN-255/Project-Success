@@ -36,9 +36,9 @@ public class EmailService{
         }
         if(mailUsername == null || mailUsername.isBlank()){
             if(env.acceptsProfiles(Profiles.of("local"))){
-                log.info("[LOCAL EMAIL] to={} subject={} body={}", to, subject, body);
+                log.info("[LOCAL EMAIL] subject={}", subject);
             } else {
-                log.warn("Skipping email to {}: spring.mail.username is not configured", to);
+                log.warn("Skipping email: spring.mail.username is not configured");
             }
             return false;
         }
@@ -51,7 +51,7 @@ public class EmailService{
             mailSender.send(msg);
             return true;
         }catch (MailException e){
-            log.warn("Failed to send email to {}: {}", to, e.getMessage());
+            log.warn("Failed to send email: {}", e.getMessage());
             return false;
         }
     }

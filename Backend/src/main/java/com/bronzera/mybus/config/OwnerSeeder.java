@@ -53,6 +53,6 @@ public class OwnerSeeder implements ApplicationRunner {
         owner.setOwner(true);
         owner.setActive(true);
         adminRepository.save(owner);
-        log.info("Seeded initial owner account: {}", cleanEmail);
+        log.info("Seeded initial owner account");
     }
 }

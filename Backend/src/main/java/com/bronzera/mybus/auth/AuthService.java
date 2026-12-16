@@ -445,11 +445,11 @@ public class AuthService {
             try {
                 mailSender.send(msg);
             } catch (MailException e) {
-                log.warn("Failed to send OTP email to {}: {}", cleanEmail, e.getMessage());
+                log.warn("Failed to send OTP email: {}", e.getMessage());
                 throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Could not send email");
             }
         } else if (env.acceptsProfiles(Profiles.of("local"))) {
-            log.info("[LOCAL OTP] {} -> {}", cleanEmail, code);
+            log.info("[LOCAL OTP] Mail not configured; OTP generated");
         } else {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Email service is not configured");
         }
