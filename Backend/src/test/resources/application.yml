@@ -1,3 +1,10 @@
+server:
+  forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      remote-ip-header: X-Forwarded-For
+      protocol-header: X-Forwarded-Proto
+
 spring:
   datasource:
     password: test
@@ -18,8 +25,10 @@ spring:
 app:
   auth:
     rate-limit:
-      max-attempts: 10
       window-seconds: 900
+      max-identifier-attempts: 5
+      max-ip-login-attempts: 100
+      max-ip-otp-attempts: 300
   jwt:
     secret: test-jwt-secret-key-that-is-well-over-64-bytes-long-for-hs256-tests
     expiration-ms: 2592000000

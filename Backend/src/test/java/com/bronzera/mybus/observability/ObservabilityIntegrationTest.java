@@ -91,7 +91,7 @@ class ObservabilityIntegrationTest extends IntegrationTestBase {
                     .andExpect(status().isOk());
         }
 
-        for (int i = 0; i < 10; i++) {
+        for (int i = 0; i < 5; i++) {
             mockMvc.perform(post("/api/v1/auth/admin/login")
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"email\":\"missing@rlcollege.edu\",\"password\":\"wrong-pass\"}"))

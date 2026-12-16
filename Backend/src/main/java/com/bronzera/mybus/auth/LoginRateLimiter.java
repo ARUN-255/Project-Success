@@ -13,29 +13,48 @@ import java.util.Locale;
 @Component
 public class LoginRateLimiter {
 
+    public enum Scope {
+        LOGIN("login"),
+        OTP("otp");
+
+        private final String keyPart;
+
+        Scope(String keyPart) {
+            this.keyPart = keyPart;
+        }
+    }
+
     private static final Logger log = LoggerFactory.getLogger(LoginRateLimiter.class);
 
     private final StringRedisTemplate redisTemplate;
     private final Clock clock;
-    private final int maxAttempts;
+    private final int maxIdentifierAttempts;
+    private final int maxIpLoginAttempts;
+    private final int maxIpOtpAttempts;
     private final long windowSeconds;
 
     public LoginRateLimiter(
             StringRedisTemplate redisTemplate,
             Clock clock,
-            @Value("${app.auth.rate-limit.max-attempts:10}") int maxAttempts,
+            @Value("${app.auth.rate-limit.max-identifier-attempts:5}") int maxIdentifierAttempts,
+            @Value("${app.auth.rate-limit.max-ip-login-attempts:100}") int maxIpLoginAttempts,
+            @Value("${app.auth.rate-limit.max-ip-otp-attempts:300}") int maxIpOtpAttempts,
             @Value("${app.auth.rate-limit.window-seconds:900}") long windowSeconds
     ) {
         this.redisTemplate = redisTemplate;
         this.clock = clock;
-        this.maxAttempts = Math.max(1, maxAttempts);
+        this.maxIdentifierAttempts = Math.max(1, maxIdentifierAttempts);
+        this.maxIpLoginAttempts = Math.max(1, maxIpLoginAttempts);
+        this.maxIpOtpAttempts = Math.max(1, maxIpOtpAttempts);
         this.windowSeconds = Math.max(1, windowSeconds);
     }
 
-    public void checkAllowed(String clientIp, String identifier) {
+    public void checkAllowed(Scope scope, String clientIp, String identifier) {
         long bucket = currentBucket();
+        int ipLimit = scope == Scope.OTP ? maxIpOtpAttempts : maxIpLoginAttempts;
         try {
-            if (isLimitReached(ipKey(clientIp, bucket)) || isLimitReached(idKey(identifier, bucket))) {
+            if (isLimitReached(ipKey(scope, clientIp, bucket), ipLimit)
+                    || isLimitReached(idKey(scope, identifier, bucket), maxIdentifierAttempts)) {
                 long remaining = windowSeconds - ((clock.millis() / 1000L) % windowSeconds);
                 throw new RateLimitExceededException(Math.max(1, remaining));
             }
@@ -46,11 +65,11 @@ public class LoginRateLimiter {
         }
     }
 
-    public void recordAttempt(String clientIp, String identifier) {
+    public void recordAttempt(Scope scope, String clientIp, String identifier) {
         long bucket = currentBucket();
         try {
-            incrementKey(ipKey(clientIp, bucket));
-            String idKey = idKey(identifier, bucket);
+            incrementKey(ipKey(scope, clientIp, bucket));
+            String idKey = idKey(scope, identifier, bucket);
             if (idKey != null) {
                 incrementKey(idKey);
             }
@@ -63,7 +82,7 @@ public class LoginRateLimiter {
         return (clock.millis() / 1000L) / windowSeconds;
     }
 
-    private boolean isLimitReached(String key) {
+    private boolean isLimitReached(String key, int limit) {
         if (key == null) {
             return false;
         }
@@ -71,7 +90,7 @@ public class LoginRateLimiter {
         if (val == null) {
             return false;
         }
-        return Long.parseLong(val) >= maxAttempts;
+        return Long.parseLong(val) >= limit;
     }
 
     private void incrementKey(String key) {
@@ -81,15 +100,15 @@ public class LoginRateLimiter {
         }
     }
 
-    private String ipKey(String clientIp, long bucket) {
+    private String ipKey(Scope scope, String clientIp, long bucket) {
         String cleanIp = (clientIp == null || clientIp.isBlank()) ? "unknown" : clientIp.trim();
-        return "auth:rl:ip:" + cleanIp + ":" + bucket;
+        return "auth:rl:" + scope.keyPart + ":ip:" + cleanIp + ":" + bucket;
     }
 
-    private String idKey(String identifier, long bucket) {
+    private String idKey(Scope scope, String identifier, long bucket) {
         if (identifier == null || identifier.isBlank()) {
             return null;
         }
-        return "auth:rl:id:" + identifier.trim().toLowerCase(Locale.ROOT) + ":" + bucket;
+        return "auth:rl:" + scope.keyPart + ":id:" + identifier.trim().toLowerCase(Locale.ROOT) + ":" + bucket;
     }
 }
