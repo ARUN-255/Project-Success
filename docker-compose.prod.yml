@@ -63,6 +63,21 @@ services:
     depends_on:
       - backend
 
+  alloy:
+    image: grafana/alloy:latest
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    mem_limit: 128m
+    command: ["run", "/etc/alloy/config.alloy"]
+    environment:
+      GRAFANA_PROM_URL: ${GRAFANA_PROM_URL:-}
+      GRAFANA_PROM_USER: ${GRAFANA_PROM_USER:-}
+      GRAFANA_API_KEY: ${GRAFANA_API_KEY:-}
+    volumes:
+      - ./observability/alloy.river:/etc/alloy/config.alloy:ro,Z
+    depends_on:
+      - backend
+
 volumes:
   pg_data:
   redis_data:

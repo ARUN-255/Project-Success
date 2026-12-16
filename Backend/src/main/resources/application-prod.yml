@@ -11,3 +11,9 @@ logging:
     structured:
         format:
             console: ecs
+
+springdoc:
+    api-docs:
+        enabled: false
+    swagger-ui:
+        enabled: false

@@ -16,6 +16,10 @@ spring:
       enabled: false
 
 app:
+  auth:
+    rate-limit:
+      max-attempts: 10
+      window-seconds: 900
   jwt:
     secret: test-jwt-secret-key-that-is-well-over-64-bytes-long-for-hs256-tests
     expiration-ms: 2592000000
@@ -49,6 +53,9 @@ app:
     timeout-seconds: 10
 
 management:
+  health:
+    mail:
+      enabled: false
   server:
     port: 8081
   endpoints:

@@ -1,43 +1,61 @@
 package com.bronzera.mybus.auth;
 
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.*;
-
-import java.time.LocalDate;
-
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
+import java.util.function.Supplier;
 
 @RestController
 @RequestMapping("/api/v1/auth")
 public class AuthController {
     private final AuthService authService;
+    private final LoginRateLimiter rateLimiter;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, LoginRateLimiter rateLimiter) {
         this.authService = authService;
+        this.rateLimiter = rateLimiter;
     }
 
     @PostMapping("/driver/login")
-    public AuthService.DriverLoginResponse driverLogin(@Valid @RequestBody DriverLoginRequest request) {
-        return authService.driverLogin(request.loginId(), request.password(), request.deviceId());
+    public AuthService.DriverLoginResponse driverLogin(
+            @Valid @RequestBody DriverLoginRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        return limitFailures(httpRequest, request.loginId(),
+                () -> authService.driverLogin(request.loginId(), request.password(), request.deviceId()));
     }
 
     @PostMapping("/driver/send-otp")
-    public void sendDriverOtp(@Valid @RequestBody DriverSendOtpRequest request) {
-        authService.sendDriverOtp(request.email());
+    public void sendDriverOtp(
+            @Valid @RequestBody DriverSendOtpRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        limitAlways(httpRequest, request.email(), () -> authService.sendDriverOtp(request.email()));
     }
 
     @PostMapping("/driver/verify-otp")
-    public AuthService.DriverLoginResponse verifyDriverOtp(@Valid @RequestBody DriverVerifyOtpRequest request) {
-        return authService.verifyDriverOtp(request.email(), request.code(), request.deviceId());
+    public AuthService.DriverLoginResponse verifyDriverOtp(
+            @Valid @RequestBody DriverVerifyOtpRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        return limitFailures(httpRequest, request.email(),
+                () -> authService.verifyDriverOtp(request.email(), request.code(), request.deviceId()));
     }
 
     @PostMapping("/driver/google")
-    public AuthService.DriverLoginResponse driverGoogleLogin(@Valid @RequestBody DriverGoogleLoginRequest request) {
-        return authService.verifyDriverGoogle(request.idToken(), request.deviceId());
+    public AuthService.DriverLoginResponse driverGoogleLogin(
+            @Valid @RequestBody DriverGoogleLoginRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        return limitFailures(httpRequest, null,
+                () -> authService.verifyDriverGoogle(request.idToken(), request.deviceId()));
     }
 
     @PostMapping("/driver/change-password")
@@ -54,28 +72,66 @@ public class AuthController {
     }
 
     @PostMapping("/admin/login")
-    public AuthService.AdminLoginResponse adminLogin(@Valid @RequestBody AdminLoginRequest request) {
-        return authService.adminLogin(request.email(), request.password());
+    public AuthService.AdminLoginResponse adminLogin(
+            @Valid @RequestBody AdminLoginRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        return limitFailures(httpRequest, request.email(),
+                () -> authService.adminLogin(request.email(), request.password()));
     }
 
     @PostMapping("/student/lookup")
-    public AuthService.StudentPreviewResponse StudentLookup(@Valid @RequestBody StudentLookupRequest request) {
-        return authService.studentLookup(request.collegeId(), request.regNo(), request.dob());
+    public AuthService.StudentPreviewResponse StudentLookup(
+            @Valid @RequestBody StudentLookupRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        return limitFailures(httpRequest, request.regNo(),
+                () -> authService.studentLookup(request.collegeId(), request.regNo(), request.dob()));
     }
 
     @PostMapping("/student/send-otp")
-    public void sendStudentOtp(@Valid @RequestBody SendOtpRequest request) {
-        authService.sendStudentOtp(request.lookupToken(), request.email());
+    public void sendStudentOtp(
+            @Valid @RequestBody SendOtpRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        limitAlways(httpRequest, request.email(), () -> authService.sendStudentOtp(request.lookupToken(), request.email()));
     }
 
     @PostMapping("/student/verify-otp")
-    public AuthService.StudentLoginResponse verifyStudentOtp(@Valid @RequestBody VerifyOtpRequest request) {
-        return authService.verifyStudentOtp(request.lookupToken(), request.email(), request.code());
+    public AuthService.StudentLoginResponse verifyStudentOtp(
+            @Valid @RequestBody VerifyOtpRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        return limitFailures(httpRequest, request.email(),
+                () -> authService.verifyStudentOtp(request.lookupToken(), request.email(), request.code()));
     }
 
     @PostMapping("/student/google")
-    public AuthService.StudentLoginResponse studentGoogleLogin(@Valid @RequestBody GoogleLoginRequest request) {
-        return authService.verifyStudentGoogle(request.lookupToken(), request.idToken());
+    public AuthService.StudentLoginResponse studentGoogleLogin(
+            @Valid @RequestBody GoogleLoginRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        return limitFailures(httpRequest, null,
+                () -> authService.verifyStudentGoogle(request.lookupToken(), request.idToken()));
+    }
+
+    private <T> T limitFailures(HttpServletRequest req, String identifier, Supplier<T> action) {
+        // getRemoteAddr() reflects X-Forwarded-For only when behind trusted internal proxies (Caddy) via forward-headers-strategy=native
+        String ip = req.getRemoteAddr();
+        rateLimiter.checkAllowed(ip, identifier);
+        try {
+            return action.get();
+        } catch (RuntimeException ex) {
+            rateLimiter.recordAttempt(ip, identifier);
+            throw ex;
+        }
+    }
+
+    private void limitAlways(HttpServletRequest req, String identifier, Runnable action) {
+        String ip = req.getRemoteAddr();
+        rateLimiter.checkAllowed(ip, identifier);
+        rateLimiter.recordAttempt(ip, identifier);
+        action.run();
     }
 
     public record DriverLoginRequest(

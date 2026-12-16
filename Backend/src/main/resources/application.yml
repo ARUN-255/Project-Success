@@ -50,6 +50,10 @@ spring:
                     writetimeout: 5000
 
 app:
+    auth:
+        rate-limit:
+            max-attempts: 10
+            window-seconds: 900
     jwt:
         secret: ${JWT_SECRET}
         expiration-ms: 2592000000
@@ -83,6 +87,9 @@ app:
         timeout-seconds: 10
 
 management:
+    health:
+        mail:
+            enabled: false
     server:
         port: 8081
     endpoints:

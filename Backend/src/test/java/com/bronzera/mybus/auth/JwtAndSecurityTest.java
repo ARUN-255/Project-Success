@@ -52,7 +52,7 @@ class JwtAndSecurityTest extends IntegrationTestBase {
     @Test
     void jwt_tamperedTokenRejected() {
         String token = jwtService.generateToken(42L, "STUDENT", 7L);
-        int lastIdx = token.length() - 1;
+        int lastIdx = token.length() - 6;
         char flipped = token.charAt(lastIdx) == 'a' ? 'b' : 'a';
         String tampered = token.substring(0, lastIdx) + flipped;
 
