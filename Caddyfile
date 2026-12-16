@@ -1,3 +1,10 @@
 api.{$DOMAIN} {
-    reverse_proxy backend:8080
+    handle /healthz {
+        rewrite * /actuator/health
+        reverse_proxy backend:8081
+    }
+
+    handle {
+        reverse_proxy backend:8080
+    }
 }

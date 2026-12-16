@@ -10,6 +10,7 @@ import com.bronzera.mybus.trip.TripRepository;
 
 import jakarta.persistence.EntityManager;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -40,6 +41,7 @@ public class LocationService {
     private final StringRedisTemplate redisTemplate;
     private final EntityManager entityManager;
     private final Clock clock;
+    private final MeterRegistry meterRegistry;
 
     public LocationService(
         LocationRepository locationRepository,
@@ -48,7 +50,8 @@ public class LocationService {
         RouteService routeService,
         StringRedisTemplate redisTemplate,
         EntityManager entityManager,
-        Clock clock
+        Clock clock,
+        MeterRegistry meterRegistry
     ) {
         this.locationRepository = locationRepository;
         this.tripRepository = tripRepository;
@@ -57,15 +60,26 @@ public class LocationService {
         this.redisTemplate = redisTemplate;
         this.entityManager = entityManager;
         this.clock = clock;
+        this.meterRegistry = meterRegistry;
+    }
+
+    private void countPing(LocationPing.PingSource source, String result) {
+        meterRegistry.counter("mybus.location.pings", "source", source.name().toLowerCase(), "result", result).increment();
     }
 
     @Transactional
     public void recordDriverPing(Long tripId, Long driverId, double lat, double lon, Double speedMps, Double accuracy, Long clientTimeMs) {
-        Trip trip = tripRepository.findById(tripId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Trip not found"));
+        Trip trip = tripRepository.findById(tripId).orElse(null);
+        if (trip == null) {
+            countPing(LocationPing.PingSource.DRIVER, "trip_not_found");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Trip not found");
+        }
         if (trip.getDriver() == null || !trip.getDriver().getId().equals(driverId)) {
+            countPing(LocationPing.PingSource.DRIVER, "not_trip_driver");
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not the trip driver");
         }
         if (trip.getStatus() != Trip.TripStatus.RUNNING) {
+            countPing(LocationPing.PingSource.DRIVER, "trip_not_running");
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Trip has already ended");
         }
         processPing(trip, LocationPing.PingSource.DRIVER, driverId, lat, lon, speedMps, accuracy, clientTimeMs);
@@ -75,10 +89,12 @@ public class LocationService {
     public void recordStudentPing(Long routeId, Long studentId, double lat, double lon, Double speedMps, Double accuracy, Long clientTimeMs) {
         Trip trip = tripRepository.findByRouteIdAndStatus(routeId, Trip.TripStatus.RUNNING).orElse(null);
         if (trip == null) {
+            countPing(LocationPing.PingSource.STUDENT, "trip_not_running");
             return;
         }
         Student student = studentRepository.findById(studentId).orElse(null);
         if (student == null || !student.isActive() || !student.isShareLocationAllowed()) {
+            countPing(LocationPing.PingSource.STUDENT, "student_ineligible");
             return;
         }
 
@@ -90,11 +106,13 @@ public class LocationService {
             .getSingleResult();
 
         if (prefCount.longValue() == 0) {
+            countPing(LocationPing.PingSource.STUDENT, "no_route_pref");
             return;
         }
 
         double speedKmh = toKmh(speedMps);
         if (speedKmh < 8.0) {
+            countPing(LocationPing.PingSource.STUDENT, "speed_too_low");
             return;
         }
 
@@ -103,6 +121,7 @@ public class LocationService {
         boolean nearRoute = stops.stream().anyMatch(rs -> distanceMeters(lat, lon, rs.getStop().getLatitude(), rs.getStop().getLongitude()) <= 2000.0);
 
         if (!nearRoute) {
+            countPing(LocationPing.PingSource.STUDENT, "too_far_from_route");
             return;
         }
 
@@ -120,14 +139,17 @@ public class LocationService {
         Long clientTimeMs
     ) {
         if (lat < -90 || lat > 90 || lon < -180 || lon > 180 || (lat == 0.0 && lon == 0.0)) {
+            countPing(source, "invalid_coords");
             return;
         }
 
         if (accuracy != null && accuracy > 100.0) {
+            countPing(source, "low_accuracy");
             return;
         }
 
         if (trip.getStatus() != Trip.TripStatus.RUNNING) {
+            countPing(source, "trip_not_running");
             return;
         }
 
@@ -144,20 +166,24 @@ public class LocationService {
                 long prevTs = Long.parseLong((String) current.get("ts"));
 
                 if (clientTimeMs != null && clientTimeMs < nowMs - 15_000L) {
+                    countPing(source, "stale_client_time");
                     return;
                 }
 
                 double distMeters = distanceMeters(prevLat, prevLon, lat, lon);
                 if (source == LocationPing.PingSource.STUDENT && distMeters > 300.0) {
+                    countPing(source, "student_jump_too_far");
                     return;
                 }
 
                 double dtSeconds = Math.max(0.0, (nowMs - prevTs) / 1000.0);
                 if (distMeters > 50.0 + 33.0 * dtSeconds) {
+                    countPing(source, "unrealistic_speed");
                     return;
                 }
 
                 if (!shouldReplaceLive(current, source, accuracy, nowMs, prevTs)) {
+                    countPing(source, "superseded_by_better_source");
                     return;
                 }
             }
@@ -191,6 +217,7 @@ public class LocationService {
             locationRepository.save(ping);
         }
 
+        countPing(source, "accepted");
         checkStopArrival(trip, lat, lon);
     }
 

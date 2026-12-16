@@ -16,6 +16,8 @@ public interface TripRepository extends JpaRepository<Trip, Long> {
 
     List<Trip> findByStatus(Trip.TripStatus status);
 
+    long countByStatus(Trip.TripStatus status);
+
     @Query("SELECT t FROM Trip t JOIN FETCH t.route r JOIN FETCH r.bus WHERE t.status = :status")
     List<Trip> findByStatusWithRouteAndBus(@Param("status") Trip.TripStatus status);
 

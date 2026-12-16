@@ -47,3 +47,19 @@ app:
     ors-api-key: test-ors-key
     max-waypoints: 50
     timeout-seconds: 10
+
+management:
+  server:
+    port: 8081
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus,metrics
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: mybus

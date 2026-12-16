@@ -11,6 +11,8 @@ import com.bronzera.mybus.schedule.RunSchedule;
 import com.bronzera.mybus.schedule.ScheduleRepository;
 import com.bronzera.mybus.schedule.ScheduleService;
 
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -39,6 +41,7 @@ public class TripService {
     private final ScheduleService scheduleService;
     private final StringRedisTemplate redisTemplate;
     private final Clock clock;
+    private final MeterRegistry meterRegistry;
 
     public TripService(
         TripRepository tripRepository,
@@ -48,7 +51,8 @@ public class TripService {
         ScheduleService scheduleService,
         StringRedisTemplate redisTemplate,
         AlertRepository alertRepository,
-        Clock clock
+        Clock clock,
+        MeterRegistry meterRegistry
     ) {
         this.tripRepository = tripRepository;
         this.routeRepository = routeRepository;
@@ -58,6 +62,10 @@ public class TripService {
         this.redisTemplate = redisTemplate;
         this.alertRepository = alertRepository;
         this.clock = clock;
+        this.meterRegistry = meterRegistry;
+        Gauge.builder("mybus.trips.active", tripRepository, r -> r.countByStatus(Trip.TripStatus.RUNNING))
+                .description("Number of currently running trips")
+                .register(meterRegistry);
     }
 
     @Transactional
@@ -113,6 +121,7 @@ public class TripService {
 
         try {
             Trip saved = tripRepository.saveAndFlush(trip);
+            meterRegistry.counter("mybus.trips.started", "reason", "driver").increment();
             alertRepository.resolveBusNotRunning(routeId, today, tripType, Alert.AlertType.BUS_NOT_RUNNING);
             return TripResponse.from(saved);
         } catch (DataIntegrityViolationException e) {
@@ -141,12 +150,18 @@ public class TripService {
         trip.setEndedAt(OffsetDateTime.now(clock));
         trip.setEndedBy(isAdmin ? Trip.EndedBy.ADMIN : Trip.EndedBy.DRIVER);
         Trip saved = tripRepository.save(trip);
+        meterRegistry.counter("mybus.trips.ended", "reason", isAdmin ? "admin" : "driver").increment();
         deleteRedisLive(tripId);
         return TripResponse.from(saved);
     }
 
     @Transactional
     public void autoEndTrip(Long tripId) {
+        autoEndTrip(tripId, "auto");
+    }
+
+    @Transactional
+    public void autoEndTrip(Long tripId, String reason) {
         Trip trip = tripRepository.findById(tripId).orElse(null);
         if (trip == null || trip.getStatus() != Trip.TripStatus.RUNNING) {
             return;
@@ -155,6 +170,7 @@ public class TripService {
         trip.setEndedAt(OffsetDateTime.now(clock));
         trip.setEndedBy(Trip.EndedBy.AUTO);
         tripRepository.save(trip);
+        meterRegistry.counter("mybus.trips.ended", "reason", reason).increment();
         deleteRedisLive(tripId);
 
         LocalDate today = LocalDate.now(clock);

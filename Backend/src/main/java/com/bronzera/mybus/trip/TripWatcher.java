@@ -72,7 +72,7 @@ public class TripWatcher {
             try {
                 if (trip.getStartedAt() != null && trip.getStartedAt().isBefore(todayStart)) {
                     log.info("Auto-ending trip {} reason=started_before_today", trip.getId());
-                    tripService.autoEndTrip(trip.getId());
+                    tripService.autoEndTrip(trip.getId(), "started_before_today");
                     continue;
                 }
 
@@ -93,7 +93,7 @@ public class TripWatcher {
 
                     if (nowDateTime.isAfter(hardCapAt)) {
                         log.info("Auto-ending trip {} reason=hard_cap", trip.getId());
-                        tripService.autoEndTrip(trip.getId());
+                        tripService.autoEndTrip(trip.getId(), "auto_hard_cap");
                         continue;
                     }
 
@@ -118,7 +118,7 @@ public class TripWatcher {
 
                         if (shouldEnd) {
                             log.info("Auto-ending trip {} reason={}", trip.getId(), reason);
-                            tripService.autoEndTrip(trip.getId());
+                            tripService.autoEndTrip(trip.getId(), "auto_" + reason);
                         }
                     }
                 }
