@@ -39,17 +39,20 @@ public class RouteSeedRunner implements CommandLineRunner {
     private final RoutePathService routePathService;
     private final RouteService routeService;
     private final PasswordEncoder passwordEncoder;
+    private final TestDataCleanupService cleanupService;
 
     public RouteSeedRunner(
         JdbcTemplate jdbcTemplate,
         RoutePathService routePathService,
         RouteService routeService,
-        PasswordEncoder passwordEncoder
+        PasswordEncoder passwordEncoder,
+        TestDataCleanupService cleanupService
     ) {
         this.jdbcTemplate = jdbcTemplate;
         this.routePathService = routePathService;
         this.routeService = routeService;
         this.passwordEncoder = passwordEncoder;
+        this.cleanupService = cleanupService;
     }
 
     @Override
@@ -58,6 +61,11 @@ public class RouteSeedRunner implements CommandLineRunner {
         boolean generatePaths = false;
         boolean retimeDemo = false;
         String startArg = "now+2m";
+        boolean cleanupTestData = false;
+        String collegesArg = "";
+        boolean confirmCleanup = false;
+        boolean forceCleanup = false;
+        boolean includeDemo = false;
 
         for (String arg : args) {
             if (arg.startsWith("--csv=")) {
@@ -68,7 +76,30 @@ public class RouteSeedRunner implements CommandLineRunner {
                 retimeDemo = true;
             } else if (arg.startsWith("--start=")) {
                 startArg = arg.substring("--start=".length());
+            } else if ("--cleanup-test-data".equals(arg)) {
+                cleanupTestData = true;
+            } else if (arg.startsWith("--colleges=")) {
+                collegesArg = arg.substring("--colleges=".length());
+            } else if ("--confirm".equals(arg)) {
+                confirmCleanup = true;
+            } else if ("--force".equals(arg)) {
+                forceCleanup = true;
+            } else if ("--include-demo".equals(arg)) {
+                includeDemo = true;
             }
+        }
+
+        if (cleanupTestData) {
+            List<String> collegeNames = List.of(collegesArg.split(",")).stream()
+                    .map(String::trim)
+                    .filter(s -> !s.isEmpty())
+                    .toList();
+            if (collegeNames.isEmpty()) {
+                log.error("[CLEANUP] Provide at least one college name via --colleges="Name 1,Name 2"");
+                return;
+            }
+            cleanupService.cleanup(collegeNames, confirmCleanup, forceCleanup, includeDemo);
+            return;
         }
 
         ensureDemoCollegeAndUsers();
