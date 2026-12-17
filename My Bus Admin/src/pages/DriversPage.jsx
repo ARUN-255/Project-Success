@@ -323,7 +323,7 @@ export default function DriversPage() {
       label: 'Actions',
       align: 'right',
       render: (driver) => (
-        <div className="flex items-center justify-end gap-3">
+        <div className="flex items-center justify-end gap-2.5 whitespace-nowrap">
           <button
             type="button"
             onClick={() => openResetModal(driver)}

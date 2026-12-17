@@ -416,7 +416,7 @@ export default function StudentsPage() {
       label: 'Actions',
       align: 'right',
       render: (student) => (
-        <div className="flex items-center justify-end gap-3 flex-wrap">
+        <div className="flex items-center justify-end gap-2.5 whitespace-nowrap">
           <button
             type="button"
             onClick={() => handleViewRoutePref(student)}
