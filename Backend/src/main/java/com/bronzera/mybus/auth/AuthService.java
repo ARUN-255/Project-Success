@@ -449,7 +449,7 @@ public class AuthService {
                 throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Could not send email");
             }
         } else if (env.acceptsProfiles(Profiles.of("local"))) {
-            log.info("[LOCAL OTP] Mail not configured; OTP generated");
+            log.info("[LOCAL OTP] {}", code);
         } else {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Email service is not configured");
         }
