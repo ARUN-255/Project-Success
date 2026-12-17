@@ -126,7 +126,8 @@ export async function apiRequest(path, { method = 'GET', body, auth = true } = {
   const url = `${baseUrl}${path}`
   const headers = {}
 
-  if (body !== undefined) {
+  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData
+  if (body !== undefined && !isFormData) {
     headers['Content-Type'] = 'application/json'
   }
 
@@ -147,7 +148,7 @@ export async function apiRequest(path, { method = 'GET', body, auth = true } = {
     response = await fetch(url, {
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body !== undefined ? (isFormData ? body : JSON.stringify(body)) : undefined,
     })
   } catch {
     throw new ApiError('Unable to reach the server. Check your connection and try again.', { status: 0 })
@@ -221,4 +222,126 @@ export async function setBusActive(id, active) {
   return apiRequest(`/api/v1/buses/${id}/active?${params.toString()}`, {
     method: 'PATCH',
   })
+}
+
+// --- Drivers ---
+
+export async function listDrivers({ collegeId, page = 0, size = 20 } = {}) {
+  const params = new URLSearchParams()
+  params.set('page', String(page))
+  params.set('size', String(size))
+  if (collegeId !== undefined && collegeId !== null && collegeId !== '') {
+    params.set('collegeId', String(collegeId))
+  }
+  return apiRequest(`/api/v1/drivers?${params.toString()}`)
+}
+
+export async function createDriver({ collegeId, email, name, loginId, password, dob }) {
+  const payload = {
+    email: email.trim(),
+    name: name.trim(),
+  }
+  if (collegeId !== undefined && collegeId !== null && collegeId !== '') {
+    payload.collegeId = Number(collegeId)
+  }
+  if (loginId && loginId.trim()) {
+    payload.loginId = loginId.trim()
+  }
+  if (password && password.trim()) {
+    payload.password = password
+  }
+  if (dob && dob.trim()) {
+    payload.dob = dob.trim()
+  }
+  return apiRequest('/api/v1/drivers', {
+    method: 'POST',
+    body: payload,
+  })
+}
+
+export async function resetDriverPassword(id, newPassword) {
+  return apiRequest(`/api/v1/drivers/${id}/reset-password`, {
+    method: 'POST',
+    body: { newPassword },
+  })
+}
+
+export async function setDriverActive(id, active) {
+  const params = new URLSearchParams({ active: String(Boolean(active)) })
+  return apiRequest(`/api/v1/drivers/${id}/active?${params.toString()}`, {
+    method: 'PATCH',
+  })
+}
+
+// --- Students ---
+
+export async function listStudents({ collegeId, department, page = 0, size = 20 } = {}) {
+  const params = new URLSearchParams()
+  params.set('page', String(page))
+  params.set('size', String(size))
+  if (collegeId !== undefined && collegeId !== null && collegeId !== '') {
+    params.set('collegeId', String(collegeId))
+  }
+  if (department && department.trim()) {
+    params.set('department', department.trim())
+  }
+  return apiRequest(`/api/v1/students?${params.toString()}`)
+}
+
+export async function createStudent({ collegeId, regNo, name, address, department, year, dob }) {
+  const payload = {
+    regNo: regNo.trim(),
+    name: name.trim(),
+    department: department.trim(),
+    year: Number(year),
+    dob: dob.trim(),
+  }
+  if (collegeId !== undefined && collegeId !== null && collegeId !== '') {
+    payload.collegeId = Number(collegeId)
+  }
+  if (address && address.trim()) {
+    payload.address = address.trim()
+  }
+  return apiRequest('/api/v1/students', {
+    method: 'POST',
+    body: payload,
+  })
+}
+
+export async function uploadStudentsCsv(file, { collegeId, dryRun = false } = {}) {
+  const formData = new FormData()
+  formData.append('file', file)
+  const params = new URLSearchParams()
+  params.set('dryRun', String(Boolean(dryRun)))
+  if (collegeId !== undefined && collegeId !== null && collegeId !== '') {
+    params.set('collegeId', String(collegeId))
+  }
+  return apiRequest(`/api/v1/students/upload?${params.toString()}`, {
+    method: 'POST',
+    body: formData,
+  })
+}
+
+export async function setStudentActive(id, active) {
+  const params = new URLSearchParams({ active: String(Boolean(active)) })
+  return apiRequest(`/api/v1/students/${id}/active?${params.toString()}`, {
+    method: 'PATCH',
+  })
+}
+
+export async function resetStudentRegistration(id) {
+  return apiRequest(`/api/v1/students/${id}/reset`, {
+    method: 'POST',
+  })
+}
+
+export async function setStudentShareLocation(id, allowed) {
+  const params = new URLSearchParams({ allowed: String(Boolean(allowed)) })
+  return apiRequest(`/api/v1/students/${id}/share-location?${params.toString()}`, {
+    method: 'PATCH',
+  })
+}
+
+export async function getStudentRoutePref(id) {
+  return apiRequest(`/api/v1/students/${id}/route-pref`)
 }
