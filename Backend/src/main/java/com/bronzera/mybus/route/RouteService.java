@@ -57,6 +57,11 @@ public class RouteService {
         return routeRepository.findByBusCollegeIdAndActiveTrue(collegeId);
     }
 
+    @Transactional(readOnly = true)
+    public List<Route> listAllRoutesByCollege(Long collegeId) {
+        return routeRepository.findByBusCollegeId(collegeId);
+    }
+
     @Transactional
     public Stop createStop(Long collegeId, String name, Double latitude, Double longitude) {
         if (name == null || name.isBlank() || latitude == null || longitude == null) {
@@ -159,6 +164,220 @@ public class RouteService {
         return route;
     }
 
+    @Transactional
+    public ReplaceStopsResult replaceTripStops(
+        Long routeId,
+        Trip.TripType tripType,
+        List<TripStopInput> stops,
+        AuthUser user
+    ) {
+        if (tripType == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "tripType is required (MORNING or EVENING)");
+        }
+        if (stops == null || stops.size() < 2) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "At least 2 stops are required");
+        }
+
+        Route route = routeRepository.findById(routeId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Route not found"));
+        Long collegeId = route.getBus().getCollege().getId();
+        user.assertCollegeAccess(collegeId);
+
+        long runningTrips = ((Number) entityManager.createNativeQuery(
+                        "SELECT COUNT(*) FROM trip WHERE route_id = :routeId AND status = 'RUNNING'")
+                .setParameter("routeId", routeId)
+                .getSingleResult()).longValue();
+        if (runningTrips > 0) {
+            throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "Cannot edit stops while this route has a running trip"
+            );
+        }
+
+        Set<Long> seenStopIds = new HashSet<>();
+        LocalTime prevTime = null;
+        List<Stop> resolvedStops = new ArrayList<>(stops.size());
+        List<Long> newStopIds = new ArrayList<>(stops.size());
+
+        for (TripStopInput item : stops) {
+            if (item == null || item.stopId() == null || item.time() == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Each stop needs stopId and time");
+            }
+            if (!seenStopIds.add(item.stopId())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Duplicate stop on route: " + item.stopId());
+            }
+            if (prevTime != null && !item.time().isAfter(prevTime)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Stop times must be strictly increasing");
+            }
+            prevTime = item.time();
+
+            Stop stop = entityManager.find(Stop.class, item.stopId());
+            if (stop == null) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Stop not found: " + item.stopId());
+            }
+            if (!stop.getCollege().getId().equals(collegeId)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Stop does not belong to the route's college");
+            }
+            resolvedStops.add(stop);
+            newStopIds.add(stop.getId());
+        }
+
+        entityManager.createQuery(
+                        "DELETE FROM RouteStop rs WHERE rs.route.id = :routeId AND rs.tripType = :tripType")
+                .setParameter("routeId", routeId)
+                .setParameter("tripType", tripType)
+                .executeUpdate();
+        entityManager.flush();
+
+        List<RouteStop> savedStops = new ArrayList<>(stops.size());
+        for (int i = 0; i < stops.size(); i++) {
+            TripStopInput item = stops.get(i);
+            RouteStop rs = new RouteStop();
+            rs.setRoute(route);
+            rs.setStop(resolvedStops.get(i));
+            rs.setTripType(tripType);
+            rs.setSequenceOrder(i + 1);
+            // Keep both NOT NULL columns valid and consistent with the trip's scheduled time.
+            rs.setMorningTime(item.time());
+            rs.setEveningTime(item.time());
+            rs.setDistanceAlongPathM(null);
+            entityManager.persist(rs);
+            savedStops.add(rs);
+        }
+
+        entityManager.createNativeQuery(
+                        "DELETE FROM route_path WHERE route_id = :routeId AND trip_type = :tripType")
+                .setParameter("routeId", routeId)
+                .setParameter("tripType", tripType.name())
+                .executeUpdate();
+
+        int affectedStudents = entityManager.createNativeQuery(
+                        "DELETE FROM student_route_pref WHERE route_id = :routeId AND trip_type = :tripType AND stop_id NOT IN (:stopIds)")
+                .setParameter("routeId", routeId)
+                .setParameter("tripType", tripType.name())
+                .setParameter("stopIds", newStopIds)
+                .executeUpdate();
+
+        evictRouteStopsCache(routeId);
+        evictRoutePathCache(routeId, tripType);
+        return new ReplaceStopsResult(routeId, tripType, savedStops, affectedStudents);
+    }
+
+    @Transactional
+    public Route updateRoute(Long routeId, String name, Boolean active, AuthUser user) {
+        Route route = routeRepository.findById(routeId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Route not found"));
+        user.assertCollegeAccess(route.getBus().getCollege().getId());
+
+        if (name != null) {
+            if (name.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Route name must not be blank");
+            }
+            if (name.trim().length() > 200) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Route name must be 200 characters or fewer");
+            }
+            route.setName(name.trim());
+        }
+        if (active != null) {
+            route.setActive(active);
+        }
+
+        Route saved = routeRepository.save(route);
+        evictRouteStopsCache(routeId);
+        return saved;
+    }
+
+    @Transactional
+    public Stop updateStop(Long stopId, String name, Double latitude, Double longitude, AuthUser user) {
+        Stop stop = entityManager.find(Stop.class, stopId);
+        if (stop == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Stop not found");
+        }
+        user.assertCollegeAccess(stop.getCollege().getId());
+
+        if (name != null) {
+            if (name.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Stop name must not be blank");
+            }
+            if (name.trim().length() > 200) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Stop name must be 200 characters or fewer");
+            }
+            stop.setName(name.trim());
+        }
+
+        boolean positionChanged = false;
+        if (latitude != null) {
+            if (latitude < -90.0 || latitude > 90.0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Latitude must be between -90 and 90");
+            }
+            if (Double.compare(stop.getLatitude(), latitude) != 0) {
+                stop.setLatitude(latitude);
+                positionChanged = true;
+            }
+        }
+        if (longitude != null) {
+            if (longitude < -180.0 || longitude > 180.0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Longitude must be between -180 and 180");
+            }
+            if (Double.compare(stop.getLongitude(), longitude) != 0) {
+                stop.setLongitude(longitude);
+                positionChanged = true;
+            }
+        }
+
+        entityManager.merge(stop);
+
+        List<Long> affectedRouteIds = entityManager.createQuery(
+                        "SELECT DISTINCT rs.route.id FROM RouteStop rs WHERE rs.stop.id = :stopId", Long.class)
+                .setParameter("stopId", stopId)
+                .getResultList();
+
+        if (!affectedRouteIds.isEmpty()) {
+            if (positionChanged) {
+                entityManager.createNativeQuery(
+                                "DELETE FROM route_path WHERE route_id IN (:routeIds)")
+                        .setParameter("routeIds", affectedRouteIds)
+                        .executeUpdate();
+                entityManager.createNativeQuery(
+                                "UPDATE route_stop SET distance_along_path_m = NULL WHERE route_id IN (:routeIds)")
+                        .setParameter("routeIds", affectedRouteIds)
+                        .executeUpdate();
+            }
+            for (Long routeId : affectedRouteIds) {
+                evictRouteStopsCache(routeId);
+                if (positionChanged) {
+                    evictRoutePathCache(routeId, Trip.TripType.MORNING);
+                    evictRoutePathCache(routeId, Trip.TripType.EVENING);
+                }
+            }
+        }
+
+        return stop;
+    }
+
+    @Transactional
+    public void deleteStop(Long stopId, AuthUser user) {
+        Stop stop = entityManager.find(Stop.class, stopId);
+        if (stop == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Stop not found");
+        }
+        user.assertCollegeAccess(stop.getCollege().getId());
+
+        List<String> routeNames = entityManager.createQuery(
+                        "SELECT DISTINCT r.name FROM RouteStop rs JOIN rs.route r WHERE rs.stop.id = :stopId ORDER BY r.name",
+                        String.class)
+                .setParameter("stopId", stopId)
+                .getResultList();
+        if (!routeNames.isEmpty()) {
+            throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "Stop is used by routes: " + String.join(", ", routeNames)
+            );
+        }
+
+        entityManager.remove(stop);
+    }
+
     @Transactional(readOnly = true)
     public List<RouteStop> getRouteStops(Long routeId, boolean eveningOrder, AuthUser user) {
         return getRouteStops(routeId, eveningOrder ? Trip.TripType.EVENING : Trip.TripType.MORNING, user);
@@ -244,6 +463,14 @@ public class RouteService {
         }
     }
 
+    public void evictRoutePathCache(Long routeId, Trip.TripType tripType) {
+        try {
+            redisTemplate.delete("route:" + routeId + ":path:" + tripType.name());
+        } catch (Exception e) {
+            log.debug("Redis path evict failed for route {} {}: {}", routeId, tripType, e.getMessage());
+        }
+    }
+
     private String serializeStops(List<RouteStop> stops) {
         StringBuilder sb = new StringBuilder();
         for (RouteStop rs : stops) {
@@ -287,5 +514,17 @@ public class RouteService {
         @NotNull Long stopId,
         @NotNull LocalTime morningTime,
         @NotNull LocalTime eveningTime
+    ) {}
+
+    public record TripStopInput(
+        @NotNull Long stopId,
+        @NotNull LocalTime time
+    ) {}
+
+    public record ReplaceStopsResult(
+        Long routeId,
+        Trip.TripType tripType,
+        List<RouteStop> stops,
+        int affectedStudents
     ) {}
 }

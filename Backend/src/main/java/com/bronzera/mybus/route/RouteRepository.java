@@ -5,5 +5,6 @@ import java.util.List;
 
 public interface RouteRepository extends JpaRepository<Route, Long> {
     List<Route> findByBusCollegeIdAndActiveTrue(Long collegeId);
+    List<Route> findByBusCollegeId(Long collegeId);
     List<Route> findByBusIdAndActiveTrue(Long busId);
 }

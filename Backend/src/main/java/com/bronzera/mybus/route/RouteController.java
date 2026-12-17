@@ -37,10 +37,14 @@ public class RouteController {
     @GetMapping
     public List<RouteResponse> listRoutes(
         @AuthenticationPrincipal AuthUser user,
-        @RequestParam(required = false) Long collegeId
+        @RequestParam(required = false) Long collegeId,
+        @RequestParam(defaultValue = "false") boolean includeInactive
     ) {
         Long targetCollegeId = user.resolveCollege(collegeId);
-        return routeService.listRoutesByCollege(targetCollegeId).stream()
+        List<Route> routes = (includeInactive && user.isAdminOrOwner())
+                ? routeService.listAllRoutesByCollege(targetCollegeId)
+                : routeService.listRoutesByCollege(targetCollegeId);
+        return routes.stream()
                 .map(RouteResponse::from)
                 .toList();
     }
@@ -52,6 +56,16 @@ public class RouteController {
     ) {
         Route route = routeService.createRoute(request.busId(), request.name(), request.stops(), user);
         return ResponseEntity.status(HttpStatus.CREATED).body(RouteResponse.from(route));
+    }
+
+    @PatchMapping("/{routeId}")
+    public RouteResponse updateRoute(
+        @PathVariable Long routeId,
+        @Valid @RequestBody UpdateRouteRequest request,
+        @AuthenticationPrincipal AuthUser user
+    ) {
+        Route route = routeService.updateRoute(routeId, request.name(), request.active(), user);
+        return RouteResponse.from(route);
     }
 
     @GetMapping("/{routeId}/stops")
@@ -67,6 +81,30 @@ public class RouteController {
         return routeService.getRouteStops(routeId, effectiveTrip, user).stream()
                 .map(RouteStopResponse::from)
                 .toList();
+    }
+
+    @PutMapping("/{routeId}/stops")
+    public ReplaceStopsResponse replaceTripStops(
+        @PathVariable Long routeId,
+        @RequestParam(defaultValue = "false") boolean regeneratePath,
+        @Valid @RequestBody ReplaceStopsRequest request,
+        @AuthenticationPrincipal AuthUser user
+    ) {
+        RouteService.ReplaceStopsResult result = routeService.replaceTripStops(
+            routeId,
+            request.tripType(),
+            request.stops(),
+            user
+        );
+        if (regeneratePath) {
+            routePathService.generateForAdmin(routeId, request.tripType().name(), user);
+        }
+        return new ReplaceStopsResponse(
+            result.routeId(),
+            result.tripType(),
+            result.stops().stream().map(RouteStopResponse::from).toList(),
+            result.affectedStudents()
+        );
     }
 
     @GetMapping("/{routeId}/path")
@@ -107,6 +145,31 @@ public class RouteController {
         return ResponseEntity.status(HttpStatus.CREATED).body(StopResponse.from(stop));
     }
 
+    @PatchMapping("/stops/{stopId}")
+    public StopResponse updateStop(
+        @PathVariable Long stopId,
+        @Valid @RequestBody UpdateStopRequest request,
+        @AuthenticationPrincipal AuthUser user
+    ) {
+        Stop stop = routeService.updateStop(
+            stopId,
+            request.name(),
+            request.latitude(),
+            request.longitude(),
+            user
+        );
+        return StopResponse.from(stop);
+    }
+
+    @DeleteMapping("/stops/{stopId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteStop(
+        @PathVariable Long stopId,
+        @AuthenticationPrincipal AuthUser user
+    ) {
+        routeService.deleteStop(stopId, user);
+    }
+
     public record CreateStopRequest(
         Long collegeId,
         @NotBlank @Size(max = 200) String name,
@@ -114,10 +177,33 @@ public class RouteController {
         @NotNull @DecimalMin("-180.0") @DecimalMax("180.0") Double longitude
     ) {}
 
+    public record UpdateStopRequest(
+        @Size(max = 200) String name,
+        @DecimalMin("-90.0") @DecimalMax("90.0") Double latitude,
+        @DecimalMin("-180.0") @DecimalMax("180.0") Double longitude
+    ) {}
+
     public record CreateRouteRequest(
         @NotNull Long busId,
         @NotBlank @Size(max = 200) String name,
         @NotEmpty List<RouteService.@Valid StopTimeInput> stops
+    ) {}
+
+    public record UpdateRouteRequest(
+        @Size(max = 200) String name,
+        Boolean active
+    ) {}
+
+    public record ReplaceStopsRequest(
+        @NotNull Trip.TripType tripType,
+        @NotEmpty @Valid List<RouteService.TripStopInput> stops
+    ) {}
+
+    public record ReplaceStopsResponse(
+        Long routeId,
+        Trip.TripType tripType,
+        List<RouteStopResponse> stops,
+        int affectedStudents
     ) {}
 
     public record RouteResponse(Long id, Long busId, String name, boolean active) {
