@@ -345,3 +345,109 @@ export async function setStudentShareLocation(id, allowed) {
 export async function getStudentRoutePref(id) {
   return apiRequest(`/api/v1/students/${id}/route-pref`)
 }
+
+// --- Routes, Stops & Paths ---
+
+export async function listRoutes({ includeInactive = true, collegeId } = {}) {
+  const params = new URLSearchParams()
+  params.set('includeInactive', String(Boolean(includeInactive)))
+  if (collegeId !== undefined && collegeId !== null && collegeId !== '') {
+    params.set('collegeId', String(collegeId))
+  }
+  return apiRequest(`/api/v1/routes?${params.toString()}`)
+}
+
+export async function createRoute({ busId, name, stops }) {
+  return apiRequest('/api/v1/routes', {
+    method: 'POST',
+    body: {
+      busId: Number(busId),
+      name: name.trim(),
+      stops,
+    },
+  })
+}
+
+export async function updateRoute(routeId, { name, active }) {
+  const body = {}
+  if (name !== undefined) body.name = name.trim()
+  if (active !== undefined) body.active = Boolean(active)
+  return apiRequest(`/api/v1/routes/${routeId}`, {
+    method: 'PATCH',
+    body,
+  })
+}
+
+export async function getRouteStops(routeId, tripType = 'MORNING') {
+  const params = new URLSearchParams({ trip: tripType })
+  return apiRequest(`/api/v1/routes/${routeId}/stops?${params.toString()}`)
+}
+
+export async function replaceRouteStops(routeId, { tripType, stops, regeneratePath = false }) {
+  const params = new URLSearchParams()
+  if (regeneratePath) params.set('regeneratePath', 'true')
+  const qs = params.toString() ? `?${params.toString()}` : ''
+  return apiRequest(`/api/v1/routes/${routeId}/stops${qs}`, {
+    method: 'PUT',
+    body: {
+      tripType,
+      stops: stops.map((s) => ({
+        stopId: Number(s.stopId),
+        time: s.time,
+      })),
+    },
+  })
+}
+
+export async function getRoutePath(routeId, tripType = 'MORNING') {
+  const params = new URLSearchParams({ trip: tripType })
+  return apiRequest(`/api/v1/routes/${routeId}/path?${params.toString()}`)
+}
+
+export async function generateRoutePath(routeId, trip = 'BOTH') {
+  const params = new URLSearchParams({ trip })
+  return apiRequest(`/api/v1/admin/routes/${routeId}/path/generate?${params.toString()}`, {
+    method: 'POST',
+  })
+}
+
+export async function listCollegeStops({ collegeId } = {}) {
+  const params = new URLSearchParams()
+  if (collegeId !== undefined && collegeId !== null && collegeId !== '') {
+    params.set('collegeId', String(collegeId))
+  }
+  const qs = params.toString() ? `?${params.toString()}` : ''
+  return apiRequest(`/api/v1/routes/stops${qs}`)
+}
+
+export async function createStop({ collegeId, name, latitude, longitude }) {
+  const body = {
+    name: name.trim(),
+    latitude: Number(latitude),
+    longitude: Number(longitude),
+  }
+  if (collegeId !== undefined && collegeId !== null && collegeId !== '') {
+    body.collegeId = Number(collegeId)
+  }
+  return apiRequest('/api/v1/routes/stops', {
+    method: 'POST',
+    body,
+  })
+}
+
+export async function updateStop(stopId, { name, latitude, longitude }) {
+  const body = {}
+  if (name !== undefined) body.name = name.trim()
+  if (latitude !== undefined) body.latitude = Number(latitude)
+  if (longitude !== undefined) body.longitude = Number(longitude)
+  return apiRequest(`/api/v1/routes/stops/${stopId}`, {
+    method: 'PATCH',
+    body,
+  })
+}
+
+export async function deleteStop(stopId) {
+  return apiRequest(`/api/v1/routes/stops/${stopId}`, {
+    method: 'DELETE',
+  })
+}

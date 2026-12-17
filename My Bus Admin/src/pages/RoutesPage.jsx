@@ -1,8 +1,895 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import DataTable from '../components/DataTable'
+import RouteMap from '../components/RouteMap'
+import Badge from '../components/ui/Badge'
+import Button from '../components/ui/Button'
+import Input from '../components/ui/Input'
+import Modal from '../components/ui/Modal'
+import { useToast } from '../components/ui/toastContextValue'
+import { useAuth } from '../context/authContextValue'
+import {
+  createRoute,
+  createStop,
+  generateRoutePath,
+  getRoutePath,
+  getRouteStops,
+  listBuses,
+  listColleges,
+  listCollegeStops,
+  listRoutes,
+  replaceRouteStops,
+  updateRoute,
+  updateStop,
+} from '../services/api'
+import { toHHMM, validateTripStops } from '../utils/routeValidation'
+
+function normalizeStopsForEditor(rawStops, tripType) {
+  return (Array.isArray(rawStops) ? rawStops : []).map((s) => ({
+    stopId: s.stopId,
+    stopName: s.stopName,
+    latitude: Number(s.latitude),
+    longitude: Number(s.longitude),
+    time: toHHMM(tripType === 'MORNING' ? s.morningTime : s.eveningTime),
+  }))
+}
+
 export default function RoutesPage() {
+  const { session } = useAuth()
+  const toast = useToast()
+  const isOwnerWithoutCollege = session?.role === 'OWNER' && !session?.collegeId
+
+  const [colleges, setColleges] = useState([])
+  const [selectedCollegeId, setSelectedCollegeId] = useState(
+    session?.collegeId ? String(session.collegeId) : ''
+  )
+
+  const [routes, setRoutes] = useState([])
+  const [buses, setBuses] = useState([])
+  const [collegeStops, setCollegeStops] = useState([])
+  const [routeMetaMap, setRouteMetaMap] = useState({})
+  const [loading, setLoading] = useState(!isOwnerWithoutCollege)
+  const [error, setError] = useState(null)
+  const [reloadTick, setReloadTick] = useState(0)
+
+  const [newRouteOpen, setNewRouteOpen] = useState(false)
+  const [newRouteName, setNewRouteName] = useState('')
+  const [newRouteBusId, setNewRouteBusId] = useState('')
+  const [newRouteStop1, setNewRouteStop1] = useState('')
+  const [newRouteStop2, setNewRouteStop2] = useState('')
+  const [newRouteError, setNewRouteError] = useState('')
+  const [newRouteSubmitting, setNewRouteSubmitting] = useState(false)
+
+  // Editor state
+  const [editingRoute, setEditingRoute] = useState(null)
+  const [activeTrip, setActiveTrip] = useState('MORNING')
+  const [editorStops, setEditorStops] = useState({ MORNING: [], EVENING: [] })
+  const [editorPaths, setEditorPaths] = useState({ MORNING: '', EVENING: '' })
+  const [dirtyTrips, setDirtyTrips] = useState({ MORNING: false, EVENING: false })
+  const [editorLoading, setEditorLoading] = useState(false)
+  const [savingTrip, setSavingTrip] = useState(false)
+  const [generatingPath, setGeneratingPath] = useState(false)
+  const [editorBannerError, setEditorBannerError] = useState('')
+  const [justSavedTrip, setJustSavedTrip] = useState(false)
+  const [dragIndex, setDragIndex] = useState(null)
+
+  const [stopSearch, setStopSearch] = useState('')
+  const [addStopModal, setAddStopModal] = useState(null) // { lat, lng }
+  const [newStopName, setNewStopName] = useState('')
+  const [renameStopTarget, setRenameStopTarget] = useState(null)
+  const [renameStopValue, setRenameStopValue] = useState('')
+
+  const hasUnsavedChanges = dirtyTrips.MORNING || dirtyTrips.EVENING
+
+  useEffect(() => {
+    const handleBeforeUnload = (event) => {
+      if (hasUnsavedChanges) {
+        event.preventDefault()
+        event.returnValue = ''
+      }
+    }
+    window.addEventListener('beforeunload', handleBeforeUnload)
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload)
+  }, [hasUnsavedChanges])
+
+  useEffect(() => {
+    if (!isOwnerWithoutCollege) return undefined
+    let cancelled = false
+    listColleges()
+      .then((items) => {
+        if (cancelled || !Array.isArray(items)) return
+        setColleges(items)
+        if (items.length > 0) {
+          setSelectedCollegeId((prev) => prev || String(items[0].id))
+        }
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [isOwnerWithoutCollege])
+
+  useEffect(() => {
+    if (isOwnerWithoutCollege && !selectedCollegeId) return undefined
+    let cancelled = false
+    const collegeArg = isOwnerWithoutCollege ? selectedCollegeId : undefined
+
+    Promise.all([
+      listRoutes({ includeInactive: true, collegeId: collegeArg }),
+      listBuses({ includeInactive: true, collegeId: collegeArg }),
+      listCollegeStops({ collegeId: collegeArg }),
+    ])
+      .then(async ([routesData, busesData, stopsData]) => {
+        if (cancelled) return
+        const rList = Array.isArray(routesData) ? routesData : []
+        const bList = Array.isArray(busesData) ? busesData : []
+        const sList = Array.isArray(stopsData) ? stopsData : []
+        setRoutes(rList)
+        setBuses(bList)
+        setCollegeStops(sList)
+        setError(null)
+
+        const metaEntries = await Promise.all(
+          rList.map(async (r) => {
+            const [mStops, eStops, mPath, ePath] = await Promise.all([
+              getRouteStops(r.id, 'MORNING').catch(() => []),
+              getRouteStops(r.id, 'EVENING').catch(() => []),
+              getRoutePath(r.id, 'MORNING').catch(() => null),
+              getRoutePath(r.id, 'EVENING').catch(() => null),
+            ])
+            return [
+              r.id,
+              {
+                morningCount: Array.isArray(mStops) ? mStops.length : 0,
+                eveningCount: Array.isArray(eStops) ? eStops.length : 0,
+                morningPathReady: Boolean(mPath?.polyline),
+                eveningPathReady: Boolean(ePath?.polyline),
+              },
+            ]
+          })
+        )
+        if (!cancelled) {
+          setRouteMetaMap(Object.fromEntries(metaEntries))
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return
+        setError(err?.message || 'Failed to load routes.')
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [isOwnerWithoutCollege, selectedCollegeId, reloadTick])
+
+  const retryLoad = useCallback(() => {
+    setLoading(true)
+    setError(null)
+    setReloadTick((n) => n + 1)
+  }, [])
+
+  const busById = useMemo(() => {
+    const map = {}
+    buses.forEach((b) => {
+      map[b.id] = b
+    })
+    return map
+  }, [buses])
+
+  const handleToggleRouteActive = async (route) => {
+    const nextActive = !route.active
+    try {
+      const updated = await updateRoute(route.id, { active: nextActive })
+      setRoutes((prev) => prev.map((r) => (r.id === route.id ? updated : r)))
+      toast.success(`Route ${updated.name} ${nextActive ? 'activated' : 'deactivated'}.`)
+    } catch (err) {
+      toast.error(err?.message || 'Could not update route status.')
+    }
+  }
+
+  const openEditor = async (route) => {
+    setEditingRoute(route)
+    setActiveTrip('MORNING')
+    setEditorBannerError('')
+    setJustSavedTrip(false)
+    setDirtyTrips({ MORNING: false, EVENING: false })
+    setEditorLoading(true)
+    try {
+      const [mStops, eStops, mPath, ePath] = await Promise.all([
+        getRouteStops(route.id, 'MORNING').catch(() => []),
+        getRouteStops(route.id, 'EVENING').catch(() => []),
+        getRoutePath(route.id, 'MORNING').catch(() => null),
+        getRoutePath(route.id, 'EVENING').catch(() => null),
+      ])
+      setEditorStops({
+        MORNING: normalizeStopsForEditor(mStops, 'MORNING'),
+        EVENING: normalizeStopsForEditor(eStops, 'EVENING'),
+      })
+      setEditorPaths({
+        MORNING: mPath?.polyline || '',
+        EVENING: ePath?.polyline || '',
+      })
+    } finally {
+      setEditorLoading(false)
+    }
+  }
+
+  const handleBackToList = () => {
+    if (hasUnsavedChanges && !window.confirm('You have unsaved changes. Leave the editor anyway?')) {
+      return
+    }
+    setEditingRoute(null)
+    setDirtyTrips({ MORNING: false, EVENING: false })
+    setEditorBannerError('')
+    retryLoad()
+  }
+
+  const updateCurrentTripStops = (updater) => {
+    setEditorStops((prev) => {
+      const next = typeof updater === 'function' ? updater(prev[activeTrip]) : updater
+      return { ...prev, [activeTrip]: next }
+    })
+    setDirtyTrips((prev) => ({ ...prev, [activeTrip]: true }))
+    setJustSavedTrip(false)
+    setEditorBannerError('')
+  }
+
+  const handleCopyOtherTripReversed = () => {
+    const otherTrip = activeTrip === 'MORNING' ? 'EVENING' : 'MORNING'
+    const otherStops = editorStops[otherTrip]
+    if (!otherStops || otherStops.length === 0) {
+      toast.error(`The ${otherTrip.toLowerCase()} trip has no stops to copy.`)
+      return
+    }
+    const copied = [...otherStops].reverse().map((s) => ({ ...s }))
+    updateCurrentTripStops(copied)
+    toast.success(`Prefilled from ${otherTrip.toLowerCase()} trip (reversed). Review times and save.`)
+  }
+
+  const handleSaveTrip = async () => {
+    if (!editingRoute) return
+    const stops = editorStops[activeTrip]
+    const validationErr = validateTripStops(stops)
+    if (validationErr) {
+      setEditorBannerError(validationErr)
+      return
+    }
+
+    setSavingTrip(true)
+    setEditorBannerError('')
+    try {
+      const result = await replaceRouteStops(editingRoute.id, {
+        tripType: activeTrip,
+        stops: stops.map((s) => ({ stopId: s.stopId, time: s.time })),
+      })
+      setEditorStops((prev) => ({
+        ...prev,
+        [activeTrip]: normalizeStopsForEditor(result?.stops || stops, activeTrip),
+      }))
+      setEditorPaths((prev) => ({ ...prev, [activeTrip]: '' }))
+      setDirtyTrips((prev) => ({ ...prev, [activeTrip]: false }))
+      setJustSavedTrip(true)
+
+      const affected = Number(result?.affectedStudents || 0)
+      if (affected > 0) {
+        toast.warning?.(
+          `Saved ${activeTrip.toLowerCase()} trip. ${affected} student${affected === 1 ? '' : 's'} had their route preference cleared because their stop was removed.`
+        ) ||
+          toast.success(
+            `Saved ${activeTrip.toLowerCase()} trip. Warning: ${affected} student${affected === 1 ? '' : 's'} affected.`
+          )
+      } else {
+        toast.success(`Saved ${activeTrip.toLowerCase()} trip stops.`)
+      }
+    } catch (err) {
+      if (err?.status === 409) {
+        const msg =
+          err?.message ||
+          'Cannot edit stops while a trip on this route is currently RUNNING. Wait for the trip to end.'
+        setEditorBannerError(msg)
+        toast.error(msg)
+      } else {
+        setEditorBannerError(err?.message || 'Failed to save trip stops.')
+        toast.error(err?.message || 'Failed to save trip stops.')
+      }
+    } finally {
+      setSavingTrip(false)
+    }
+  }
+
+  const handleGeneratePath = async () => {
+    if (!editingRoute) return
+    setGeneratingPath(true)
+    try {
+      const res = await generateRoutePath(editingRoute.id, activeTrip)
+      const list = Array.isArray(res) ? res : [res]
+      const matched = list.find((p) => p?.tripType === activeTrip) || list[0]
+      if (matched?.polyline) {
+        setEditorPaths((prev) => ({ ...prev, [activeTrip]: matched.polyline }))
+        toast.success(`Road path generated for ${activeTrip.toLowerCase()} trip.`)
+      } else {
+        toast.error('Path generation returned no polyline.')
+      }
+    } catch (err) {
+      toast.error(err?.message || 'Failed to generate road path.')
+    } finally {
+      setGeneratingPath(false)
+    }
+  }
+
+  const handleAddExistingStop = (stop) => {
+    const current = editorStops[activeTrip]
+    if (current.some((s) => s.stopId === stop.id)) {
+      toast.error(`"${stop.name}" is already on this trip.`)
+      return
+    }
+    updateCurrentTripStops([
+      ...current,
+      {
+        stopId: stop.id,
+        stopName: stop.name,
+        latitude: Number(stop.latitude),
+        longitude: Number(stop.longitude),
+        time: '',
+      },
+    ])
+  }
+
+  const handleCreateStopFromMap = async (event) => {
+    event.preventDefault()
+    if (!addStopModal || !newStopName.trim()) return
+    try {
+      const created = await createStop({
+        collegeId: isOwnerWithoutCollege ? selectedCollegeId : undefined,
+        name: newStopName.trim(),
+        latitude: addStopModal.lat,
+        longitude: addStopModal.lng,
+      })
+      setCollegeStops((prev) => [...prev, created])
+      handleAddExistingStop(created)
+      setAddStopModal(null)
+      setNewStopName('')
+      toast.success(`Created stop "${created.name}".`)
+    } catch (err) {
+      toast.error(err?.message || 'Failed to create stop.')
+    }
+  }
+
+  const handleMoveStopMarker = async (stop, lat, lng) => {
+    try {
+      const updated = await updateStop(stop.stopId, { latitude: lat, longitude: lng })
+      setEditorStops((prev) => ({
+        MORNING: prev.MORNING.map((s) =>
+          s.stopId === stop.stopId ? { ...s, latitude: updated.latitude, longitude: updated.longitude } : s
+        ),
+        EVENING: prev.EVENING.map((s) =>
+          s.stopId === stop.stopId ? { ...s, latitude: updated.latitude, longitude: updated.longitude } : s
+        ),
+      }))
+      setEditorPaths({ MORNING: '', EVENING: '' })
+      toast.success(`Moved "${stop.stopName}". Road path cleared — regenerate after saving.`)
+    } catch (err) {
+      toast.error(err?.message || 'Failed to move stop.')
+    }
+  }
+
+  const handleRenameStopSubmit = async (event) => {
+    event.preventDefault()
+    if (!renameStopTarget || !renameStopValue.trim()) return
+    try {
+      const updated = await updateStop(renameStopTarget.stopId, { name: renameStopValue.trim() })
+      setEditorStops((prev) => ({
+        MORNING: prev.MORNING.map((s) => (s.stopId === updated.id ? { ...s, stopName: updated.name } : s)),
+        EVENING: prev.EVENING.map((s) => (s.stopId === updated.id ? { ...s, stopName: updated.name } : s)),
+      }))
+      setCollegeStops((prev) => prev.map((s) => (s.id === updated.id ? updated : s)))
+      setRenameStopTarget(null)
+      setRenameStopValue('')
+      toast.success(`Renamed stop to "${updated.name}".`)
+    } catch (err) {
+      toast.error(err?.message || 'Failed to rename stop.')
+    }
+  }
+
+  const handleMoveStopOrder = (fromIdx, toIdx) => {
+    if (toIdx < 0 || toIdx >= editorStops[activeTrip].length || fromIdx === toIdx) return
+    const next = [...editorStops[activeTrip]]
+    const [moved] = next.splice(fromIdx, 1)
+    next.splice(toIdx, 0, moved)
+    updateCurrentTripStops(next)
+  }
+
+  const handleCreateRoute = async (event) => {
+    event.preventDefault()
+    if (!newRouteName.trim() || !newRouteBusId || !newRouteStop1 || !newRouteStop2) {
+      setNewRouteError('Enter a name, choose a bus, and select 2 initial stops.')
+      return
+    }
+    if (newRouteStop1 === newRouteStop2) {
+      setNewRouteError('Choose two different initial stops.')
+      return
+    }
+    setNewRouteSubmitting(true)
+    setNewRouteError('')
+    try {
+      const created = await createRoute({
+        busId: Number(newRouteBusId),
+        name: newRouteName.trim(),
+        stops: [
+          { stopId: Number(newRouteStop1), morningTime: '07:30', eveningTime: '16:30' },
+          { stopId: Number(newRouteStop2), morningTime: '08:00', eveningTime: '17:00' },
+        ],
+      })
+      setRoutes((prev) => [...prev, created])
+      setNewRouteOpen(false)
+      setNewRouteName('')
+      setNewRouteBusId('')
+      setNewRouteStop1('')
+      setNewRouteStop2('')
+      toast.success(`Route "${created.name}" created.`)
+    } catch (err) {
+      setNewRouteError(err?.message || 'Failed to create route.')
+    } finally {
+      setNewRouteSubmitting(false)
+    }
+  }
+
+  const filteredCollegeStops = useMemo(() => {
+    const q = stopSearch.trim().toLowerCase()
+    if (!q) return collegeStops
+    return collegeStops.filter((s) => s.name?.toLowerCase().includes(q))
+  }, [collegeStops, stopSearch])
+
+  const columns = [
+    {
+      key: 'name',
+      label: 'Route',
+      sortable: true,
+      render: (r) => <span className="font-label text-light-on-surface">{r.name}</span>,
+    },
+    {
+      key: 'busId',
+      label: 'Bus',
+      render: (r) => busById[r.busId]?.busNumber || `#${r.busId}`,
+    },
+    {
+      key: 'counts',
+      label: 'Stops (AM / PM)',
+      render: (r) => {
+        const meta = routeMetaMap[r.id]
+        return (
+          <span className="tabular-nums text-light-on-surface-muted">
+            {meta ? `${meta.morningCount} / ${meta.eveningCount}` : '—'}
+          </span>
+        )
+      },
+    },
+    {
+      key: 'paths',
+      label: 'Road path',
+      render: (r) => {
+        const meta = routeMetaMap[r.id]
+        return (
+          <div className="flex items-center gap-1.5">
+            <Badge variant={meta?.morningPathReady ? 'success' : 'neutral'}>AM</Badge>
+            <Badge variant={meta?.eveningPathReady ? 'success' : 'neutral'}>PM</Badge>
+          </div>
+        )
+      },
+    },
+    {
+      key: 'active',
+      label: 'Status',
+      render: (r) => (
+        <Badge variant={r.active ? 'success' : 'warning'} dot>
+          {r.active ? 'Active' : 'Inactive'}
+        </Badge>
+      ),
+    },
+    {
+      key: 'actions',
+      label: 'Actions',
+      align: 'right',
+      render: (r) => (
+        <div className="flex items-center justify-end gap-3">
+          <button
+            type="button"
+            onClick={() => openEditor(r)}
+            className="font-label text-label-md text-live hover:underline"
+          >
+            Edit stops
+          </button>
+          <button
+            type="button"
+            onClick={() => handleToggleRouteActive(r)}
+            className="font-label text-label-md text-light-on-surface-muted hover:text-light-on-surface hover:underline"
+          >
+            {r.active ? 'Deactivate' : 'Activate'}
+          </button>
+        </div>
+      ),
+    },
+  ]
+
+  if (editingRoute) {
+    const currentStops = editorStops[activeTrip] || []
+    const currentPolyline = editorPaths[activeTrip] || ''
+
+    return (
+      <div className="flex flex-col gap-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Button variant="secondary" icon="arrow_back" onClick={handleBackToList}>
+              Back
+            </Button>
+            <div>
+              <h1 className="font-headline text-headline-lg text-light-on-surface">
+                {editingRoute.name}
+              </h1>
+              <p className="font-body text-body-sm text-light-on-surface-muted">
+                Bus {busById[editingRoute.busId]?.busNumber || `#${editingRoute.busId}`}
+                {hasUnsavedChanges ? ' · Unsaved changes' : ''}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Button variant="secondary" onClick={handleCopyOtherTripReversed}>
+              Copy other trip, reversed
+            </Button>
+            <Button
+              variant="secondary"
+              loading={generatingPath}
+              onClick={handleGeneratePath}
+            >
+              {generatingPath ? 'Generating...' : 'Generate road path'}
+            </Button>
+            <Button variant="primary" loading={savingTrip} onClick={handleSaveTrip}>
+              {savingTrip ? 'Saving...' : 'Save this trip'}
+            </Button>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1 p-1 w-fit rounded-lg bg-light-surface-card border border-light-outline-variant">
+          {['MORNING', 'EVENING'].map((trip) => (
+            <button
+              key={trip}
+              type="button"
+              onClick={() => {
+                setActiveTrip(trip)
+                setEditorBannerError('')
+                setJustSavedTrip(false)
+              }}
+              className={[
+                'px-4 py-1.5 rounded-sm font-label text-label-md transition-colors',
+                activeTrip === trip
+                  ? 'bg-live-container text-live'
+                  : 'text-light-on-surface-muted hover:text-light-on-surface',
+              ].join(' ')}
+            >
+              {trip === 'MORNING' ? 'Morning' : 'Evening'}
+              {dirtyTrips[trip] ? ' *' : ''}
+            </button>
+          ))}
+        </div>
+
+        {editorBannerError ? (
+          <div
+            role="alert"
+            className="p-3 rounded-lg border border-error/40 bg-error/10 text-error font-body text-body-sm"
+          >
+            {editorBannerError}
+          </div>
+        ) : null}
+
+        {justSavedTrip ? (
+          <div className="flex items-center justify-between gap-3 p-3 rounded-lg border border-live/30 bg-live-container text-live font-body text-body-sm">
+            <span>Trip saved. Generate the road path so ETAs and polylines match the new stops.</span>
+            <Button variant="primary" loading={generatingPath} onClick={handleGeneratePath}>
+              Generate road path
+            </Button>
+          </div>
+        ) : null}
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+          <div className="flex flex-col gap-4">
+            <div className="rounded-xl border border-light-outline-variant bg-light-surface-card p-4 flex flex-col gap-3">
+              <h2 className="font-headline text-headline-sm text-light-on-surface">
+                {activeTrip === 'MORNING' ? 'Morning' : 'Evening'} stops ({currentStops.length})
+              </h2>
+
+              {editorLoading ? (
+                <p className="text-body-sm text-light-on-surface-muted">Loading stops...</p>
+              ) : currentStops.length === 0 ? (
+                <p className="text-body-sm text-light-on-surface-muted">
+                  No stops yet. Click the map to create a stop or pick an existing stop below.
+                </p>
+              ) : (
+                <ul className="flex flex-col gap-2">
+                  {currentStops.map((stop, idx) => (
+                    <li
+                      key={stop.stopId}
+                      draggable
+                      onDragStart={() => setDragIndex(idx)}
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={() => {
+                        if (dragIndex !== null) {
+                          handleMoveStopOrder(dragIndex, idx)
+                          setDragIndex(null)
+                        }
+                      }}
+                      className="flex items-center gap-2 p-2.5 rounded-lg border border-light-outline-variant bg-light-surface"
+                    >
+                      <span className="w-6 h-6 rounded-full bg-live text-white text-xs font-bold flex items-center justify-center shrink-0">
+                        {idx + 1}
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <p className="font-label text-label-md text-light-on-surface truncate">
+                          {stop.stopName}
+                        </p>
+                      </div>
+                      <input
+                        aria-label={`Time for ${stop.stopName}`}
+                        type="time"
+                        value={stop.time}
+                        onChange={(e) => {
+                          const nextVal = e.target.value
+                          updateCurrentTripStops((list) =>
+                            list.map((item, i) => (i === idx ? { ...item, time: nextVal } : item))
+                          )
+                        }}
+                        className="px-2 py-1 rounded border border-light-outline-variant bg-light-surface-card text-body-sm tabular-nums"
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Rename ${stop.stopName}`}
+                        onClick={() => {
+                          setRenameStopTarget(stop)
+                          setRenameStopValue(stop.stopName)
+                        }}
+                        className="text-xs text-live hover:underline"
+                      >
+                        Rename
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Move ${stop.stopName} up`}
+                        disabled={idx === 0}
+                        onClick={() => handleMoveStopOrder(idx, idx - 1)}
+                        className="text-xs text-light-on-surface-muted disabled:opacity-30"
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Move ${stop.stopName} down`}
+                        disabled={idx === currentStops.length - 1}
+                        onClick={() => handleMoveStopOrder(idx, idx + 1)}
+                        className="text-xs text-light-on-surface-muted disabled:opacity-30"
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${stop.stopName}`}
+                        onClick={() =>
+                          updateCurrentTripStops((list) => list.filter((_, i) => i !== idx))
+                        }
+                        className="text-xs text-error hover:underline"
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="rounded-xl border border-light-outline-variant bg-light-surface-card p-4 flex flex-col gap-3">
+              <h3 className="font-headline text-headline-sm text-light-on-surface">
+                Add existing college stop
+              </h3>
+              <Input
+                aria-label="Search college stops"
+                type="search"
+                placeholder="Search stops..."
+                value={stopSearch}
+                onChange={(e) => setStopSearch(e.target.value)}
+              />
+              <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto">
+                {filteredCollegeStops.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => handleAddExistingStop(s)}
+                    className="px-3 py-1.5 rounded-full border border-light-outline-variant bg-light-surface text-body-sm hover:border-live hover:text-live"
+                  >
+                    + {s.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <RouteMap
+            stops={currentStops}
+            polyline={currentPolyline}
+            onMapClick={(lat, lng) => {
+              setAddStopModal({ lat, lng })
+              setNewStopName('')
+            }}
+            onMoveStop={handleMoveStopMarker}
+          />
+        </div>
+
+        <Modal open={Boolean(addStopModal)} onClose={() => setAddStopModal(null)} title="Add stop at map point">
+          <form onSubmit={handleCreateStopFromMap} className="flex flex-col gap-4">
+            <p className="text-body-sm text-light-on-surface-muted tabular-nums">
+              Coordinates: {addStopModal?.lat.toFixed(5)}, {addStopModal?.lng.toFixed(5)}
+            </p>
+            <Input
+              label="Stop name"
+              value={newStopName}
+              onChange={(e) => setNewStopName(e.target.value)}
+              placeholder="e.g. Guindy Metro"
+            />
+            <footer className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setAddStopModal(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary">
+                Create stop
+              </Button>
+            </footer>
+          </form>
+        </Modal>
+
+        <Modal open={Boolean(renameStopTarget)} onClose={() => setRenameStopTarget(null)} title="Rename stop">
+          <form onSubmit={handleRenameStopSubmit} className="flex flex-col gap-4">
+            <Input
+              label="Stop name"
+              value={renameStopValue}
+              onChange={(e) => setRenameStopValue(e.target.value)}
+            />
+            <footer className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setRenameStopTarget(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary">
+                Save name
+              </Button>
+            </footer>
+          </form>
+        </Modal>
+      </div>
+    )
+  }
+
   return (
-    <div>
-      <h1>Routes and stops</h1>
-      <p>Routes and stops module is pending implementation.</p>
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="font-headline text-headline-lg text-light-on-surface">Routes & Stops</h1>
+          <p className="font-body text-body-md text-light-on-surface-muted tabular-nums">
+            {routes.length} {routes.length === 1 ? 'route' : 'routes'} configured.
+          </p>
+        </div>
+
+        <Button variant="primary" icon="add" onClick={() => setNewRouteOpen(true)}>
+          New route
+        </Button>
+      </div>
+
+      {isOwnerWithoutCollege && colleges.length > 0 ? (
+        <select
+          aria-label="Select college"
+          value={selectedCollegeId}
+          onChange={(e) => {
+            setLoading(true)
+            setSelectedCollegeId(e.target.value)
+          }}
+          className="w-fit px-4 py-2.5 rounded-lg bg-light-surface-card border border-light-outline-variant text-body-md text-light-on-surface focus:outline-none focus:border-live"
+        >
+          {colleges.map((c) => (
+            <option key={c.id} value={String(c.id)}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      ) : null}
+
+      <DataTable
+        columns={columns}
+        data={routes}
+        loading={loading}
+        error={error}
+        onRetry={retryLoad}
+        initialSort={{ key: 'name', direction: 'asc' }}
+        emptyTitle="No routes yet"
+        emptyDescription="Create a route and assign its morning and evening stops."
+      />
+
+      <Modal open={newRouteOpen} onClose={() => setNewRouteOpen(false)} title="New route">
+        <form onSubmit={handleCreateRoute} className="flex flex-col gap-4">
+          <Input
+            label="Route name"
+            placeholder="R-01 Tambaram Express"
+            value={newRouteName}
+            onChange={(e) => setNewRouteName(e.target.value)}
+          />
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="new-route-bus" className="font-label text-label-md text-light-on-surface">
+              Bus
+            </label>
+            <select
+              id="new-route-bus"
+              value={newRouteBusId}
+              onChange={(e) => setNewRouteBusId(e.target.value)}
+              className="px-4 py-2.5 rounded-lg bg-light-surface border border-light-outline-variant text-body-md"
+            >
+              <option value="">Select a bus...</option>
+              {buses.map((b) => (
+                <option key={b.id} value={String(b.id)}>
+                  {b.busNumber} ({b.registrationNumber})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="new-route-stop1" className="font-label text-label-md text-light-on-surface">
+                First stop
+              </label>
+              <select
+                id="new-route-stop1"
+                value={newRouteStop1}
+                onChange={(e) => setNewRouteStop1(e.target.value)}
+                className="px-3 py-2.5 rounded-lg bg-light-surface border border-light-outline-variant text-body-sm"
+              >
+                <option value="">Select stop...</option>
+                {collegeStops.map((s) => (
+                  <option key={s.id} value={String(s.id)}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="new-route-stop2" className="font-label text-label-md text-light-on-surface">
+                Second stop
+              </label>
+              <select
+                id="new-route-stop2"
+                value={newRouteStop2}
+                onChange={(e) => setNewRouteStop2(e.target.value)}
+                className="px-3 py-2.5 rounded-lg bg-light-surface border border-light-outline-variant text-body-sm"
+              >
+                <option value="">Select stop...</option>
+                {collegeStops.map((s) => (
+                  <option key={s.id} value={String(s.id)}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          {newRouteError ? (
+            <p role="alert" className="text-body-sm text-error">
+              {newRouteError}
+            </p>
+          ) : null}
+          <footer className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setNewRouteOpen(false)} disabled={newRouteSubmitting}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" loading={newRouteSubmitting}>
+              {newRouteSubmitting ? 'Creating...' : 'Create route'}
+            </Button>
+          </footer>
+        </form>
+      </Modal>
     </div>
   )
 }
