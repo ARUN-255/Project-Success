@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
+
+maplibregl.setWorkerUrl(maplibreWorkerUrl)
 import { decodePolyline5 } from '../utils/polyline'
 
 const DEFAULT_CENTER = [80.2707, 13.0827] // Chennai [lng, lat]
