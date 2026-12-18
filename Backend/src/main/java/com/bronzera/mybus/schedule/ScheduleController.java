@@ -38,29 +38,49 @@ public class ScheduleController {
         @Valid @RequestBody UpsertSchedulesRequest request){
             return scheduleService.bulkUpsertSchedules(request.routeId(), request.days(), user).stream().map(ScheduleResponse::from).toList();
     }
-        public record UpsertSchedulesRequest( @NotNull Long routeId, @NotEmpty @Size(max = 62) List<ScheduleService.@Valid ScheduleDayInput> days){}
 
-        public record ScheduleResponse(
-            Long id,
-            Long routeId,
-            LocalDate runDate,
-            LocalTime morningStart,
-            LocalTime morningEnd,
-            LocalTime eveningStart,
-            LocalTime eveningEnd,
-            boolean running
-        ){
-            public static ScheduleResponse from(RunSchedule s){
-                return new ScheduleResponse(
-                    s.getId(),
-                    s.getRoute().getId(),
-                    s.getRunDate(),
-                    s.getMorningStart(),
-                    s.getMorningEnd(),
-                    s.getEveningStart(),
-                    s.getEveningEnd(),
-                    s.isRunning()
-                );
-            }
+    @PostMapping("/bulk")
+    public ScheduleService.BulkScheduleResult bulkUpsertAcrossRoutes(
+        @AuthenticationPrincipal AuthUser user,
+        @RequestParam(required = false) Long collegeId,
+        @Valid @RequestBody BulkUpsertSchedulesRequest request
+    ) {
+        return scheduleService.bulkUpsertAcrossRoutes(request.routeIds(), collegeId, request.days(), user);
+    }
+
+    public record UpsertSchedulesRequest(
+        @NotNull Long routeId,
+        @NotEmpty @Size(max = 62) List<@Valid ScheduleService.ScheduleDayInput> days
+    ) {}
+
+    public record BulkUpsertSchedulesRequest(
+        List<Long> routeIds,
+        @NotEmpty @Size(max = 62) List<@Valid ScheduleService.ScheduleDayInput> days
+    ) {}
+
+    public record ScheduleResponse(
+        Long id,
+        Long routeId,
+        LocalDate runDate,
+        LocalTime morningStart,
+        LocalTime morningEnd,
+        LocalTime eveningStart,
+        LocalTime eveningEnd,
+        boolean running,
+        String note
+    ){
+        public static ScheduleResponse from(RunSchedule s){
+            return new ScheduleResponse(
+                s.getId(),
+                s.getRoute().getId(),
+                s.getRunDate(),
+                s.getMorningStart(),
+                s.getMorningEnd(),
+                s.getEveningStart(),
+                s.getEveningEnd(),
+                s.isRunning(),
+                s.getNote()
+            );
         }
+    }
 }

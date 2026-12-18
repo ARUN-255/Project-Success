@@ -244,4 +244,73 @@ class RouteEditorIntegrationTest extends IntegrationTestBase {
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isNoContent());
     }
+
+    @Test
+    void replaceStops_rejectsFewerThanTwoStops_andOtherCollegeStop() throws Exception {
+        Long c1 = testData.createCollege("College ValA", "vala.edu");
+        Long c2 = testData.createCollege("College ValB", "valb.edu");
+        Long bus = testData.createBus(c1, "BV1");
+        Long s1 = testData.createStop(c1, "Val Stop 1", 12.90, 80.10);
+        Long s2 = testData.createStop(c1, "Val Stop 2", 12.91, 80.11);
+        Long foreignStop = testData.createStop(c2, "Foreign Stop", 12.95, 80.15);
+        Long routeId = createRouteWithStops(bus, "Route Val", s1, s2);
+        Long adminId = testData.createAdmin(c1, "admin@vala.edu", false);
+        String adminToken = testData.adminToken(adminId, c1);
+
+        // Fewer than 2 stops -> 400
+        mockMvc.perform(put("/api/v1/routes/{id}/stops", routeId)
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "tripType": "MORNING",
+                                  "stops": [
+                                    { "stopId": %d, "time": "07:10" }
+                                  ]
+                                }
+                                """.formatted(s1)))
+                .andExpect(status().isBadRequest());
+
+        // Stop from another college -> 400
+        mockMvc.perform(put("/api/v1/routes/{id}/stops", routeId)
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "tripType": "MORNING",
+                                  "stops": [
+                                    { "stopId": %d, "time": "07:10" },
+                                    { "stopId": %d, "time": "07:40" }
+                                  ]
+                                }
+                                """.formatted(s1, foreignStop)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void replaceStops_withRegeneratePathTrue_succeedsEvenWhenExternalRouterFails() throws Exception {
+        Long c1 = testData.createCollege("College Regen", "regen.edu");
+        Long bus = testData.createBus(c1, "BR1");
+        Long s1 = testData.createStop(c1, "Regen 1", 12.90, 80.10);
+        Long s2 = testData.createStop(c1, "Regen 2", 12.91, 80.11);
+        Long routeId = createRouteWithStops(bus, "Route Regen", s1, s2);
+        Long adminId = testData.createAdmin(c1, "admin@regen.edu", false);
+        String adminToken = testData.adminToken(adminId, c1);
+
+        mockMvc.perform(put("/api/v1/routes/{id}/stops?regeneratePath=true", routeId)
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "tripType": "MORNING",
+                                  "stops": [
+                                    { "stopId": %d, "time": "07:15" },
+                                    { "stopId": %d, "time": "07:45" }
+                                  ]
+                                }
+                                """.formatted(s1, s2)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.routeId").value(routeId))
+                .andExpect(jsonPath("$.stops", hasSize(2)));
+    }
 }

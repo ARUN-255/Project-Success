@@ -5,6 +5,7 @@ import com.bronzera.mybus.route.Route;
 import com.bronzera.mybus.route.RouteRepository;
 
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -13,7 +14,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 @Service
 public class ScheduleService {
@@ -27,18 +31,49 @@ public class ScheduleService {
 
     @Transactional
     public List<RunSchedule> bulkUpsertSchedules(Long routeId, List<ScheduleDayInput> days, AuthUser user) {
+        validateDays(days);
+
+        Route route = routeRepository.findById(routeId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Route not found"));
+        user.assertCollegeAccess(route.getBus().getCollege().getId());
+
+        return upsertDaysForRoute(route, days);
+    }
+
+    @Transactional
+    public BulkScheduleResult bulkUpsertAcrossRoutes(List<Long> routeIds, Long collegeId, List<ScheduleDayInput> days, AuthUser user) {
+        validateDays(days);
+
+        List<Route> targetRoutes;
+        if (routeIds == null || routeIds.isEmpty()) {
+            Long targetCollegeId = user.resolveCollege(collegeId);
+            targetRoutes = routeRepository.findByBusCollegeIdAndActiveTrue(targetCollegeId);
+        } else {
+            Set<Long> uniqueIds = new LinkedHashSet<>(routeIds);
+            targetRoutes = new ArrayList<>();
+            for (Long routeId : uniqueIds) {
+                Route route = routeRepository.findById(routeId)
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Route not found: " + routeId));
+                user.assertCollegeAccess(route.getBus().getCollege().getId());
+                targetRoutes.add(route);
+            }
+        }
+
+        int totalUpserts = 0;
+        for (Route route : targetRoutes) {
+            totalUpserts += upsertDaysForRoute(route, days).size();
+        }
+        return new BulkScheduleResult(targetRoutes.size(), days.size(), totalUpserts);
+    }
+
+    private void validateDays(List<ScheduleDayInput> days) {
         if (days == null || days.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Days list is required");
         }
         if (days.size() > 62) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot upsert more than 62 days at once");
         }
-
-        Route route = routeRepository.findById(routeId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Route not found"));
-        user.assertCollegeAccess(route.getBus().getCollege().getId());
-
-        return days.stream().map(day -> {
+        for (ScheduleDayInput day : days) {
             if (day == null || day.runDate() == null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Each day must include runDate");
             }
@@ -57,8 +92,15 @@ public class ScheduleService {
             if (day.running() && day.morningStart() == null && day.eveningStart() == null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "At least one trip window is required when running is true");
             }
+            if (day.note() != null && day.note().length() > 100) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Note must be 100 characters or fewer");
+            }
+        }
+    }
 
-            RunSchedule schedule = scheduleRepository.findByRouteIdAndRunDate(routeId, day.runDate()).orElseGet(() -> {
+    private List<RunSchedule> upsertDaysForRoute(Route route, List<ScheduleDayInput> days) {
+        return days.stream().map(day -> {
+            RunSchedule schedule = scheduleRepository.findByRouteIdAndRunDate(route.getId(), day.runDate()).orElseGet(() -> {
                 RunSchedule s = new RunSchedule();
                 s.setRoute(route);
                 s.setRunDate(day.runDate());
@@ -70,6 +112,8 @@ public class ScheduleService {
             schedule.setEveningStart(day.eveningStart());
             schedule.setEveningEnd(day.eveningEnd());
             schedule.setRunning(day.running());
+            String trimmedNote = (day.note() != null && !day.note().isBlank()) ? day.note().trim() : null;
+            schedule.setNote(trimmedNote);
             return scheduleRepository.save(schedule);
         }).toList();
     }
@@ -104,6 +148,24 @@ public class ScheduleService {
         LocalTime morningEnd,
         LocalTime eveningStart,
         LocalTime eveningEnd,
-        boolean running
+        boolean running,
+        @Size(max = 100) String note
+    ) {
+        public ScheduleDayInput(
+            LocalDate runDate,
+            LocalTime morningStart,
+            LocalTime morningEnd,
+            LocalTime eveningStart,
+            LocalTime eveningEnd,
+            boolean running
+        ) {
+            this(runDate, morningStart, morningEnd, eveningStart, eveningEnd, running, null);
+        }
+    }
+
+    public record BulkScheduleResult(
+        int routesWritten,
+        int daysWritten,
+        int totalUpserts
     ) {}
 }

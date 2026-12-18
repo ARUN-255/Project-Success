@@ -36,11 +36,12 @@ public class StudentController {
         @AuthenticationPrincipal AuthUser user,
         @RequestParam(required = false) Long collegeId,
         @RequestParam(required = false) String department,
+        @RequestParam(required = false) String q,
         @RequestParam(defaultValue = "0") int page,
         @RequestParam(defaultValue = "50") int size
     ) {
         Long targetCollegeId = user.resolveCollege(collegeId);
-        return studentService.listStudents(targetCollegeId, department, page, size);
+        return studentService.listStudents(targetCollegeId, department, q, page, size);
     }
 
     @PostMapping

@@ -36,14 +36,23 @@ public class StudentService{
 
     @Transactional(readOnly = true)
     public Page<StudentResponse> listStudents(Long collegeId, String department, int page, int size){
+        return listStudents(collegeId, department, null, page, size);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<StudentResponse> listStudents(Long collegeId, String department, String q, int page, int size){
         int safePage = Math.max(0, page);
         int safeSize = Math.min(100, Math.max(1, size));
         PageRequest pageable = PageRequest.of(safePage, safeSize, Sort.by("id").ascending());
-        Page<Student> students = (department != null && !department.isBlank())
-            ? studentRepository.findByCollegeIdAndDepartmentIgnoreCase(collegeId, department.trim(), pageable)
-            : studentRepository.findByCollegeId(collegeId, pageable);
+        String deptParam = (department != null && !department.isBlank()) ? department.trim() : null;
+        String qParam = (q != null && !q.isBlank()) ? q.trim() : null;
+        Page<Student> students = (qParam != null)
+            ? studentRepository.searchByCollege(collegeId, deptParam, qParam, pageable)
+            : (deptParam != null
+                ? studentRepository.findByCollegeIdAndDepartmentIgnoreCase(collegeId, deptParam, pageable)
+                : studentRepository.findByCollegeId(collegeId, pageable));
         return students.map(StudentResponse::from);
-}   
+    }   
     public void assertStudentCollege(Long studentId, AuthUser user) {
         Student student = studentRepository.findById(studentId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));

@@ -67,3 +67,129 @@ If `latitude` or `longitude` changes, all `route_path` rows for routes using tha
 `DELETE /api/v1/routes/stops/{stopId}`
 - Returns `204 No Content` if the stop is on no route.
 - Returns `409 Conflict` naming the routes that still use it.
+
+## Admin Dashboard, Bulk Schedules, Student Search & Trip History (V8)
+
+Migration `V8__run_schedule_note.sql` adds a nullable `note VARCHAR(100)` column to `run_schedule`.
+
+All endpoints below require `ADMIN` or `OWNER` roles. `OWNER` must pass `collegeId`; an `ADMIN` accessing another college receives `403 Forbidden`.
+
+### 1. Student search
+`GET /api/v1/students?q=arun&department=CSE&page=0&size=20`
+- Optional `q` performs a case-insensitive substring match against `regNo` or `name`, combined with the existing `department` filter and pagination.
+
+### 2. Bulk run schedule upsert
+`POST /api/v1/schedules/bulk` (optional `?collegeId=` for `OWNER`)
+```json
+{
+  "routeIds": null,
+  "days": [
+    {
+      "date": "2026-12-21",
+      "morningStart": "06:30",
+      "morningEnd": "09:30",
+      "eveningStart": "15:00",
+      "eveningEnd": "18:30",
+      "running": true
+    },
+    {
+      "date": "2026-12-22",
+      "running": false,
+      "note": "Pongal Holiday"
+    }
+  ]
+}
+```
+- `routeIds: null` applies to all active routes of the college.
+- Maximum `62` days per request. Upserts all route × day rows in one transaction.
+- `ScheduleDayInput` and `ScheduleResponse` both include optional `note` (`<= 100` chars).
+
+Response:
+```json
+{
+  "routesWritten": 12,
+  "daysWritten": 2,
+  "totalUpserts": 24
+}
+```
+
+### 3. Live dashboard overview
+`GET /api/v1/dashboard/live` (optional `?collegeId=` for `OWNER`)
+- Designed for 10-second polling using a fixed number of DB queries (no query per route) and timed with Micrometer metric `mybus.dashboard.live`.
+- Uses the same stale threshold as `/api/v1/locations/live` (`ageSeconds > 20` is `stale: true`).
+- Computed status per active route: `RUNNING`, `SIGNAL_LOST`, `NOT_STARTED_LATE`, `SCHEDULED`, `NOT_RUNNING_TODAY`.
+
+Response:
+```json
+{
+  "generatedAt": "2026-12-18T04:00:00Z",
+  "date": "2026-12-18",
+  "summary": {
+    "running": 1,
+    "signalLost": 1,
+    "notStartedLate": 1,
+    "scheduled": 2,
+    "notRunningToday": 0,
+    "openAlerts": 1
+  },
+  "routes": [
+    {
+      "routeId": 1,
+      "routeName": "Demo North Loop",
+      "busNumber": "D1",
+      "schedule": {
+        "running": true,
+        "morningStart": "06:30:00",
+        "morningEnd": "09:30:00",
+        "eveningStart": "15:00:00",
+        "eveningEnd": "18:30:00",
+        "note": null
+      },
+      "activeTrip": {
+        "id": 10,
+        "tripType": "MORNING",
+        "driverName": "Demo Driver",
+        "startedAt": "2026-12-18T03:45:00Z"
+      },
+      "latestPing": {
+        "lat": 13.0827,
+        "lon": 80.2707,
+        "speedKmh": 32.5,
+        "ageSeconds": 5,
+        "stale": false
+      },
+      "status": "RUNNING"
+    }
+  ]
+}
+```
+
+### 4. Trip history
+`GET /api/v1/trips/history?routeId=1&from=2026-12-11&to=2026-12-18&page=0&size=20` (optional `?collegeId=` for `OWNER`)
+- Defaults to the last 7 days ending today. `size` must be between `1` and `100`.
+- Ordered newest first (`startedAt DESC`).
+
+Response:
+```json
+{
+  "content": [
+    {
+      "tripId": 10,
+      "routeId": 1,
+      "routeName": "Demo North Loop",
+      "busNumber": "D1",
+      "driverName": "Demo Driver",
+      "tripType": "MORNING",
+      "status": "ENDED",
+      "startedAt": "2026-12-18T02:00:00Z",
+      "endedAt": "2026-12-18T02:42:00Z",
+      "endedBy": "DRIVER",
+      "durationMinutes": 42
+    }
+  ],
+  "page": 0,
+  "size": 20,
+  "totalElements": 1,
+  "totalPages": 1
+}
+```

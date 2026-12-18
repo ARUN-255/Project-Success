@@ -36,6 +36,9 @@ public class RunSchedule {
     @Column(name = "is_running", nullable = false)
     private boolean running = true;
 
+    @Column(name = "note", length = 100)
+    private String note;
+
     public Long getId(){
         return id;
     }
@@ -94,5 +97,13 @@ public class RunSchedule {
 
     public void setRunning(boolean running){
         this.running = running;
+    }
+
+    public String getNote(){
+        return note;
+    }
+
+    public void setNote(String note){
+        this.note = note;
     }
 }

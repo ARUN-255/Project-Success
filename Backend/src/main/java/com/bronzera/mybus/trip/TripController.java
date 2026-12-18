@@ -6,10 +6,13 @@ import com.bronzera.mybus.auth.AuthUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+
+import java.time.LocalDate;
 
 @RestController
 @RequestMapping("/api/v1/trips")
@@ -45,6 +48,23 @@ public class TripController {
     ){
         TripService.TripResponse active = tripService.getActiveTrip(routeId, user);
         return active != null ? ResponseEntity.ok(active) : ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/history")
+    public TripService.TripHistoryPage getTripHistory(
+        @AuthenticationPrincipal AuthUser user,
+        @RequestParam(required = false) Long collegeId,
+        @RequestParam(required = false) Long routeId,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+        @RequestParam(defaultValue = "0") int page,
+        @RequestParam(defaultValue = "20") int size
+    ){
+        if (collegeId != null) {
+            user.assertCollegeAccess(collegeId);
+        }
+        Long resolvedCollegeId = user.resolveCollege(collegeId);
+        return tripService.getTripHistory(resolvedCollegeId, routeId, from, to, page, size, user);
     }
 
     @GetMapping("/eta")

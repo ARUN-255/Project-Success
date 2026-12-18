@@ -17,14 +17,15 @@ public interface AlertRepository extends JpaRepository<Alert, Long> {
     @Query("SELECT a FROM Alert a WHERE a.route.bus.college.id = :collegeId AND a.resolved = false ORDER BY a.createdAt DESC")
     List<Alert> findUnresolvedByCollege(@Param("collegeId") Long collegeId);
 
+    @Query("SELECT COUNT(a) FROM Alert a WHERE a.route.bus.college.id = :collegeId AND a.resolved = false")
+    long countUnresolvedByCollege(@Param("collegeId") Long collegeId);
+
     boolean existsByRouteIdAndAlertTypeAndAlertDateAndTripType(
         Long routeId,
         Alert.AlertType alertType,
         LocalDate alertDate,
         Trip.TripType tripType
     );
-
-    
 
     @Modifying
     @Query("UPDATE Alert a SET a.resolved = true "

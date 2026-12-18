@@ -16,6 +16,10 @@ import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -23,15 +27,19 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 
 @Service
 public class TripService {
 
     private static final Logger log = LoggerFactory.getLogger(TripService.class);
+    private static final int MAX_HISTORY_PAGE_SIZE = 100;
     private final AlertRepository alertRepository;
 
     private final TripRepository tripRepository;
@@ -225,6 +233,53 @@ public class TripService {
         return tripRepository.findByRouteIdAndStatus(routeId, Trip.TripStatus.RUNNING).map(TripResponse::from).orElse(null);
     }
 
+    @Transactional(readOnly = true)
+    public TripHistoryPage getTripHistory(
+            Long collegeId,
+            Long routeId,
+            LocalDate from,
+            LocalDate to,
+            int page,
+            int size,
+            AuthUser user
+    ) {
+        if (routeId != null) {
+            Route route = routeRepository.findById(routeId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Route not found"));
+            user.assertCollegeAccess(route.getBus().getCollege().getId());
+            if (!route.getBus().getCollege().getId().equals(collegeId)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Route does not belong to this college");
+            }
+        }
+
+        LocalDate today = LocalDate.now(clock);
+        LocalDate effectiveTo = to != null ? to : today;
+        LocalDate effectiveFrom = from != null ? from : effectiveTo.minusDays(6);
+        if (effectiveFrom.isAfter(effectiveTo)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "'from' date must not be after 'to' date");
+        }
+        if (size < 1 || size > MAX_HISTORY_PAGE_SIZE) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "size must be between 1 and " + MAX_HISTORY_PAGE_SIZE);
+        }
+        if (page < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "page must be >= 0");
+        }
+
+        OffsetDateTime fromTs = effectiveFrom.atStartOfDay().atOffset(ZoneOffset.UTC);
+        OffsetDateTime toTs = effectiveTo.plusDays(1).atStartOfDay().atOffset(ZoneOffset.UTC);
+        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "startedAt"));
+
+        Page<Trip> tripPage = tripRepository.findHistoryByCollege(collegeId, routeId, fromTs, toTs, pageable);
+        List<TripHistoryItem> content = tripPage.getContent().stream().map(TripHistoryItem::from).toList();
+        return new TripHistoryPage(
+                content,
+                tripPage.getNumber(),
+                tripPage.getSize(),
+                tripPage.getTotalElements(),
+                tripPage.getTotalPages()
+        );
+    }
+
     private Trip.TripType detectTripType(RunSchedule s, LocalTime now) {
         if (s.getMorningStart() != null && s.getMorningEnd() != null && !now.isBefore(s.getMorningStart()) && !now.isAfter(s.getMorningEnd())) {
             return Trip.TripType.MORNING;
@@ -257,6 +312,48 @@ public class TripService {
             log.warn("Could not delete Redis live key for trip {}: {}", tripId, e.getMessage());
         }
     }
+
+    public record TripHistoryItem(
+        Long tripId,
+        Long routeId,
+        String routeName,
+        String busNumber,
+        String driverName,
+        Trip.TripType tripType,
+        Trip.TripStatus status,
+        OffsetDateTime startedAt,
+        OffsetDateTime endedAt,
+        Trip.EndedBy endedBy,
+        Long durationMinutes
+    ) {
+        public static TripHistoryItem from(Trip t) {
+            Long durationMinutes = null;
+            if (t.getStartedAt() != null && t.getEndedAt() != null) {
+                durationMinutes = Math.max(0L, Duration.between(t.getStartedAt(), t.getEndedAt()).toMinutes());
+            }
+            return new TripHistoryItem(
+                t.getId(),
+                t.getRoute().getId(),
+                t.getRoute().getName(),
+                t.getRoute().getBus() != null ? t.getRoute().getBus().getBusNumber() : null,
+                t.getDriver() != null ? t.getDriver().getName() : null,
+                t.getTripType(),
+                t.getStatus(),
+                t.getStartedAt(),
+                t.getEndedAt(),
+                t.getEndedBy(),
+                durationMinutes
+            );
+        }
+    }
+
+    public record TripHistoryPage(
+        List<TripHistoryItem> content,
+        int page,
+        int size,
+        long totalElements,
+        int totalPages
+    ) {}
 
     public record TripResponse(
         Long id,
