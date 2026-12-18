@@ -15,8 +15,18 @@
         "foregroundImage": "./assets/images/logo.png",
         "backgroundColor": "#F5B800"
       },
+      "allowBackup": false,
+      "versionCode": 1,
       "predictiveBackGestureEnabled": false,
-      "package": "com.anonymous.mybustracker"
+      "package": "com.bronzeralabs.mybustracker",
+      "permissions": [
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_LOCATION",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.INTERNET"
+      ]
     },
     "web": {
       "output": "server",
@@ -41,7 +51,8 @@
         }
       ],
       "expo-secure-store",
-      "expo-audio"
+      "expo-audio",
+      "./plugins/withNoCleartextTraffic"
     ],
     "experiments": {
       "typedRoutes": true,

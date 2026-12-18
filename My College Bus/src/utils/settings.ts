@@ -64,4 +64,4 @@ export async function markShareExplainerSeen(): Promise<void> {
 }
 
 export const ADS_PLACEHOLDER_ENABLED =
-  process.env.EXPO_PUBLIC_ADS_PLACEHOLDER === "true";
+  __DEV__ && process.env.EXPO_PUBLIC_ADS_PLACEHOLDER === "true";

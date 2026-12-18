@@ -54,3 +54,22 @@ Join our community of developers creating universal apps.
 
 - [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
 - [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+
+## Release Build (Android)
+
+> **Warning:** Store your release keystore (`.jks`) and its passwords **outside this repository** and keep an encrypted backup. Losing the keystore prevents signing future updates for `com.bronzeralabs.mycollegebus`.
+
+1. Generate a release keystore (once):
+   ```bash
+   ./scripts/create-keystore.sh ~/keystores/my-college-bus-release.jks my-college-bus
+   ```
+2. Print the SHA-1 fingerprint for Google Sign-In OAuth setup:
+   ```bash
+   ./scripts/print-sha1.sh ~/keystores/my-college-bus-release.jks my-college-bus
+   ```
+3. Copy `.env.production.example` to `.env.production` and fill in `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` and `EXPO_PUBLIC_MAP_KEY` (keep `EXPO_PUBLIC_ADS_PLACEHOLDER=false`).
+4. Create a gitignored `keystore.properties` (or export `RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`) and build the signed APK:
+   ```bash
+   ./scripts/build-release.sh
+   ```
+See `../docs/RELEASE-CHECKLIST.md` for full installation, testing, and Google Cloud Console steps.

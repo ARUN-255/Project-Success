@@ -42,3 +42,8 @@ example
 /ios
 /android
 .env
+
+# release signing & production env
+*.keystore
+keystore.properties
+.env.production
