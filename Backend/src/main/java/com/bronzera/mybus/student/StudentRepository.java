@@ -19,9 +19,9 @@ public interface StudentRepository extends JpaRepository<Student, Long>{
     Page<Student> findByCollegeIdAndDepartmentIgnoreCase(Long collegeId, String department, Pageable pageable);
 
     @Query("SELECT s FROM Student s WHERE s.college.id = :collegeId " +
-           "AND (:department IS NULL OR LOWER(s.department) = LOWER(:department)) " +
-           "AND (:q IS NULL OR (LOWER(s.regNo) LIKE LOWER(CONCAT('%', :q, '%')) " +
-           "OR LOWER(s.name) LIKE LOWER(CONCAT('%', :q, '%'))))")
+           "AND (CAST(:department AS string) IS NULL OR LOWER(s.department) = LOWER(CAST(:department AS string))) " +
+           "AND (CAST(:q AS string) IS NULL OR (LOWER(s.regNo) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%')) " +
+           "OR LOWER(s.name) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%'))))")
     Page<Student> searchByCollege(
         @Param("collegeId") Long collegeId,
         @Param("department") String department,

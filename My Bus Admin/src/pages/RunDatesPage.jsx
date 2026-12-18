@@ -340,7 +340,7 @@ export default function RunDatesPage() {
       const entry = daysMap[dateStr]
       if (entry.running) {
         return {
-          date: dateStr,
+          runDate: dateStr,
           morningStart: entry.morningStart || defaults.morningStart,
           morningEnd: entry.morningEnd || defaults.morningEnd,
           eveningStart: entry.eveningStart || defaults.eveningStart,
@@ -349,7 +349,7 @@ export default function RunDatesPage() {
         }
       }
       return {
-        date: dateStr,
+        runDate: dateStr,
         running: false,
         note: entry.note?.trim() ? entry.note.trim() : null,
       }

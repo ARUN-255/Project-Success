@@ -67,7 +67,7 @@ class TestDataCleanupIntegrationTest extends IntegrationTestBase {
             routeId, driverId
         );
         jdbcTemplate.update(
-            "INSERT INTO location_ping (trip_id, latitude, longitude, source) VALUES (?, 13.0, 80.2, 'DRIVER')",
+            "INSERT INTO location_ping (trip_id, recorded_at, latitude, longitude, source) VALUES (?, " + startedSql + ", 13.0, 80.2, 'DRIVER')",
             tripId
         );
         jdbcTemplate.update(

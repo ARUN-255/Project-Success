@@ -64,7 +64,7 @@ describe('RunDatesPage', () => {
           routeIds: null,
           days: [
             expect.objectContaining({
-              date: key,
+              runDate: key,
               running: false,
             }),
           ],

@@ -460,8 +460,8 @@ export async function deleteStop(stopId) {
 export async function getSchedules({ routeId, from, to }) {
   const params = new URLSearchParams({
     routeId: String(routeId),
-    from,
-    to,
+    start: from,
+    end: to,
   })
   return apiRequest(`/api/v1/schedules?${params.toString()}`)
 }

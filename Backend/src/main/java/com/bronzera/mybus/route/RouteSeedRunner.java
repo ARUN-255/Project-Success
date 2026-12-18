@@ -95,7 +95,7 @@ public class RouteSeedRunner implements CommandLineRunner {
                     .filter(s -> !s.isEmpty())
                     .toList();
             if (collegeNames.isEmpty()) {
-                log.error("[CLEANUP] Provide at least one college name via --colleges="Name 1,Name 2"");
+                log.error("[CLEANUP] Provide at least one college name via --colleges=\"Name 1,Name 2\"");
                 return;
             }
             cleanupService.cleanup(collegeNames, confirmCleanup, forceCleanup, includeDemo);

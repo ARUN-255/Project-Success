@@ -54,27 +54,27 @@ class AdminAdditionsIntegrationTest extends IntegrationTestBase {
         mockMvc.perform(get("/api/v1/students?q=arun&page=0&size=10")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalElements").value(2));
+                .andExpect(jsonPath("$.page.totalElements").value(2));
 
         // Combined with department filter
         mockMvc.perform(get("/api/v1/students?q=arun&department=CSE&page=0&size=10")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.page.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].regNo").value("23CSE001"));
 
         // Search by regNo fragment (case-insensitive)
         mockMvc.perform(get("/api/v1/students?q=ece002&page=0&size=10")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.page.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].name").value("Aruna Devi"));
 
         // Other college admin gets no records from c1
         mockMvc.perform(get("/api/v1/students?q=arun&page=0&size=10")
                         .header("Authorization", "Bearer " + otherAdminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalElements").value(0));
+                .andExpect(jsonPath("$.page.totalElements").value(0));
     }
 
     @Test
@@ -94,15 +94,15 @@ class AdminAdditionsIntegrationTest extends IntegrationTestBase {
         String otherAdminToken = testData.adminToken(otherAdminId, c2);
         String ownerToken = testData.ownerToken(ownerId);
 
-        LocalDate d1 = LocalDate.now(clock).plusDays(1);
-        LocalDate d2 = LocalDate.now(clock).plusDays(2);
+        LocalDate d1 = LocalDate.now(testClock).plusDays(1);
+        LocalDate d2 = LocalDate.now(testClock).plusDays(2);
 
         String bulkPayload = """
                 {
                   "routeIds": null,
                   "days": [
                     {
-                      "date": "%s",
+                      "runDate": "%s",
                       "morningStart": "06:30",
                       "morningEnd": "09:30",
                       "eveningStart": "15:00",
@@ -110,7 +110,7 @@ class AdminAdditionsIntegrationTest extends IntegrationTestBase {
                       "running": true
                     },
                     {
-                      "date": "%s",
+                      "runDate": "%s",
                       "running": false,
                       "note": "Pongal Holiday"
                     }
@@ -122,7 +122,7 @@ class AdminAdditionsIntegrationTest extends IntegrationTestBase {
         String foreignRoutePayload = """
                 {
                   "routeIds": [%d],
-                  "days": [{ "date": "%s", "running": false, "note": "Nope" }]
+                  "days": [{ "runDate": "%s", "running": false, "note": "Nope" }]
                 }
                 """.formatted(route1, d2);
         mockMvc.perform(post("/api/v1/schedules/bulk")
@@ -149,7 +149,7 @@ class AdminAdditionsIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.totalUpserts").value(4));
 
         // GET /schedules returns note
-        mockMvc.perform(get("/api/v1/schedules?routeId={r}&from={f}&to={t}", route1, d1, d2)
+        mockMvc.perform(get("/api/v1/schedules?routeId={r}&start={f}&end={t}", route1, d1, d2)
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(2)))
@@ -159,7 +159,7 @@ class AdminAdditionsIntegrationTest extends IntegrationTestBase {
         // Max 62 days -> 400
         String tooManyDays = IntStream.range(0, 63)
                 .mapToObj(i -> """
-                        {"date":"%s","running":false}
+                        {"runDate":"%s","running":false}
                         """.formatted(d1.plusDays(i)))
                 .collect(Collectors.joining(","));
         mockMvc.perform(post("/api/v1/schedules/bulk")
@@ -183,9 +183,9 @@ class AdminAdditionsIntegrationTest extends IntegrationTestBase {
         String otherAdminToken = testData.adminToken(otherAdminId, c2);
         String ownerToken = testData.ownerToken(ownerId);
 
-        LocalDate today = LocalDate.now(clock);
-        LocalTime now = LocalTime.now(clock);
-        OffsetDateTime nowTs = OffsetDateTime.now(clock);
+        LocalDate today = LocalDate.now(testClock);
+        LocalTime now = LocalTime.now(testClock);
+        OffsetDateTime nowTs = OffsetDateTime.now(testClock);
 
         // Route 1: RUNNING (fresh ping 5s ago)
         Long rRun = testData.createRoute(testData.createBus(c1, "D1"), "A Running Route");
@@ -267,7 +267,7 @@ class AdminAdditionsIntegrationTest extends IntegrationTestBase {
         String studentToken = testData.studentToken(studentId, c1);
 
         Long route1 = testData.createRoute(testData.createBus(c1, "H1"), "Hist Route 1");
-        OffsetDateTime start = OffsetDateTime.now(clock).withOffsetSameInstant(ZoneOffset.UTC).minusHours(2);
+        OffsetDateTime start = OffsetDateTime.now(testClock).withOffsetSameInstant(ZoneOffset.UTC).minusHours(2);
         OffsetDateTime end = start.plusMinutes(42);
         jdbcTemplate.update(
                 "INSERT INTO trip (route_id, driver_id, trip_type, status, started_at, ended_at, ended_by) VALUES (?, ?, 'MORNING', 'ENDED', ?, ?, 'DRIVER')",

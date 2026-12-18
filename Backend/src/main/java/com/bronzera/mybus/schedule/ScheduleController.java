@@ -50,12 +50,12 @@ public class ScheduleController {
 
     public record UpsertSchedulesRequest(
         @NotNull Long routeId,
-        @NotEmpty @Size(max = 62) List<@Valid ScheduleService.ScheduleDayInput> days
+        @NotEmpty @Size(max = 62) List<ScheduleService.@Valid ScheduleDayInput> days
     ) {}
 
     public record BulkUpsertSchedulesRequest(
         List<Long> routeIds,
-        @NotEmpty @Size(max = 62) List<@Valid ScheduleService.ScheduleDayInput> days
+        @NotEmpty @Size(max = 62) List<ScheduleService.@Valid ScheduleDayInput> days
     ) {}
 
     public record ScheduleResponse(
