@@ -12,6 +12,8 @@ jobs:
       student_app: ${{ steps.filter.outputs.student_app }}
       driver_app: ${{ steps.filter.outputs.driver_app }}
       admin_app: ${{ steps.filter.outputs.admin_app }}
+      admin_mobile: ${{ steps.filter.outputs.admin_mobile }}
+      student_web: ${{ steps.filter.outputs.student_web }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -29,6 +31,12 @@ jobs:
               - '.github/workflows/ci.yml'
             admin_app:
               - 'My Bus Admin/**'
+              - '.github/workflows/ci.yml'
+            admin_mobile:
+              - 'My Bus Admin Mobile/**'
+              - '.github/workflows/ci.yml'
+            student_web:
+              - 'My College Bus Web/**'
               - '.github/workflows/ci.yml'
 
   backend:
@@ -122,4 +130,49 @@ jobs:
         run: npm test
       - name: Build
         working-directory: My Bus Admin
+        run: npm run build
+
+  admin-mobile:
+    needs: changes
+    if: ${{ needs.changes.outputs.admin_mobile == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 'lts/*'
+          cache: 'npm'
+          cache-dependency-path: My Bus Admin Mobile/package-lock.json
+      - name: Install dependencies
+        working-directory: My Bus Admin Mobile
+        run: npm ci
+      - name: TypeScript check
+        working-directory: My Bus Admin Mobile
+        run: npx tsc --noEmit
+      - name: Expo lint
+        working-directory: My Bus Admin Mobile
+        run: npx expo lint
+
+  student-web:
+    needs: changes
+    if: ${{ needs.changes.outputs.student_web == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 'lts/*'
+          cache: 'npm'
+          cache-dependency-path: My College Bus Web/package-lock.json
+      - name: Install dependencies
+        working-directory: My College Bus Web
+        run: npm ci
+      - name: Lint
+        working-directory: My College Bus Web
+        run: npm run lint
+      - name: Unit tests
+        working-directory: My College Bus Web
+        run: npm test
+      - name: Build
+        working-directory: My College Bus Web
         run: npm run build

@@ -32,8 +32,12 @@ From the repo root (`Project-Success/`):
 - **Swagger UI:** `http://localhost:8080/swagger-ui.html`
 
 ## Folder Map
-- `Backend/` — Spring Boot 4 / Java 17 REST API + Flyway migrations
-- `My Bus Tracker/` — Driver mobile app (React Native + TypeScript)
-- `My College Bus/` — Student mobile app (React Native + TypeScript)
-- `My Bus Admin/` — College transport admin web portal (React + Vite)
-- `Bronzera Admin Control/` — Bronzera Labs super-admin portal (React + Vite)
+- `Backend/` — Spring Boot 4 / Java 17 REST API + Flyway migrations (**built**)
+- `My Bus Tracker/` — Driver Android mobile app, Expo + React Native + TypeScript (**built**)
+- `My College Bus/` — Student Android mobile app, Expo + React Native + TypeScript (**built**)
+- `My Bus Admin/` — College transport admin web portal, React + Vite + Tailwind (**built**)
+- `Bronzera Admin Control/` — Bronzera Labs super-admin web portal, React + Vite (**in progress**)
+- `My Bus Admin Mobile/` — College transport admin mobile app, Expo SDK 58 + TypeScript (**scaffold only**)
+- `My College Bus Web/` — Installable student PWA for iPhone/web, React 19 + Vite + TypeScript + Tailwind (**scaffold only**)
+
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full architecture overview.
