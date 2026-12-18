@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import DataTable from '../components/DataTable'
 import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
@@ -67,6 +67,15 @@ export default function StudentsPage() {
 
   const [departmentFilter, setDepartmentFilter] = useState('')
   const [regSearch, setRegSearch] = useState('')
+  const [debouncedQuery, setDebouncedQuery] = useState('')
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setDebouncedQuery(regSearch.trim())
+      setPage(0)
+    }, 300)
+    return () => clearTimeout(id)
+  }, [regSearch])
 
   const [addOpen, setAddOpen] = useState(false)
   const [form, setForm] = useState(INITIAL_FORM)
@@ -117,6 +126,7 @@ export default function StudentsPage() {
     listStudents({
       collegeId: isOwnerWithoutCollege ? selectedCollegeId : undefined,
       department: departmentFilter.trim() || undefined,
+      q: debouncedQuery || undefined,
       page,
       size: PAGE_SIZE,
     })
@@ -140,7 +150,7 @@ export default function StudentsPage() {
     return () => {
       cancelled = true
     }
-  }, [isOwnerWithoutCollege, selectedCollegeId, departmentFilter, page, reloadTick])
+  }, [isOwnerWithoutCollege, selectedCollegeId, departmentFilter, debouncedQuery, page, reloadTick])
 
   const retryLoadStudents = useCallback(() => {
     setLoading(true)
@@ -148,11 +158,7 @@ export default function StudentsPage() {
     setReloadTick((n) => n + 1)
   }, [])
 
-  const filteredStudents = useMemo(() => {
-    const q = regSearch.trim().toLowerCase()
-    if (!q) return students
-    return students.filter((s) => s.regNo?.toLowerCase().includes(q))
-  }, [students, regSearch])
+  const filteredStudents = students
 
   const openAddModal = () => {
     setForm({

@@ -27,18 +27,15 @@ const INITIAL_FORM = {
 }
 
 function generateTempPassword() {
+  if (typeof crypto === 'undefined' || typeof crypto.getRandomValues !== 'function') {
+    throw new Error('Secure password generator unavailable in this browser. Please enter a password manually.')
+  }
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$'
   let out = ''
   const array = new Uint32Array(12)
-  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
-    crypto.getRandomValues(array)
-    for (let i = 0; i < array.length; i += 1) {
-      out += chars[array[i] % chars.length]
-    }
-    return out
-  }
-  for (let i = 0; i < 12; i += 1) {
-    out += chars[Math.floor(Math.random() * chars.length)]
+  crypto.getRandomValues(array)
+  for (let i = 0; i < array.length; i += 1) {
+    out += chars[array[i] % chars.length]
   }
   return out
 }
@@ -218,7 +215,12 @@ export default function DriversPage() {
 
   const openResetModal = (driver) => {
     setResetTarget(driver)
-    setResetPasswordInput(generateTempPassword())
+    try {
+      setResetPasswordInput(generateTempPassword())
+    } catch (err) {
+      toast.error(err.message)
+      setResetPasswordInput('')
+    }
     setResetPasswordError('')
     setRevealedPassword(null)
   }
@@ -607,7 +609,11 @@ export default function DriversPage() {
                 type="button"
                 variant="secondary"
                 onClick={() => {
-                  setResetPasswordInput(generateTempPassword())
+                  try {
+                    setResetPasswordInput(generateTempPassword())
+                  } catch (err) {
+                    toast.error(err.message)
+                  }
                   setResetPasswordError('')
                 }}
               >
