@@ -275,7 +275,7 @@ export async function setDriverActive(id, active) {
 
 // --- Students ---
 
-export async function listStudents({ collegeId, department, page = 0, size = 20 } = {}) {
+export async function listStudents({ collegeId, department, q, page = 0, size = 20 } = {}) {
   const params = new URLSearchParams()
   params.set('page', String(page))
   params.set('size', String(size))
@@ -284,6 +284,9 @@ export async function listStudents({ collegeId, department, page = 0, size = 20 
   }
   if (department && department.trim()) {
     params.set('department', department.trim())
+  }
+  if (q && q.trim()) {
+    params.set('q', q.trim())
   }
   return apiRequest(`/api/v1/students?${params.toString()}`)
 }
@@ -450,4 +453,97 @@ export async function deleteStop(stopId) {
   return apiRequest(`/api/v1/routes/stops/${stopId}`, {
     method: 'DELETE',
   })
+}
+
+// --- Schedules (Run Dates) ---
+
+export async function getSchedules({ routeId, from, to }) {
+  const params = new URLSearchParams({
+    routeId: String(routeId),
+    from,
+    to,
+  })
+  return apiRequest(`/api/v1/schedules?${params.toString()}`)
+}
+
+export async function bulkSaveSchedules({ collegeId, routeIds, days }) {
+  const params = new URLSearchParams()
+  if (collegeId !== undefined && collegeId !== null && collegeId !== '') {
+    params.set('collegeId', String(collegeId))
+  }
+  const qs = params.toString() ? `?${params.toString()}` : ''
+  return apiRequest(`/api/v1/schedules/bulk${qs}`, {
+    method: 'POST',
+    body: {
+      routeIds: routeIds === null ? null : routeIds.map((id) => Number(id)),
+      days,
+    },
+  })
+}
+
+// --- Dashboard Live ---
+
+export async function getLiveDashboard({ collegeId } = {}) {
+  const params = new URLSearchParams()
+  if (collegeId !== undefined && collegeId !== null && collegeId !== '') {
+    params.set('collegeId', String(collegeId))
+  }
+  const qs = params.toString() ? `?${params.toString()}` : ''
+  return apiRequest(`/api/v1/dashboard/live${qs}`)
+}
+
+// --- Requests & Alerts ---
+
+export async function listRequests({ collegeId, date } = {}) {
+  const params = new URLSearchParams()
+  if (collegeId !== undefined && collegeId !== null && collegeId !== '') {
+    params.set('collegeId', String(collegeId))
+  }
+  if (date) {
+    params.set('date', date)
+  }
+  const qs = params.toString() ? `?${params.toString()}` : ''
+  return apiRequest(`/api/v1/requests${qs}`)
+}
+
+export async function listAlerts({ collegeId } = {}) {
+  const params = new URLSearchParams()
+  if (collegeId !== undefined && collegeId !== null && collegeId !== '') {
+    params.set('collegeId', String(collegeId))
+  }
+  const qs = params.toString() ? `?${params.toString()}` : ''
+  return apiRequest(`/api/v1/requests/alerts${qs}`)
+}
+
+export async function resolveAlert(id) {
+  return apiRequest(`/api/v1/requests/alerts/${id}/resolve`, {
+    method: 'PATCH',
+  })
+}
+
+// --- Trip History ---
+
+export async function getTripHistory({ collegeId, routeId, from, to, page = 0, size = 20 } = {}) {
+  const params = new URLSearchParams()
+  params.set('page', String(page))
+  params.set('size', String(size))
+  if (collegeId !== undefined && collegeId !== null && collegeId !== '') {
+    params.set('collegeId', String(collegeId))
+  }
+  if (routeId !== undefined && routeId !== null && routeId !== '') {
+    params.set('routeId', String(routeId))
+  }
+  if (from) params.set('from', from)
+  if (to) params.set('to', to)
+  return apiRequest(`/api/v1/trips/history?${params.toString()}`)
+}
+
+// --- Bug Reports (OWNER only) ---
+
+export async function listBugReports({ page = 0, size = 50 } = {}) {
+  const params = new URLSearchParams({
+    page: String(page),
+    size: String(size),
+  })
+  return apiRequest(`/api/v1/bug-reports?${params.toString()}`)
 }
