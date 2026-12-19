@@ -63,6 +63,7 @@ public class BusController {
         @RequestParam(defaultValue = "true") boolean dryRun,
         @RequestParam("file") MultipartFile file
     ) {
+        if (collegeId != null) user.assertCollegeAccess(collegeId);
         Long targetCollegeId = user.resolveCollege(collegeId);
         return busImportService.processCsv(user.id(), targetCollegeId, file, dryRun);
     }
