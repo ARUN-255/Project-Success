@@ -49,8 +49,22 @@ export default function ActivityLogPage() {
   }, [adminId, fromDate, isOwner, toDate])
 
   useEffect(() => {
-    load(0)
-  }, [load])
+    if (!isOwner) return
+    let cancelled = false
+    const from = fromDate ? new Date(`${fromDate}T00:00:00Z`).toISOString() : undefined
+    const to = toDate ? new Date(`${toDate}T23:59:59Z`).toISOString() : undefined
+    listAuditLog({ adminId: adminId.trim() || undefined, from, to, page: 0, size: 30 })
+      .then((data) => {
+        if (cancelled) return
+        setRows(Array.isArray(data?.content) ? data.content : [])
+        setPage(Number.isInteger(data?.number) ? data.number : 0)
+        setTotalPages(Number.isInteger(data?.totalPages) ? data.totalPages : 0)
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err?.message || 'Failed to load activity log.')
+      })
+    return () => { cancelled = true }
+  }, [adminId, fromDate, isOwner, toDate])
 
   if (!isOwner) {
     return (

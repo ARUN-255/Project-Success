@@ -1,12 +1,18 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { apiRequest } from "../api/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 describe("apiRequest GET-only retry resilience", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.stubEnv("VITE_API_URL", "https://api.example.com");
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
   it("retries transient 503 responses on GET requests up to 2 times", async () => {
+    const { apiRequest } = await import("../api/client");
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(new Response("bad", { status: 503 }))
@@ -18,6 +24,7 @@ describe("apiRequest GET-only retry resilience", () => {
   });
 
   it("never retries POST requests on transient 503 errors", async () => {
+    const { apiRequest } = await import("../api/client");
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
       .mockResolvedValue(new Response(JSON.stringify({ message: "unavailable" }), { status: 503 }));

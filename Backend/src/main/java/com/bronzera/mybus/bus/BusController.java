@@ -48,6 +48,7 @@ public class BusController {
         @AuthenticationPrincipal AuthUser user,
         @Valid @RequestBody CreateBusRequest request
     ) {
+        if (request.collegeId() != null) user.assertCollegeAccess(request.collegeId());
         Long targetCollegeId = user.resolveCollege(request.collegeId());
         Bus bus = busService.createBus(
             targetCollegeId,
