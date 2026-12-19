@@ -170,6 +170,9 @@ jobs:
       - name: Lint
         working-directory: My College Bus Web
         run: npm run lint
+      - name: Typecheck
+        working-directory: My College Bus Web
+        run: npx tsc --noEmit
       - name: Unit tests
         working-directory: My College Bus Web
         run: npm test

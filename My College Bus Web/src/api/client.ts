@@ -1,5 +1,5 @@
 import { API_BASE_URL, REQUEST_TIMEOUT_MS } from "../config/api";
-import { clearSession, getToken } from "../utils/session";
+import { emitUnauthorized, getToken } from "../utils/session";
 
 export class ApiError extends Error {
   status: number;
@@ -53,10 +53,10 @@ export async function apiRequest<T>(
     });
 
     const raw = await response.text();
-    let parsed: Record<string, unknown> | null = null;
+    let parsed: unknown = null;
     if (raw) {
       try {
-        parsed = JSON.parse(raw) as Record<string, unknown>;
+        parsed = JSON.parse(raw) as unknown;
       } catch {
         parsed = null;
       }
@@ -64,12 +64,16 @@ export async function apiRequest<T>(
 
     if (!response.ok) {
       if (response.status === 401 && auth) {
-        clearSession();
+        emitUnauthorized();
         onUnauthorized?.();
       }
+      const errObj =
+        parsed && typeof parsed === "object"
+          ? (parsed as Record<string, unknown>)
+          : null;
       const serverMsg =
-        parsed && typeof parsed.message === "string"
-          ? parsed.message
+        errObj && typeof errObj.message === "string"
+          ? errObj.message
           : `Request failed (${response.status})`;
       throw new ApiError(response.status, serverMsg);
     }
