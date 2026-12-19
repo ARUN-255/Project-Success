@@ -381,7 +381,7 @@ public class PushNotificationService {
                 redisTemplate.expire(key, Duration.ofHours(1));
             }
             if (count != null && count > 3L) {
-                throw new RateLimitExceededException(3600L, "Too many test notifications. Limit is 3 per hour.");
+                throw new RateLimitExceededException(3600L);
             }
         } catch (RateLimitExceededException e) {
             throw e;
