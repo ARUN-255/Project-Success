@@ -93,6 +93,8 @@ app:
         ors-api-key: ${ORS_API_KEY:}
         max-waypoints: 50
         timeout-seconds: 10
+    retention:
+        location-days: ${LOCATION_RETENTION_DAYS:30}
     push:
         firebase-credentials-file: ${FIREBASE_CREDENTIALS_FILE:}
         near-eta-minutes: ${PUSH_NEAR_ETA_MINUTES:5}

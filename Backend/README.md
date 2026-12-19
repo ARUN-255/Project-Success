@@ -215,3 +215,12 @@ Migration `V9__push_notifications.sql` adds the `device_token` table and notific
 - Android notification channel ID: `bus-updates`.
 - Batch sends of up to 500 tokens per FCM call; `UNREGISTERED` / `INVALID_ARGUMENT` / `SENDER_ID_MISMATCH` tokens are deleted automatically.
 - Metrics: `mybus.push.sent` (tag `type`), `mybus.push.failed` (tag `type`), and timer `mybus.push.send` (tag `type`).
+
+## Location Data Retention (V11)
+
+`LocationRetentionJob` runs nightly at **03:30 IST** behind Redis lock `lock:retention:location`.
+- Config: `app.retention.location-days` / env var `LOCATION_RETENTION_DAYS` (default `30`).
+- Deletes `location_ping` rows older than the cutoff in batches of `10,000` with a short pause between batches.
+- Never deletes pings belonging to a currently `RUNNING` trip.
+- Metric: `mybus.retention.deleted` (counter).
+- Indexes added in `V11__location_retention_indexes.sql`: `idx_ping_recorded_at (recorded_at)` and `idx_ping_trip_id_desc (trip_id, id DESC)`.
