@@ -86,12 +86,17 @@ export async function apiRequest<T>(
 
   let response: Response;
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
-      method: options.method ?? "GET",
-      headers,
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-      signal: controller.signal,
-    });
+    const reqMethod = options.method ?? "GET";
+    response = await fetchWithGetRetry(
+      `${API_BASE_URL}${path}`,
+      {
+        method: reqMethod,
+        headers,
+        body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+        signal: controller.signal,
+      },
+      reqMethod,
+    );
   } catch {
     throw new ApiError(0, "NETWORK_ERROR");
   } finally {
@@ -122,4 +127,40 @@ export async function apiRequest<T>(
   }
 
   return (data ?? undefined) as T;
+}
+
+const MAX_GET_RETRIES = 2;
+const BASE_RETRY_DELAY_MS = 250;
+
+function isRetryableStatus(status: number): boolean {
+  return status === 502 || status === 503 || status === 504;
+}
+
+async function sleep(ms: number): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchWithGetRetry(
+  url: string,
+  init: RequestInit,
+  method: string,
+): Promise<Response> {
+  const canRetry = method.toUpperCase() === "GET";
+  const maxAttempts = canRetry ? MAX_GET_RETRIES + 1 : 1;
+  let lastError: unknown;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      const res = await fetch(url, init);
+      if (canRetry && attempt < maxAttempts - 1 && isRetryableStatus(res.status)) {
+        await sleep(BASE_RETRY_DELAY_MS * Math.pow(2, attempt));
+        continue;
+      }
+      return res;
+    } catch (err) {
+      lastError = err;
+      if (!canRetry || attempt >= maxAttempts - 1) throw err;
+      await sleep(BASE_RETRY_DELAY_MS * Math.pow(2, attempt));
+    }
+  }
+  throw lastError;
 }

@@ -7,7 +7,7 @@ export const DRIVER_LOCATION_TASK = "my-bus-tracker-driver-location";
 const ACTIVE_TRIP_ID_KEY = "my_bus_tracker_active_trip_id";
 const ACTIVE_TRIP_META_KEY = "my_bus_tracker_active_trip_meta";
 const PENDING_PINGS_KEY = "my_bus_tracker_pending_pings";
-const MAX_QUEUED_PINGS = 10;
+const MAX_QUEUED_PINGS = 100;
 
 export type ActiveTripMeta = {
   tripId: number;
