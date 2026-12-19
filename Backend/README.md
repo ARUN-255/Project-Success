@@ -258,3 +258,28 @@ Migration `V9__push_notifications.sql` adds the `device_token` table and notific
 | `SPRING_MAIL_USERNAME` | `spring.mail.username` | `""` | When blank, `otpEnabled` is `false` on `GET /api/v1/auth/config`. |
 | `APP_RETENTION_LOCATION_DAYS` | `app.retention.location-days` | `30` | Retention window for `location_ping`. |
 | `APP_RETENTION_STOP_ARRIVAL_DAYS` | `app.retention.stop-arrival-days` | `120` | Retention window for `stop_arrival`. |
+
+
+## Account Deletion (Play Store Compliance)
+
+- `DELETE /api/v1/me/account` (`STUDENT` or `DRIVER` role)
+  - Request body: `{ "googleIdToken": "...", "otpCode": "...", "password": "..." }` (provide the credential matching how the user logs in: `STUDENT` uses `googleIdToken` or `otpCode`; `DRIVER` uses `password`, `googleIdToken`, or `otpCode`).
+  - Config: `app.account-deletion.grace-days` (default `0` — immediate anonymization).
+  - Behaviour:
+    - Anonymizes and deactivates the row via dedicated helpers (`StudentService.anonymizeAndDeactivate`, `DriverService.anonymizeAndDeactivate`) without hard-deleting rows referenced by historical trips or location pings.
+    - **Student:** deletes `device_token` and `student_route_pref` rows, sets `reg_no = "DELETED-<id>"`, `name = "Deleted User"`, `address = NULL`, `dob = 1970-01-01`, `college_email = NULL`, `active = FALSE`, clears notification/share flags, and bumps `token_version` (updating Redis cache). `department`/`year` are kept for aggregate reporting because both columns are `NOT NULL`.
+    - **Driver:** sets `login_id = NULL`, `email = NULL`, `name = "Deleted Driver"`, `password_hash = NULL`, `dob = NULL`, `active_device_id = NULL`, `active = FALSE`, and bumps `token_version`.
+    - Frees up the original `reg_no`, `college_email`, `email`, and `login_id` so the user can register again later.
+    - Logs an audit entry containing only `userId`, `role`, `graceDays`, and `timestamp` (no PII).
+
+## Bus & Driver CSV Import (ADMIN / OWNER)
+
+Both endpoints reuse the existing `dryRun=true|false` preview-then-confirm pattern from `POST /api/v1/students/upload` (`collegeId` optional for `OWNER`, tenant-enforced for `ADMIN`), with a `20/hr` per-admin Redis rate limit and max `1,000` rows. Nothing is written unless `dryRun=false` **and** `errorCount == 0`.
+
+- `POST /api/v1/buses/import?dryRun=true|false`
+  - Required headers: `bus_number,registration_number,bus_type` (`AC` or `NON_AC`).
+  - Validates required fields, max length (`30`), in-file duplicates, and existing `bus_number` per college.
+- `POST /api/v1/drivers/import?dryRun=true|false`
+  - Required headers: `email,name`. Optional headers: `login_id,password,dob` (`YYYY-MM-DD`, password min `8` chars).
+  - Validates email format, in-file duplicates, and existing `email` / `login_id`.
+- Response: `{ "validCount": N, "errorCount": M, "errors": ["Row 2: ..."], "validRows": [...] }`.
