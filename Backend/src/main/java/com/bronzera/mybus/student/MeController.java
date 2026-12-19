@@ -1,8 +1,13 @@
 package com.bronzera.mybus.student;
 
 import com.bronzera.mybus.auth.AuthUser;
+import com.bronzera.mybus.push.DeviceToken;
+import com.bronzera.mybus.push.PushNotificationService;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -15,9 +20,11 @@ import java.util.List;
 public class MeController {
 
     private final StudentService studentService;
+    private final PushNotificationService pushNotificationService;
 
-    public MeController(StudentService studentService) {
+    public MeController(StudentService studentService, PushNotificationService pushNotificationService) {
         this.studentService = studentService;
+        this.pushNotificationService = pushNotificationService;
     }
 
     @GetMapping("/route-pref")
@@ -41,4 +48,49 @@ public class MeController {
     ) {
         return studentService.setShareLocationAllowed(user.id(), allowed);
     }
+
+    @PutMapping("/device-token")
+    public ResponseEntity<Void> registerDeviceToken(
+        @AuthenticationPrincipal AuthUser user,
+        @Valid @RequestBody DeviceTokenRequest request
+    ) {
+        pushNotificationService.registerOrRefreshToken(
+            user.id(), request.token(), request.platform(), request.appVersion()
+        );
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/device-token")
+    public ResponseEntity<Void> deleteDeviceToken(
+        @AuthenticationPrincipal AuthUser user,
+        @Valid @RequestBody DeleteDeviceTokenRequest request
+    ) {
+        pushNotificationService.deleteToken(user.id(), request.token());
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/notification-prefs")
+    public PushNotificationService.NotificationPrefsResponse getNotificationPrefs(
+        @AuthenticationPrincipal AuthUser user
+    ) {
+        return pushNotificationService.getPrefs(user.id());
+    }
+
+    @PatchMapping("/notification-prefs")
+    public PushNotificationService.NotificationPrefsResponse updateNotificationPrefs(
+        @AuthenticationPrincipal AuthUser user,
+        @RequestBody PushNotificationService.NotificationPrefsPatch patch
+    ) {
+        return pushNotificationService.updatePrefs(user.id(), patch);
+    }
+
+    public record DeviceTokenRequest(
+        @NotBlank @Size(max = 512) String token,
+        @NotNull DeviceToken.Platform platform,
+        @Size(max = 40) String appVersion
+    ) {}
+
+    public record DeleteDeviceTokenRequest(
+        @NotBlank @Size(max = 512) String token
+    ) {}
 }

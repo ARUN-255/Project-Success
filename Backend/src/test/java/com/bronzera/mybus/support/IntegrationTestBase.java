@@ -48,7 +48,7 @@ public abstract class IntegrationTestBase {
                 .serverCommands()
                 .flushDb();
         jdbcTemplate.execute(
-                "TRUNCATE TABLE alert, bus_request, stop_arrival, location_ping, trip, " +
+                "TRUNCATE TABLE device_token, alert, bus_request, stop_arrival, location_ping, trip, " +
                 "student_route_pref, route_path, route_stop, run_schedule, route, stop, " +
                 "bus, student, driver, admin, college, bug_report, email_otp " +
                 "RESTART IDENTITY CASCADE"

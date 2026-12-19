@@ -4,6 +4,7 @@ import com.bronzera.mybus.auth.AuthUser;
 import com.bronzera.mybus.driver.Driver;
 import com.bronzera.mybus.driver.DriverRepository;
 import com.bronzera.mybus.request.Alert;
+import com.bronzera.mybus.push.PushNotificationService;
 import com.bronzera.mybus.request.AlertRepository;
 import com.bronzera.mybus.route.Route;
 import com.bronzera.mybus.route.RouteRepository;
@@ -50,6 +51,7 @@ public class TripService {
     private final StringRedisTemplate redisTemplate;
     private final Clock clock;
     private final MeterRegistry meterRegistry;
+    private final PushNotificationService pushNotificationService;
 
     public TripService(
         TripRepository tripRepository,
@@ -60,7 +62,8 @@ public class TripService {
         StringRedisTemplate redisTemplate,
         AlertRepository alertRepository,
         Clock clock,
-        MeterRegistry meterRegistry
+        MeterRegistry meterRegistry,
+        PushNotificationService pushNotificationService
     ) {
         this.tripRepository = tripRepository;
         this.routeRepository = routeRepository;
@@ -71,6 +74,7 @@ public class TripService {
         this.alertRepository = alertRepository;
         this.clock = clock;
         this.meterRegistry = meterRegistry;
+        this.pushNotificationService = pushNotificationService;
         Gauge.builder("mybus.trips.active", tripRepository, r -> r.countByStatus(Trip.TripStatus.RUNNING))
                 .description("Number of currently running trips")
                 .register(meterRegistry);
@@ -131,6 +135,12 @@ public class TripService {
             Trip saved = tripRepository.saveAndFlush(trip);
             meterRegistry.counter("mybus.trips.started", "reason", "driver").increment();
             alertRepository.resolveBusNotRunning(routeId, today, tripType, Alert.AlertType.BUS_NOT_RUNNING);
+            try {
+                String busNumber = route.getBus() != null ? route.getBus().getBusNumber() : "";
+                pushNotificationService.notifyTripStarted(saved.getId(), routeId, tripType, route.getName(), busNumber);
+            } catch (Exception e) {
+                log.warn("Push notification failed on trip start {}: {}", saved.getId(), e.getMessage());
+            }
             return TripResponse.from(saved);
         } catch (DataIntegrityViolationException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Trip already running");
@@ -220,6 +230,12 @@ public class TripService {
         alert.setTripType(tripType);
         try {
             alertRepository.saveAndFlush(alert);
+            try {
+                String busNumber = route.getBus() != null ? route.getBus().getBusNumber() : "";
+                pushNotificationService.notifyBusNotRunning(routeId, alertDate, tripType, route.getName(), busNumber);
+            } catch (Exception e) {
+                log.warn("Push notification failed on missed start route {}: {}", routeId, e.getMessage());
+            }
         } catch (DataIntegrityViolationException e) {
             log.debug("Missed-start alert already recorded: {}", e.getMessage());
         }

@@ -45,6 +45,15 @@ public class Student {
     @Column(name = "share_location_allowed", nullable = false)
     private boolean shareLocationAllowed = false;
 
+    @Column(name = "notify_started", nullable = false)
+    private boolean notifyStarted = true;
+
+    @Column(name = "notify_near", nullable = false)
+    private boolean notifyNear = true;
+
+    @Column(name = "notify_not_running", nullable = false)
+    private boolean notifyNotRunning = true;
+
     @Column(name = "failed_dob_attempts", nullable = false)
     private int failedDobAttempts = 0;
 
@@ -156,5 +165,29 @@ public class Student {
 
     public void setShareLocationAllowed(boolean shareLocationAllowed){
         this.shareLocationAllowed = shareLocationAllowed;
+    }
+
+    public boolean isNotifyStarted(){
+        return notifyStarted;
+    }
+
+    public void setNotifyStarted(boolean notifyStarted){
+        this.notifyStarted = notifyStarted;
+    }
+
+    public boolean isNotifyNear(){
+        return notifyNear;
+    }
+
+    public void setNotifyNear(boolean notifyNear){
+        this.notifyNear = notifyNear;
+    }
+
+    public boolean isNotifyNotRunning(){
+        return notifyNotRunning;
+    }
+
+    public void setNotifyNotRunning(boolean notifyNotRunning){
+        this.notifyNotRunning = notifyNotRunning;
     }
 }

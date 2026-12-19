@@ -42,6 +42,14 @@ services:
       REDIS_HOST: redis
       TZ: Asia/Kolkata
       ORS_API_KEY: ${ORS_API_KEY:-}
+      FIREBASE_CREDENTIALS_FILE: ${FIREBASE_CREDENTIALS_FILE:-}
+      PUSH_NEAR_ETA_MINUTES: ${PUSH_NEAR_ETA_MINUTES:-5}
+      PUSH_NEAR_DISTANCE_METERS: ${PUSH_NEAR_DISTANCE_METERS:-1000}
+    # When enabling FCM push notifications, copy the service-account JSON to a path
+    # outside the repo (e.g. /home/deploy/secrets/firebase-sa.json, chmod 600) and
+    # uncomment this read-only bind mount (matching FIREBASE_CREDENTIALS_FILE in .env):
+    # volumes:
+    #   - /home/deploy/secrets/firebase-sa.json:/run/secrets/firebase-sa.json:ro
     depends_on:
       postgres:
         condition: service_healthy

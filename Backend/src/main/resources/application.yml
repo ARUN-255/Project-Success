@@ -93,6 +93,10 @@ app:
         ors-api-key: ${ORS_API_KEY:}
         max-waypoints: 50
         timeout-seconds: 10
+    push:
+        firebase-credentials-file: ${FIREBASE_CREDENTIALS_FILE:}
+        near-eta-minutes: ${PUSH_NEAR_ETA_MINUTES:5}
+        near-distance-meters: ${PUSH_NEAR_DISTANCE_METERS:1000}
 
 management:
     health:

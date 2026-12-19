@@ -193,3 +193,25 @@ Response:
   "totalPages": 1
 }
 ```
+
+## Push Notifications (V9, Optional FCM)
+
+Migration `V9__push_notifications.sql` adds the `device_token` table and notification preference flags on `student` (`notify_started`, `notify_near`, `notify_not_running`, all default `true`).
+
+### Configuration
+- `FIREBASE_CREDENTIALS_FILE`: path to the Firebase service-account JSON **outside the repo**. When unset or blank, the backend starts normally, logs one line that push is disabled, and all notification calls become no-ops.
+- `PUSH_NEAR_ETA_MINUTES` (default `5`): ETA threshold for the "bus near your stop" notification.
+- `PUSH_NEAR_DISTANCE_METERS` (default `1000`): distance threshold for the "bus near your stop" notification.
+- Never mount or commit the Firebase JSON inside the repository. In `docker-compose.prod.yml`, uncomment the read-only bind mount pointing to `/run/secrets/firebase-sa.json:ro`.
+
+### Student endpoints (`STUDENT` role)
+- `PUT /api/v1/me/device-token`: `{ "token": "...", "platform": "ANDROID|IOS|WEB", "appVersion": "1.0.0" }` — upsert by token (moves token to the current student if it changed hands). Rate-limited to 20 calls/minute per student.
+- `DELETE /api/v1/me/device-token`: `{ "token": "..." }` — delete token on logout.
+- `GET /api/v1/me/notification-prefs` — returns `{ notifyStarted, notifyNear, notifyNotRunning }`.
+- `PATCH /api/v1/me/notification-prefs` — partially updates any subset of the 3 flags.
+
+### Triggers & metrics
+- **Bus started** (`TripService.startTrip`), **Bus near your stop** (`LocationService.processPing`, cached watched-stop set + Redis dedup), **Bus not running** (`TripService.recordMissedStart`).
+- Android notification channel ID: `bus-updates`.
+- Batch sends of up to 500 tokens per FCM call; `UNREGISTERED` / `INVALID_ARGUMENT` / `SENDER_ID_MISMATCH` tokens are deleted automatically.
+- Metrics: `mybus.push.sent` (tag `type`), `mybus.push.failed` (tag `type`), and timer `mybus.push.send` (tag `type`).

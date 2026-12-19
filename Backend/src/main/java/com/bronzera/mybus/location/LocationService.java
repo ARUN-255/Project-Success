@@ -1,6 +1,7 @@
 package com.bronzera.mybus.location;
 
 import com.bronzera.mybus.auth.AuthUser;
+import com.bronzera.mybus.push.PushNotificationService;
 import com.bronzera.mybus.route.RouteService;
 import com.bronzera.mybus.route.RouteStop;
 import com.bronzera.mybus.student.Student;
@@ -42,6 +43,7 @@ public class LocationService {
     private final EntityManager entityManager;
     private final Clock clock;
     private final MeterRegistry meterRegistry;
+    private final PushNotificationService pushNotificationService;
 
     public LocationService(
         LocationRepository locationRepository,
@@ -51,7 +53,8 @@ public class LocationService {
         StringRedisTemplate redisTemplate,
         EntityManager entityManager,
         Clock clock,
-        MeterRegistry meterRegistry
+        MeterRegistry meterRegistry,
+        PushNotificationService pushNotificationService
     ) {
         this.locationRepository = locationRepository;
         this.tripRepository = tripRepository;
@@ -61,6 +64,7 @@ public class LocationService {
         this.entityManager = entityManager;
         this.clock = clock;
         this.meterRegistry = meterRegistry;
+        this.pushNotificationService = pushNotificationService;
     }
 
     private void countPing(LocationPing.PingSource source, String result) {
@@ -218,7 +222,14 @@ public class LocationService {
         }
 
         countPing(source, "accepted");
-        checkStopArrival(trip, lat, lon);
+        List<RouteStop> routeStops = checkStopArrival(trip, lat, lon);
+        if (source == LocationPing.PingSource.DRIVER) {
+            try {
+                pushNotificationService.checkAndNotifyNearStop(trip, routeStops, lat, lon, speedKmh);
+            } catch (Exception e) {
+                log.warn("Push near-stop check failed for trip {}: {}", trip.getId(), e.getMessage());
+            }
+        }
     }
 
     private boolean shouldReplaceLive(
@@ -245,7 +256,7 @@ public class LocationService {
         return newAcc < prevAcc;
     }
 
-    private void checkStopArrival(Trip trip, double lat, double lon) {
+    private List<RouteStop> checkStopArrival(Trip trip, double lat, double lon) {
         boolean evening = trip.getTripType() == Trip.TripType.EVENING;
         List<RouteStop> stops = routeService.getRouteStops(trip.getRoute().getId(), evening);
         Set<Long> arrivedIds = getArrivedStopIds(trip.getId());
@@ -279,6 +290,7 @@ public class LocationService {
                 break;
             }
         }
+        return stops;
     }
 
     private Set<Long> getArrivedStopIds(Long tripId) {
