@@ -197,4 +197,4 @@ jobs:
         run: npx --yes @playwright/test install --with-deps chromium
       - name: Run Playwright smoke tests (skips gracefully without seeded backend secrets)
         working-directory: My Bus Admin
-        run: npx --yes @playwright/test
+        run: npx --yes @playwright/test test
