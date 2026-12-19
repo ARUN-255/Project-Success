@@ -253,6 +253,15 @@ export default function CollegeScreen() {
               {t("collegeSubtitle")}
             </Text>
           </View>
+          <View style={{ flexDirection: "row", justifyContent: "center", gap: 12, marginTop: 10 }}>
+            <Pressable onPress={() => Linking.openURL(`${LEGAL_BASE_URL}/privacy`)}>
+              <Text style={{ fontSize: 13, color: colors.textSecondary, textDecorationLine: "underline" }}>Privacy Policy</Text>
+            </Pressable>
+            <Text style={{ fontSize: 13, color: colors.textSecondary }}>•</Text>
+            <Pressable onPress={() => Linking.openURL(`${LEGAL_BASE_URL}/terms`)}>
+              <Text style={{ fontSize: 13, color: colors.textSecondary, textDecorationLine: "underline" }}>Terms of Service</Text>
+            </Pressable>
+          </View>
         </SafeAreaView>
       </SunriseBackground>
 
