@@ -2,7 +2,7 @@ import type { CameraRef } from "@maplibre/maplibre-react-native";
 import * as Haptics from "expo-haptics";
 import * as Location from "expo-location";
 import { LinearGradient } from "expo-linear-gradient";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -71,10 +71,21 @@ export default function TrackScreen() {
   const { lang, t } = useLanguage();
   const bodyFont = lang === "ta" ? fonts.bodyTa : fonts.bodyEn;
 
-  const tripType: TripType = useMemo(
-    () => (new Date().getHours() < 12 ? "MORNING" : "EVENING"),
-    []
-  );
+  const params = useLocalSearchParams<{
+    routeId?: string;
+    trip?: string;
+    stopId?: string;
+  }>();
+  const requestedRouteId = useMemo(() => {
+    const n = Number(params.routeId);
+    return Number.isInteger(n) && n > 0 ? n : null;
+  }, [params.routeId]);
+  const tripType: TripType = useMemo(() => {
+    if (params.trip === "MORNING" || params.trip === "EVENING") {
+      return params.trip;
+    }
+    return new Date().getHours() < 12 ? "MORNING" : "EVENING";
+  }, [params.trip]);
 
   const [loading, setLoading] = useState(true);
   const [fatalError, setFatalError] = useState<
@@ -212,7 +223,7 @@ export default function TrackScreen() {
       const prefs = await getMyRoutePref();
       const morningPref = prefs.find((p) => p.tripType === "MORNING");
       const activePref = prefs.find((p) => p.tripType === tripType);
-      const routeId = activePref?.routeId ?? morningPref?.routeId;
+      const routeId = requestedRouteId ?? activePref?.routeId ?? morningPref?.routeId;
 
       if (!routeId) {
         router.replace("/route");
@@ -235,7 +246,7 @@ export default function TrackScreen() {
 
       const foundRoute = routesList.find((r) => r.id === routeId) ?? null;
       if (!foundRoute) {
-        router.replace("/route");
+        router.replace(requestedRouteId ? "/home" : "/route");
         return;
       }
       setRoute(foundRoute);
@@ -300,7 +311,7 @@ export default function TrackScreen() {
     } finally {
       setLoading(false);
     }
-  }, [router, tripType]);
+  }, [requestedRouteId, router, tripType]);
 
   useFocusEffect(
     useCallback(() => {

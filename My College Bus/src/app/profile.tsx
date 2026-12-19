@@ -17,6 +17,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { ApiError } from "@/api/client";
 import { setMyShareLocation } from "@/api/me";
+import { unregisterDeviceTokenBeforeLogout } from "@/push/pushService";
 import {
   clearSession,
   getStudent,
@@ -154,6 +155,7 @@ export default function ProfileScreen() {
   const handleConfirmLogout = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setShowLogoutModal(false);
+    await unregisterDeviceTokenBeforeLogout();
     await clearSession();
     await setShareLocationPref(false);
     if (router.canDismiss()) {

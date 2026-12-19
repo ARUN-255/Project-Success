@@ -1,7 +1,10 @@
 import * as Haptics from "expo-haptics";
-import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
+  AppState,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,8 +14,17 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
+import {
+  getNotificationPrefsApi,
+  updateNotificationPrefsApi,
+} from "@/api/me";
 import { SunriseBackground } from "@/components/SunriseBackground";
 import { useLanguage } from "@/i18n";
+import {
+  applyOptimisticPrefsToggle,
+  prefsFromApi,
+} from "@/push/prefs";
+import { getNotificationPermissionStatus } from "@/push/pushService";
 import { colors, fonts, radii, shadows, spacing, typography } from "@/theme";
 import {
   DEFAULT_NOTIFICATION_PREFS,
@@ -28,16 +40,98 @@ export default function NotificationsScreen() {
   const [prefs, setPrefs] = useState<NotificationPrefs>(
     DEFAULT_NOTIFICATION_PREFS
   );
+  const [loading, setLoading] = useState(true);
+  const [savingKey, setSavingKey] = useState<keyof NotificationPrefs | null>(
+    null
+  );
+  const [osDenied, setOsDenied] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
-    getNotificationPrefs().then(setPrefs);
+  const showToast = useCallback((message: string) => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    setToast(message);
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 3500);
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const refreshPermission = useCallback(async () => {
+    try {
+      const status = await getNotificationPermissionStatus();
+      setOsDenied(status === "denied");
+    } catch {
+      setOsDenied(false);
+    }
+  }, []);
+
+  const loadPrefs = useCallback(async () => {
+    try {
+      const cached = await getNotificationPrefs();
+      setPrefs(cached);
+    } catch {
+      // Ignore cache read error
+    }
+    try {
+      const remote = await getNotificationPrefsApi();
+      const mapped = prefsFromApi(remote);
+      setPrefs(mapped);
+      await saveNotificationPrefs(mapped);
+    } catch {
+      showToast(t("notifLoadError"));
+    } finally {
+      setLoading(false);
+    }
+  }, [showToast, t]);
+
+  useFocusEffect(
+    useCallback(() => {
+      refreshPermission();
+      loadPrefs();
+    }, [loadPrefs, refreshPermission])
+  );
+
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        refreshPermission();
+      }
+    });
+    return () => sub.remove();
+  }, [refreshPermission]);
+
   const toggle = async (key: keyof NotificationPrefs) => {
+    if (savingKey) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const next = { ...prefs, [key]: !prefs[key] };
-    setPrefs(next);
-    await saveNotificationPrefs(next);
+    const previous = prefs;
+    const optimistic = { ...previous, [key]: !previous[key] };
+    setPrefs(optimistic);
+    setSavingKey(key);
+
+    const result = await applyOptimisticPrefsToggle(
+      previous,
+      key,
+      updateNotificationPrefsApi
+    );
+    setPrefs(result.next);
+    setSavingKey(null);
+
+    if (result.ok) {
+      await saveNotificationPrefs(result.next);
+    } else {
+      showToast(t("notifSaveError"));
+    }
   };
 
   const rows: Array<{
@@ -98,6 +192,42 @@ export default function NotificationsScreen() {
           contentContainerStyle={styles.sheetContent}
           showsVerticalScrollIndicator={false}
         >
+          {osDenied ? (
+            <Pressable
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                Linking.openSettings();
+              }}
+              style={styles.osBanner}
+              accessibilityRole="button"
+            >
+              <View style={styles.osBannerText}>
+                <Text style={styles.osBannerTitle}>
+                  {t("notifOsDisabledTitle")}
+                </Text>
+                <Text style={[styles.osBannerSub, { fontFamily: bodyFont }]}>
+                  {t("notifOsDisabledSub")}
+                </Text>
+              </View>
+              <Svg width={18} height={18} viewBox="0 0 18 18" fill="none">
+                <Path
+                  d="M6.75 4.5L11.25 9L6.75 13.5"
+                  stroke={colors.deepOrange}
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </Svg>
+            </Pressable>
+          ) : null}
+
+          {loading ? (
+            <ActivityIndicator
+              color={colors.deepOrange}
+              style={{ marginVertical: spacing.md }}
+            />
+          ) : null}
+
           {rows.map((row) => (
             <View key={row.key} style={styles.card}>
               <View style={styles.cardText}>
@@ -108,6 +238,7 @@ export default function NotificationsScreen() {
               </View>
               <Switch
                 value={prefs[row.key]}
+                disabled={savingKey === row.key}
                 onValueChange={() => toggle(row.key)}
                 trackColor={{ false: "#D8D4EB", true: colors.deepOrange }}
                 thumbColor={colors.white}
@@ -118,6 +249,16 @@ export default function NotificationsScreen() {
             {t("notifFooter")}
           </Text>
         </ScrollView>
+
+        {toast ? (
+          <View style={styles.toastWrap} pointerEvents="none">
+            <View style={styles.toastCard}>
+              <Text style={[styles.toastText, { fontFamily: bodyFont }]}>
+                {toast}
+              </Text>
+            </View>
+          </View>
+        ) : null}
       </View>
     </View>
   );
@@ -159,6 +300,28 @@ const styles = StyleSheet.create({
   sheetContent: {
     padding: spacing.pageMargin,
     gap: 12,
+    paddingBottom: spacing.xl * 2,
+  },
+  osBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: spacing.md,
+    borderRadius: radii.collegeCard,
+    backgroundColor: "#FFF4EC",
+    borderWidth: 1,
+    borderColor: "#FBD5B5",
+  },
+  osBannerText: { flex: 1, gap: 2 },
+  osBannerTitle: {
+    fontFamily: fonts.headingBold,
+    fontSize: 16,
+    color: colors.deepNavy,
+  },
+  osBannerSub: {
+    fontSize: 14,
+    color: colors.deepOrange,
+    fontWeight: "600",
   },
   card: {
     flexDirection: "row",
@@ -186,5 +349,25 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     textAlign: "center",
     marginTop: spacing.sm,
+  },
+  toastWrap: {
+    position: "absolute",
+    left: spacing.pageMargin,
+    right: spacing.pageMargin,
+    bottom: spacing.lg,
+    alignItems: "center",
+  },
+  toastCard: {
+    backgroundColor: colors.deepNavy,
+    borderRadius: radii.pill,
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+    ...shadows.sheet,
+  },
+  toastText: {
+    color: colors.white,
+    fontSize: 14,
+    fontWeight: "600",
+    textAlign: "center",
   },
 });

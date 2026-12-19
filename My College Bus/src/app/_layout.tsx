@@ -12,14 +12,27 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { PushBanner } from "@/components/PushBanner";
 import { ReopenAdSheet } from "@/components/ReopenAdSheet";
 import { LanguageProvider } from "@/i18n";
+import { usePushNotifications } from "@/push/usePushNotifications";
 import { ADS_PLACEHOLDER_ENABLED } from "@/utils/settings";
 import { SignupSessionProvider } from "@/utils/signupSession";
 
 SplashScreen.preventAutoHideAsync();
 
 const REOPEN_AD_THRESHOLD_MS = 30 * 60 * 1000;
+
+function PushNotificationBridge() {
+  const { banner, dismissBanner, handleBannerPress } = usePushNotifications();
+  return (
+    <PushBanner
+      banner={banner}
+      onPress={handleBannerPress}
+      onDismiss={dismissBanner}
+    />
+  );
+}
 
 export default function RootLayout() {
   const pathname = usePathname();
@@ -79,6 +92,7 @@ export default function RootLayout() {
         <SignupSessionProvider>
           <StatusBar style="light" />
           <Stack screenOptions={{ headerShown: false, animation: "fade" }} />
+          <PushNotificationBridge />
           <ReopenAdSheet
             visible={showReopenAd}
             onClose={() => setShowReopenAd(false)}

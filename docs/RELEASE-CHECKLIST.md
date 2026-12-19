@@ -66,6 +66,28 @@ keyPassword=<key-password>
 ```
 (Or export `RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, and `RELEASE_KEY_PASSWORD` in your shell.)
 
+
+## 3b. Firebase push config (`google-services.json`) — Student app
+
+Remote push notifications (`expo-notifications` + native FCM) require a **development build or release build**. They do **not** work in Expo Go on Android (since SDK 53).
+
+`My College Bus/app.config.js` reads `GOOGLE_SERVICES_JSON` (defaulting to `./google-services.json`) and sets `android.googleServicesFile` **only when the file exists**, so CI builds succeed without secrets. `google-services.json` is gitignored — never commit it.
+
+- **Local debug / release builds:** Place the downloaded `google-services.json` at `My College Bus/google-services.json` (or export `GOOGLE_SERVICES_JSON=/absolute/path/to/google-services.json`).
+- **EAS Build:** Upload it as a file environment variable/secret named `GOOGLE_SERVICES_JSON` in the EAS dashboard (`eas env:create --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json --environment production --visibility secret`).
+
+Exact local Android build commands (run inside `My College Bus/`):
+
+```bash
+# Development / debug build (installs directly on a connected phone)
+npx expo run:android
+
+# Signed release APK
+npx tsc --noEmit
+./scripts/build-release.sh
+# Output: My College Bus/android/app/build/outputs/apk/release/app-release.apk
+```
+
 ## 4. Build signed release APKs
 
 ```bash

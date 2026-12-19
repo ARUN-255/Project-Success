@@ -3,6 +3,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 const NOTIF_KEY = "@my_college_bus_notifications";
 const SHARE_LOC_KEY = "@my_college_bus_share_location";
 const SHARE_EXPLAINER_KEY = "@my_college_bus_share_explainer_seen";
+const PUSH_EXPLAINER_KEY = "@my_college_bus_push_explainer_seen";
+const LAST_PUSH_TOKEN_KEY = "@my_college_bus_last_push_token";
 
 export type NotificationPrefs = {
   busStarted: boolean;
@@ -61,6 +63,43 @@ export async function hasSeenShareExplainer(): Promise<boolean> {
 
 export async function markShareExplainerSeen(): Promise<void> {
   await AsyncStorage.setItem(SHARE_EXPLAINER_KEY, "true");
+}
+
+export async function hasSeenPushExplainer(): Promise<boolean> {
+  try {
+    const val = await AsyncStorage.getItem(PUSH_EXPLAINER_KEY);
+    return val === "true";
+  } catch {
+    return false;
+  }
+}
+
+export async function markPushExplainerSeen(): Promise<void> {
+  await AsyncStorage.setItem(PUSH_EXPLAINER_KEY, "true");
+}
+
+export async function getLastPushToken(): Promise<string | null> {
+  try {
+    return await AsyncStorage.getItem(LAST_PUSH_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export async function saveLastPushToken(token: string): Promise<void> {
+  try {
+    await AsyncStorage.setItem(LAST_PUSH_TOKEN_KEY, token);
+  } catch {
+    // Best effort cache only
+  }
+}
+
+export async function clearLastPushToken(): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(LAST_PUSH_TOKEN_KEY);
+  } catch {
+    // Best effort cleanup only
+  }
 }
 
 export const ADS_PLACEHOLDER_ENABLED =

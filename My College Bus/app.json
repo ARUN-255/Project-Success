@@ -46,7 +46,8 @@
       "expo-secure-store",
       "@react-native-google-signin/google-signin",
       "@maplibre/maplibre-react-native",
-      "./plugins/withNoCleartextTraffic"
+      "./plugins/withNoCleartextTraffic",
+      "expo-notifications"
     ],
     "experiments": {
       "typedRoutes": true,

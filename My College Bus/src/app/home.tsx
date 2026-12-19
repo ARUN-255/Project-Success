@@ -4,6 +4,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import {
   Animated,
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -35,6 +36,15 @@ import { getStudent } from "@/api/session";
 import { AdBanner } from "@/components/AdBanner";
 import { BottomTabBar } from "@/components/BottomTabBar";
 import { useLanguage } from "@/i18n";
+import {
+  getNotificationPermissionStatus,
+  requestNotificationPermission,
+  syncDeviceToken,
+} from "@/push/pushService";
+import {
+  hasSeenPushExplainer,
+  markPushExplainerSeen,
+} from "@/utils/settings";
 import {
   colors,
   fonts,
@@ -89,6 +99,8 @@ export default function HomeScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [showPushExplainer, setShowPushExplainer] = useState(false);
+  const pushCheckDoneRef = useRef(false);
 
   const activeRouteIdRef = useRef<number | null>(null);
   const btnScale = useRef(new Animated.Value(1)).current;
@@ -175,6 +187,21 @@ export default function HomeScreen() {
         activeTrip,
       });
       setErrorMsg(null);
+      if (userStop && !pushCheckDoneRef.current) {
+        pushCheckDoneRef.current = true;
+        Promise.all([
+          hasSeenPushExplainer(),
+          getNotificationPermissionStatus(),
+        ])
+          .then(([seen, status]) => {
+            if (!seen && status !== "granted") {
+              setShowPushExplainer(true);
+            } else if (status === "granted") {
+              syncDeviceToken(lang).catch(() => {});
+            }
+          })
+          .catch(() => {});
+      }
     } catch (err) {
       if (err instanceof ApiError && err.status === 0) {
         setErrorMsg(t("errNetwork"));
@@ -185,7 +212,7 @@ export default function HomeScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [t]);
+  }, [lang, t]);
 
   useFocusEffect(
     useCallback(() => {
@@ -781,6 +808,56 @@ export default function HomeScreen() {
       </SafeAreaView>
 
       <BottomTabBar active="home" />
+
+      <Modal
+        visible={showPushExplainer}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+      >
+        <View style={styles.pushBackdrop}>
+          <View style={styles.pushSheet}>
+            <Text style={styles.pushTitle}>{t("pushExplainerTitle")}</Text>
+            <Text style={[styles.pushBody, { fontFamily: bodyFont }]}>
+              {t("pushExplainerBody")}
+            </Text>
+            <Pressable
+              onPress={async () => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                setShowPushExplainer(false);
+                await markPushExplainerSeen();
+                const granted = await requestNotificationPermission();
+                if (granted) {
+                  await syncDeviceToken(lang);
+                }
+              }}
+              style={styles.ctaShadow}
+            >
+              <LinearGradient
+                colors={gradients.button.colors}
+                start={gradients.button.start}
+                end={gradients.button.end}
+                style={styles.pushPrimaryBtn}
+              >
+                <Text style={[styles.pushPrimaryText, { fontFamily: bodyFont }]}>
+                  {t("pushExplainerAllowBtn")}
+                </Text>
+              </LinearGradient>
+            </Pressable>
+            <Pressable
+              onPress={async () => {
+                setShowPushExplainer(false);
+                await markPushExplainerSeen();
+              }}
+              style={styles.pushSecondaryBtn}
+            >
+              <Text style={[styles.pushSecondaryText, { fontFamily: bodyFont }]}>
+                {t("pushExplainerNotNowBtn")}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -1106,5 +1183,47 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "700",
     color: colors.electricBlue,
+  },
+  pushBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(27, 20, 80, 0.50)",
+    justifyContent: "flex-end",
+  },
+  pushSheet: {
+    backgroundColor: colors.white,
+    borderTopLeftRadius: radii.sheet,
+    borderTopRightRadius: radii.sheet,
+    padding: spacing.lg,
+    gap: 12,
+    ...shadows.sheet,
+  },
+  pushTitle: {
+    ...typography.badgeTitle,
+    color: colors.deepNavy,
+    textAlign: "center",
+  },
+  pushBody: {
+    fontSize: 15,
+    lineHeight: 22,
+    color: colors.textSecondary,
+    textAlign: "center",
+  },
+  pushPrimaryBtn: {
+    height: 54,
+    borderRadius: radii.pill,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pushPrimaryText: { fontSize: 16, fontWeight: "700", color: colors.white },
+  pushSecondaryBtn: {
+    height: 46,
+    borderRadius: radii.pill,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pushSecondaryText: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: colors.textSecondary,
   },
 });

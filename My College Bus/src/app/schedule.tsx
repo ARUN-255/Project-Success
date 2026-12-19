@@ -1,6 +1,6 @@
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import {
   Pressable,
@@ -71,9 +71,13 @@ export default function ScheduleScreen() {
   const { lang, t } = useLanguage();
   const bodyFont = lang === "ta" ? fonts.bodyTa : fonts.bodyEn;
 
-  const [tripType, setTripType] = useState<TripType>(() =>
-    new Date().getHours() < 12 ? "MORNING" : "EVENING"
-  );
+  const params = useLocalSearchParams<{ trip?: string }>();
+  const [tripType, setTripType] = useState<TripType>(() => {
+    if (params.trip === "MORNING" || params.trip === "EVENING") {
+      return params.trip;
+    }
+    return new Date().getHours() < 12 ? "MORNING" : "EVENING";
+  });
   const [items, setItems] = useState<RouteScheduleCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);

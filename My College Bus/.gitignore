@@ -47,3 +47,6 @@ example
 *.keystore
 keystore.properties
 .env.production
+
+# Firebase Android config (never commit)
+google-services.json

@@ -22,6 +22,21 @@ export type StudentPingPayload = {
   clientTimeMs?: number;
 };
 
+export type DeviceTokenPayload = {
+  token: string;
+  platform: "ANDROID" | "IOS" | "WEB";
+  appVersion?: string;
+  language?: "en" | "ta";
+};
+
+export type NotificationPrefsResponse = {
+  notifyStarted: boolean;
+  notifyNear: boolean;
+  notifyNotRunning: boolean;
+};
+
+export type NotificationPrefsPatch = Partial<NotificationPrefsResponse>;
+
 export function setMyShareLocation(
   allowed: boolean
 ): Promise<StudentMeResponse> {
@@ -36,5 +51,38 @@ export function sendStudentPing(payload: StudentPingPayload): Promise<void> {
     method: "POST",
     auth: true,
     body: payload,
+  });
+}
+
+export function registerDeviceToken(payload: DeviceTokenPayload): Promise<void> {
+  return apiRequest<void>("/api/v1/me/device-token", {
+    method: "PUT",
+    auth: true,
+    body: payload,
+  });
+}
+
+export function deleteDeviceToken(token: string): Promise<void> {
+  return apiRequest<void>("/api/v1/me/device-token", {
+    method: "DELETE",
+    auth: true,
+    body: { token },
+  });
+}
+
+export function getNotificationPrefsApi(): Promise<NotificationPrefsResponse> {
+  return apiRequest<NotificationPrefsResponse>("/api/v1/me/notification-prefs", {
+    method: "GET",
+    auth: true,
+  });
+}
+
+export function updateNotificationPrefsApi(
+  patch: NotificationPrefsPatch
+): Promise<NotificationPrefsResponse> {
+  return apiRequest<NotificationPrefsResponse>("/api/v1/me/notification-prefs", {
+    method: "PATCH",
+    auth: true,
+    body: patch,
   });
 }

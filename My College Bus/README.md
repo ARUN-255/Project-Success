@@ -73,3 +73,17 @@ Join our community of developers creating universal apps.
    ./scripts/build-release.sh
    ```
 See `../docs/RELEASE-CHECKLIST.md` for full installation, testing, and Google Cloud Console steps.
+
+## Testing push
+
+Remote push notifications require a **development build or release build** (not Expo Go). Place your Firebase `google-services.json` in `My College Bus/` (it is gitignored) before building.
+
+1. Install the debug build on a phone:
+   ```bash
+   cd "My College Bus"
+   npx expo run:android
+   ```
+2. Log in and pick a route and stop on Home. Accept the notification permission prompt when it appears.
+3. Start a trip with `tools/simulator/simulate.py` for that route.
+4. Expect: **"Bus started"**, then **"Bus near your stop"** once, with each prefs toggle in **Profile -> Notifications** verified.
+5. Check the server log / Actuator metric for the `mybus.push.sent` counter. **Do not log tokens.**
