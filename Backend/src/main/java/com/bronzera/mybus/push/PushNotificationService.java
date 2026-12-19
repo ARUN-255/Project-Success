@@ -48,6 +48,7 @@ public class PushNotificationService {
     public static final String TYPE_STARTED = "started";
     public static final String TYPE_NEAR = "near";
     public static final String TYPE_NOT_RUNNING = "not_running";
+    public static final String TYPE_TEST = "test";
 
     public static final String DEFAULT_LANGUAGE = "en";
     public static final String LANG_TAMIL = "ta";
@@ -296,7 +297,8 @@ public class PushNotificationService {
                     "tripId", String.valueOf(tripId),
                     "routeId", String.valueOf(routeId),
                     "stopId", String.valueOf(candidate.stopId()),
-                    "routeName", routeName
+                    "routeName", routeName,
+                    "tripType", tripType.name()
                 );
 
                 for (Map.Entry<String, List<String>> entry : byLang.entrySet()) {
@@ -347,6 +349,45 @@ public class PushNotificationService {
                 dispatchAndRecord(entry.getValue(), message);
             }
         });
+    }
+
+    public void sendTestPush(Long studentId) {
+        enforceTestPushRateLimit(studentId);
+        Map<String, List<String>> byLang = groupTokensByLanguage(List.of(studentId));
+        if (byLang.isEmpty()) {
+            return;
+        }
+        Map<String, String> data = Map.of("type", TYPE_TEST);
+        for (Map.Entry<String, List<String>> entry : byLang.entrySet()) {
+            LocalizedText text = LANG_TAMIL.equals(entry.getKey())
+                ? new LocalizedText("சோதனை அறிவிப்பு", "உங்கள் பேருந்து அறிவிப்புகள் செயல்படுகின்றன.")
+                : new LocalizedText("Test notification", "Your My College Bus notifications are working.");
+            PushMessage message = new PushMessage(
+                TYPE_TEST,
+                text.title(),
+                text.body(),
+                data,
+                PushMessage.CHANNEL_BUS_UPDATES
+            );
+            submitAsync(() -> dispatchAndRecord(entry.getValue(), message));
+        }
+    }
+
+    private void enforceTestPushRateLimit(Long studentId) {
+        try {
+            String key = "push:test:rate:" + studentId;
+            Long count = redisTemplate.opsForValue().increment(key);
+            if (count != null && count == 1L) {
+                redisTemplate.expire(key, Duration.ofHours(1));
+            }
+            if (count != null && count > 3L) {
+                throw new RateLimitExceededException(3600L, "Too many test notifications. Limit is 3 per hour.");
+            }
+        } catch (RateLimitExceededException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("Redis rate limit skipped for test push: {}", e.getMessage());
+        }
     }
 
     private void runAfterCommit(Runnable task) {

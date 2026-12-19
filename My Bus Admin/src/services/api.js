@@ -547,3 +547,10 @@ export async function listBugReports({ page = 0, size = 50 } = {}) {
   })
   return apiRequest(`/api/v1/bug-reports?${params.toString()}`)
 }
+
+export async function resetAdminPassword(adminId, newPassword) {
+  return apiRequest(`/api/v1/admins/${adminId}/reset-password`, {
+    method: 'POST',
+    body: { newPassword },
+  })
+}

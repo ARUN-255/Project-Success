@@ -249,3 +249,19 @@ describe("notification prefs optimistic rollback", () => {
     expect(result.next).toEqual(basePrefs);
   });
 });
+
+describe("near payload includes tripType", () => {
+  it("routes near notifications with tripType to /track with trip param", () => {
+    expect(
+      resolveNotificationRoute({
+        type: "near",
+        routeId: "12",
+        stopId: "5",
+        tripType: "EVENING",
+      })
+    ).toEqual({
+      pathname: "/track",
+      params: { routeId: "12", trip: "EVENING", stopId: "5" },
+    });
+  });
+});

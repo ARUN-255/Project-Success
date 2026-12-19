@@ -1,4 +1,4 @@
-import { Outlet } from 'react-router-dom'
+import { Link, Outlet } from 'react-router-dom'
 import { useAuth } from '../context/authContextValue'
 import Sidebar from './Sidebar'
 import Badge from './ui/Badge'
@@ -35,6 +35,13 @@ export default function AppLayout() {
                 ) : null}
               </div>
             </div>
+
+            <Link
+              to="/change-password"
+              className="font-label text-label-md text-light-on-surface-muted hover:text-live hover:underline whitespace-nowrap"
+            >
+              Password
+            </Link>
 
             <Button variant="secondary" size="sm" icon="logout" onClick={logout}>
               Log out

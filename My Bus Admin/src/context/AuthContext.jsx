@@ -31,8 +31,8 @@ export function AuthProvider({ children }) {
       setSessionState(null)
       if (reason === 'expired') {
         setSessionNotice({
-          title: 'Your session has expired',
-          message: 'For security, admin sessions expire after 12 hours. Please sign in again.',
+          title: 'Session ended',
+          message: 'Your session ended, please sign in again.',
         })
       }
       navigate('/login', { replace: true })

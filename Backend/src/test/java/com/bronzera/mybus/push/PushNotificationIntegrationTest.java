@@ -218,6 +218,7 @@ class PushNotificationIntegrationTest extends IntegrationTestBase {
         awaitCalls(2);
         assertThat(fakeSender.calls).hasSize(2);
         assertThat(fakeSender.calls.get(1).message().type()).isEqualTo(PushNotificationService.TYPE_NEAR);
+        assertThat(fakeSender.calls.get(1).message().data().get("tripType")).isEqualTo("MORNING");
         assertThat(fakeSender.calls.get(1).tokens()).containsExactly("tok-good");
 
         // 3) Bus not running (missed-start alert)
@@ -331,5 +332,24 @@ class PushNotificationIntegrationTest extends IntegrationTestBase {
             }
             Thread.sleep(25);
         }
+    }
+
+    @Test
+    void testPushEndpointReturns202SendsLocalizedAndEnforcesRateLimit() throws Exception {
+        registerToken(student1Jwt, "tok-test-ta", "ta");
+
+        for (int i = 0; i < 3; i++) {
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/me/test-push")
+                    .header("Authorization", "Bearer " + student1Jwt))
+                .andExpect(status().isAccepted());
+        }
+
+        awaitCalls(1);
+        assertThat(fakeSender.calls.get(0).message().type()).isEqualTo(PushNotificationService.TYPE_TEST);
+        assertThat(fakeSender.calls.get(0).tokens()).containsExactly("tok-test-ta");
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/me/test-push")
+                .header("Authorization", "Bearer " + student1Jwt))
+            .andExpect(status().isTooManyRequests());
     }
 }

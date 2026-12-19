@@ -93,3 +93,10 @@ export function logoutAllDevices(): Promise<void> {
     auth: true,
   });
 }
+
+export function sendTestPushApi(): Promise<void> {
+  return apiRequest<void>("/api/v1/me/test-push", {
+    method: "POST",
+    auth: true,
+  });
+}

@@ -91,6 +91,12 @@ public class MeController {
         return pushNotificationService.updatePrefs(user.id(), patch);
     }
 
+    @PostMapping("/test-push")
+    public ResponseEntity<Void> sendTestPush(@AuthenticationPrincipal AuthUser user) {
+        pushNotificationService.sendTestPush(user.id());
+        return ResponseEntity.accepted().build();
+    }
+
     public record DeviceTokenRequest(
         @NotBlank @Size(max = 512) String token,
         @NotNull DeviceToken.Platform platform,

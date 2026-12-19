@@ -16,9 +16,11 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import {
   getNotificationPrefsApi,
+  sendTestPushApi,
   updateNotificationPrefsApi,
 } from "@/api/me";
 import { SunriseBackground } from "@/components/SunriseBackground";
+import { getStudent } from "@/api/session";
 import { useLanguage } from "@/i18n";
 import {
   applyOptimisticPrefsToggle,
@@ -46,6 +48,8 @@ export default function NotificationsScreen() {
   );
   const [osDenied, setOsDenied] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [canTestPush, setCanTestPush] = useState(__DEV__);
+  const [sendingTest, setSendingTest] = useState(false);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback((message: string) => {
@@ -95,12 +99,38 @@ export default function NotificationsScreen() {
     }
   }, [showToast, t]);
 
+  useEffect(() => {
+    if (__DEV__) {
+      setCanTestPush(true);
+      return;
+    }
+    getStudent()
+      .then((student) => {
+        const name = student?.collegeName || "";
+        setCanTestPush(name.toLowerCase().includes("demo college"));
+      })
+      .catch(() => setCanTestPush(false));
+  }, []);
+
   useFocusEffect(
     useCallback(() => {
       refreshPermission();
       loadPrefs();
     }, [loadPrefs, refreshPermission])
   );
+
+  const handleSendTestPush = async () => {
+    if (sendingTest) return;
+    setSendingTest(true);
+    try {
+      await sendTestPushApi();
+      showToast(lang === "ta" ? "சோதனை அறிவிப்பு அனுப்பப்பட்டது." : "Test notification sent.");
+    } catch {
+      showToast(lang === "ta" ? "அனுப்ப முடியவில்லை (மணிக்கு 3 வரம்பு)." : "Could not send test notification (limit 3/hr).");
+    } finally {
+      setSendingTest(false);
+    }
+  };
 
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
@@ -245,6 +275,31 @@ export default function NotificationsScreen() {
               />
             </View>
           ))}
+          {canTestPush ? (
+            <Pressable
+              onPress={handleSendTestPush}
+              disabled={sendingTest}
+              style={({ pressed }) => [
+                styles.card,
+                {
+                  justifyContent: "center",
+                  backgroundColor: colors.deepOrange,
+                  opacity: sendingTest || pressed ? 0.8 : 1,
+                },
+              ]}
+            >
+              <Text style={[styles.cardTitle, { color: colors.white, textAlign: "center" }]}>
+                {sendingTest
+                  ? lang === "ta"
+                    ? "அனுப்புகிறது..."
+                    : "Sending..."
+                  : lang === "ta"
+                    ? "சோதனை அறிவிப்பை அனுப்பு"
+                    : "Send test notification"}
+              </Text>
+            </Pressable>
+          ) : null}
+
           <Text style={[styles.footerNote, { fontFamily: bodyFont }]}>
             {t("notifFooter")}
           </Text>
