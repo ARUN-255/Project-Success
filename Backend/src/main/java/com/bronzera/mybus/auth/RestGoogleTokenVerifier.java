@@ -12,26 +12,48 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.Arrays;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Component
 public class RestGoogleTokenVerifier implements GoogleTokenVerifier {
 
     private static final Logger log = LoggerFactory.getLogger(RestGoogleTokenVerifier.class);
 
-    private final String googleClientId;
+    private final Set<String> allowedClientIds;
     private final RestClient restClient;
 
-    public RestGoogleTokenVerifier(@Value("${app.google.client-id:}") String googleClientId) {
-        this.googleClientId = googleClientId;
+    public RestGoogleTokenVerifier(
+            @Value("${app.google.client-ids:${app.google.client-id:}}") String googleClientIds) {
+        this(googleClientIds, buildDefaultRestClient());
+    }
+
+    RestGoogleTokenVerifier(String googleClientIds, RestClient restClient) {
+        this.allowedClientIds = parseClientIds(googleClientIds);
+        this.restClient = restClient;
+    }
+
+    private static RestClient buildDefaultRestClient() {
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build());
         requestFactory.setReadTimeout(Duration.ofSeconds(5));
-        this.restClient = RestClient.builder().requestFactory(requestFactory).build();
+        return RestClient.builder().requestFactory(requestFactory).build();
+    }
+
+    static Set<String> parseClientIds(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return Set.of();
+        }
+        return Arrays.stream(raw.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     @Override
     public GoogleTokenInfo verify(String idToken) {
-        if (googleClientId == null || googleClientId.isBlank()) {
+        if (allowedClientIds.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Google login is not configured");
         }
 
@@ -52,7 +74,7 @@ public class RestGoogleTokenVerifier implements GoogleTokenVerifier {
                 || info.email() == null || info.email().isBlank()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Google email is not verified");
         }
-        if (!googleClientId.equals(info.aud())) {
+        if (info.aud() == null || !allowedClientIds.contains(info.aud().trim())) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Google token audience mismatch");
         }
         return info;

@@ -76,6 +76,7 @@ app:
         allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
     google:
         client-id: ${GOOGLE_CLIENT_ID:}
+        client-ids: ${GOOGLE_CLIENT_IDS:${GOOGLE_CLIENT_ID:}}
     r2:
         account-id: ${R2_ACCOUNT_ID:}
         access-key: ${R2_ACCESS_KEY:}
