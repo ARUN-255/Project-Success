@@ -314,7 +314,7 @@ public class PushNotificationService {
                 redisTemplate.expire(key, TOKEN_RATE_WINDOW);
             }
             if (count != null && count > TOKEN_RATE_LIMIT_PER_MINUTE) {
-                throw new RateLimitExceededException("Too many device token updates. Please try again shortly.");
+                throw new RateLimitExceededException(TOKEN_RATE_WINDOW.toSeconds());
             }
         } catch (RateLimitExceededException e) {
             throw e;

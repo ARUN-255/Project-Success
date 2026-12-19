@@ -4,6 +4,7 @@ import com.bronzera.mybus.auth.JwtAuthFilter;
 
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -34,6 +35,7 @@ public class SecurityConfig {
     }
 
     @Bean
+    @ConditionalOnWebApplication
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         boolean swaggerPermitted = !environment.acceptsProfiles(Profiles.of("prod"))
                 && environment.getProperty("springdoc.swagger-ui.enabled", Boolean.class, true);
