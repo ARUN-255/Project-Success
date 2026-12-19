@@ -192,9 +192,11 @@ jobs:
       - name: Install dependencies
         working-directory: My Bus Admin
         run: npm ci
-      - name: Install Playwright Chromium
+      - name: Install Playwright and Chromium (no lockfile change)
         working-directory: My Bus Admin
-        run: npx --yes @playwright/test install --with-deps chromium
+        run: |
+          npm install --no-save @playwright/test
+          npx playwright install --with-deps chromium
       - name: Run Playwright smoke tests (skips gracefully without seeded backend secrets)
         working-directory: My Bus Admin
-        run: npx --yes @playwright/test test
+        run: npx playwright test
