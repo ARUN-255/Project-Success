@@ -51,6 +51,7 @@ export const en = {
   verifyEmailSubtitle: "Sign in with the Google account your college gave you",
   verifyDomainPrefix: "Only emails ending in ",
   verifyDomainSuffix: " work",
+  otpUnavailable: "Email code sign-in is currently unavailable. Please use Google sign-in.",
   googleUnavailable: "Google sign-in is not configured in this environment. Use email code below.",
   getEmailCodeBtn: "Get a code on my email",
   collegeEmailLabel: "College email",

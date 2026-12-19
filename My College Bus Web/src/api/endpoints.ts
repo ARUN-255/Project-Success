@@ -316,3 +316,12 @@ export function submitBugReport(
     },
   });
 }
+
+export type AuthConfig = {
+  googleEnabled: boolean;
+  otpEnabled: boolean;
+};
+
+export function getAuthConfig(): Promise<AuthConfig> {
+  return apiRequest<AuthConfig>("/api/v1/auth/config");
+}

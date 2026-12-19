@@ -53,6 +53,7 @@ export const ta: Record<TranslationKeys, string> = {
   verifyEmailSubtitle: "கல்லூரி வழங்கிய Google கணக்கைப் பயன்படுத்தவும்",
   verifyDomainPrefix: "",
   verifyDomainSuffix: " மின்னஞ்சல்கள் மட்டுமே வேலை செய்யும்",
+  otpUnavailable: "மின்னஞ்சல் குறியீட்டு உள்நுழைவு தற்போது கிடைக்கவில்லை. Google உள்நுழைவைப் பயன்படுத்தவும்.",
   googleUnavailable: "இந்தச் சூழலில் Google உள்நுழைவு அமைக்கப்படவில்லை. கீழே உள்ள மின்னஞ்சல் குறியீட்டைப் பயன்படுத்தவும்.",
   getEmailCodeBtn: "மின்னஞ்சலில் குறியீடு பெறவும்",
   collegeEmailLabel: "கல்லூரி மின்னஞ்சல்",

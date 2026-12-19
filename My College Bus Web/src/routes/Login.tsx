@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
 import {
+  getAuthConfig,
   getMyRoutePref,
   sendStudentOtp,
   studentGoogleLogin,
@@ -43,6 +44,21 @@ export function Login() {
   const [otpSent, setOtpSent] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [otpEnabled, setOtpEnabled] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void getAuthConfig()
+      .then((cfg) => {
+        if (active) setOtpEnabled(Boolean(cfg.otpEnabled));
+      })
+      .catch(() => {
+        if (active) setOtpEnabled(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const finishAuth = async (
     resp: Awaited<ReturnType<typeof studentGoogleLogin>>
@@ -192,13 +208,19 @@ export function Login() {
             </p>
           )}
 
-          <div className="flex items-center gap-3 text-xs text-text-secondary">
-            <span className="h-px flex-1 bg-border-light" />
-            <span>{t("orDivider")}</span>
-            <span className="h-px flex-1 bg-border-light" />
-          </div>
+          {otpEnabled === false ? (
+            <p className="rounded-badge bg-soft-grey px-3 py-2 text-xs text-text-secondary">
+              {t("otpUnavailable")}
+            </p>
+          ) : (
+            <>
+              <div className="flex items-center gap-3 text-xs text-text-secondary">
+                <span className="h-px flex-1 bg-border-light" />
+                <span>{t("orDivider")}</span>
+                <span className="h-px flex-1 bg-border-light" />
+              </div>
 
-          {!otpSent ? (
+              {!otpSent ? (
             <form onSubmit={handleSendOtp} className="space-y-3">
               <label className="block space-y-1.5">
                 <span className="text-sm font-semibold text-deep-navy">
@@ -241,6 +263,8 @@ export function Login() {
                 {t("verifyBtn")}
               </Button>
             </form>
+          )}
+            </>
           )}
 
           {error ? (

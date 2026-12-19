@@ -43,6 +43,10 @@ public class RestGoogleTokenVerifier implements GoogleTokenVerifier {
         return RestClient.builder().requestFactory(requestFactory).build();
     }
 
+    Set<String> allowedClientIds() {
+        return allowedClientIds;
+    }
+
     static Set<String> parseClientIds(String raw) {
         if (raw == null || raw.isBlank()) {
             return Set.of();

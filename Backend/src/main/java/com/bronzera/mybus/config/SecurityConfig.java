@@ -50,6 +50,7 @@ public class SecurityConfig {
                     if (swaggerPermitted) {
                         auth.requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll();
                     }
+                    auth.requestMatchers(HttpMethod.GET, "/api/v1/auth/config").permitAll();
                     auth.requestMatchers(HttpMethod.POST,
                                     "/api/v1/auth/driver/login",
                                     "/api/v1/auth/driver/send-otp",

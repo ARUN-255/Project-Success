@@ -16,9 +16,7 @@ export function useQuery<T>(
   const [loading, setLoading] = useState<boolean>(enabled);
   const [error, setError] = useState<Error | null>(null);
   const fetcherRef = useRef(fetcher);
-  useEffect(() => {
-    fetcherRef.current = fetcher;
-  }, [fetcher]);
+  fetcherRef.current = fetcher;
 
   const depsKey = JSON.stringify(deps);
 
@@ -34,11 +32,13 @@ export function useQuery<T>(
     } finally {
       setLoading(false);
     }
-  }, [enabled, depsKey]);
+  }, [enabled]);
 
   useEffect(() => {
-    void run();
-  }, [run]);
+    if (depsKey.length >= 0) {
+      void run();
+    }
+  }, [run, depsKey]);
 
   return { data, loading, error, refetch: run };
 }
