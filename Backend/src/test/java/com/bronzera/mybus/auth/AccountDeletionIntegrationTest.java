@@ -6,22 +6,13 @@ import com.bronzera.mybus.driver.Driver;
 import com.bronzera.mybus.driver.DriverRepository;
 import com.bronzera.mybus.student.Student;
 import com.bronzera.mybus.student.StudentRepository;
+import com.bronzera.mybus.support.IntegrationTestBase;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.time.LocalDate;
 
@@ -32,38 +23,16 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
-@AutoConfigureMockMvc
-@Testcontainers
-class AccountDeletionIntegrationTest {
-
-    @Container
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
-
-    @Container
-    static GenericContainer<?> redis = new GenericContainer<>("redis:7-alpine").withExposedPorts(6379);
-
-    @DynamicPropertySource
-    static void registerProps(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", postgres::getJdbcUrl);
-        registry.add("spring.datasource.username", postgres::getUsername);
-        registry.add("spring.datasource.password", postgres::getPassword);
-        registry.add("spring.data.redis.host", redis::getHost);
-        registry.add("spring.data.redis.port", () -> redis.getMappedPort(6379));
-        registry.add("app.jwt.secret", () -> "test-secret-key-must-be-at-least-32-characters-long");
-        registry.add("app.account-deletion.grace-days", () -> "0");
-    }
+class AccountDeletionIntegrationTest extends IntegrationTestBase {
 
     @MockitoBean
     GoogleTokenVerifier googleTokenVerifier;
 
-    @Autowired MockMvc mockMvc;
     @Autowired CollegeRepository collegeRepository;
     @Autowired StudentRepository studentRepository;
     @Autowired DriverRepository driverRepository;
     @Autowired PasswordEncoder passwordEncoder;
     @Autowired JwtService jwtService;
-    @Autowired JdbcTemplate jdbcTemplate;
 
     @Test
     void studentDeletionRequiresReauthAnonymizesDeletesTokensRevokesJwtAndAllowsReregister() throws Exception {
