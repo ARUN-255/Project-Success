@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -19,9 +20,11 @@ import java.util.List;
 public class BusController {
 
     private final BusService busService;
+    private final BusImportService busImportService;
 
-    public BusController(BusService busService) {
+    public BusController(BusService busService, BusImportService busImportService) {
         this.busService = busService;
+        this.busImportService = busImportService;
     }
 
     @GetMapping
@@ -51,6 +54,17 @@ public class BusController {
             request.photoUrl()
         );
         return ResponseEntity.status(HttpStatus.CREATED).body(BusResponse.from(bus));
+    }
+
+    @PostMapping("/import")
+    public BusImportService.ImportResult importCsv(
+        @AuthenticationPrincipal AuthUser user,
+        @RequestParam(required = false) Long collegeId,
+        @RequestParam(defaultValue = "true") boolean dryRun,
+        @RequestParam("file") MultipartFile file
+    ) {
+        Long targetCollegeId = user.resolveCollege(collegeId);
+        return busImportService.processCsv(user.id(), targetCollegeId, file, dryRun);
     }
 
     @PatchMapping("/{id}/active")

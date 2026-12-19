@@ -4,6 +4,7 @@ import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
 import Input from '../components/ui/Input'
+import CsvImportModal from '../components/CsvImportModal'
 import Modal from '../components/ui/Modal'
 import { useToast } from '../components/ui/toastContextValue'
 import { useAuth } from '../context/authContextValue'
@@ -34,6 +35,7 @@ export default function BusesPage() {
   const [statusFilter, setStatusFilter] = useState('all')
 
   const [addOpen, setAddOpen] = useState(false)
+  const [csvOpen, setCsvOpen] = useState(false)
   const [form, setForm] = useState(INITIAL_FORM)
   const [formErrors, setFormErrors] = useState({})
   const [submitting, setSubmitting] = useState(false)
@@ -271,9 +273,14 @@ export default function BusesPage() {
           </p>
         </div>
 
-        <Button variant="primary" icon="add" onClick={openAddModal}>
-          Add bus
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" onClick={() => setCsvOpen(true)}>
+            Import CSV
+          </Button>
+          <Button variant="primary" icon="add" onClick={openAddModal}>
+            Add bus
+          </Button>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -467,6 +474,24 @@ export default function BusesPage() {
         loading={Boolean(confirmBus && togglingId === confirmBus.id)}
         onCancel={() => setConfirmBus(null)}
         onConfirm={() => confirmBus && handleToggleActive(confirmBus, false)}
+      />
+      <CsvImportModal
+        open={csvOpen}
+        onClose={() => setCsvOpen(false)}
+        title="Import buses CSV"
+        templateFilename="buses-sample.csv"
+        templateContent={['bus_number,registration_number,bus_type', 'B101,TN01AB1234,AC', 'B102,TN01CD5678,NON_AC'].join('\n')}
+        previewColumns={[
+          { key: 'busNumber', label: 'Bus No.' },
+          { key: 'registrationNumber', label: 'Reg No.' },
+          { key: 'busType', label: 'Type' },
+        ]}
+        onUpload={importBusesCsv}
+        collegeId={isOwnerWithoutCollege ? selectedCollegeId : undefined}
+        onImported={(res) => {
+          toast.success(`Imported ${res.validCount} bus(es).`)
+          retryLoadBuses()
+        }}
       />
     </div>
   )

@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -19,9 +20,22 @@ import java.time.LocalDate;
 @RequestMapping("/api/v1/drivers")
 public class DriverController {
     private final DriverService driverService;
+    private final DriverImportService driverImportService;
 
-    public DriverController(DriverService driverService) {
+    public DriverController(DriverService driverService, DriverImportService driverImportService) {
         this.driverService = driverService;
+        this.driverImportService = driverImportService;
+    }
+
+    @PostMapping("/import")
+    public DriverImportService.ImportResult importCsv(
+        @AuthenticationPrincipal AuthUser user,
+        @RequestParam(required = false) Long collegeId,
+        @RequestParam(defaultValue = "true") boolean dryRun,
+        @RequestParam("file") MultipartFile file
+    ) {
+        Long targetCollegeId = user.resolveCollege(collegeId);
+        return driverImportService.processCsv(user.id(), targetCollegeId, file, dryRun);
     }
 
     @PatchMapping("/{id}/active")

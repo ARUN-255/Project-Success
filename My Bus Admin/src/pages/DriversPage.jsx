@@ -4,11 +4,13 @@ import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
 import Input from '../components/ui/Input'
+import CsvImportModal from '../components/CsvImportModal'
 import Modal from '../components/ui/Modal'
 import { useToast } from '../components/ui/toastContextValue'
 import { useAuth } from '../context/authContextValue'
 import {
   createDriver,
+  importDriversCsv,
   listColleges,
   listDrivers,
   resetDriverPassword,
@@ -61,6 +63,7 @@ export default function DriversPage() {
   const [searchQuery, setSearchQuery] = useState('')
 
   const [addOpen, setAddOpen] = useState(false)
+  const [csvOpen, setCsvOpen] = useState(false)
   const [form, setForm] = useState(INITIAL_FORM)
   const [formErrors, setFormErrors] = useState({})
   const [submitting, setSubmitting] = useState(false)
@@ -368,9 +371,14 @@ export default function DriversPage() {
           </p>
         </div>
 
-        <Button variant="primary" icon="add" onClick={openAddModal}>
-          Add driver
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" onClick={() => setCsvOpen(true)}>
+            Import CSV
+          </Button>
+          <Button variant="primary" icon="add" onClick={openAddModal}>
+            Add driver
+          </Button>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -641,6 +649,25 @@ export default function DriversPage() {
         loading={Boolean(confirmDriver && togglingId === confirmDriver.id)}
         onCancel={() => setConfirmDriver(null)}
         onConfirm={() => confirmDriver && handleToggleActive(confirmDriver, false)}
+      />
+      <CsvImportModal
+        open={csvOpen}
+        onClose={() => setCsvOpen(false)}
+        title="Import drivers CSV"
+        templateFilename="drivers-sample.csv"
+        templateContent={['email,name,login_id,password,dob', 'driver1@college.edu,Ramesh,DRV101,Pass1234,1990-05-12', 'driver2@college.edu,Suresh,,,1988-11-03'].join('\n')}
+        previewColumns={[
+          { key: 'email', label: 'Email' },
+          { key: 'name', label: 'Name' },
+          { key: 'loginId', label: 'Login ID' },
+          { key: 'dob', label: 'DOB' },
+        ]}
+        onUpload={importDriversCsv}
+        collegeId={isOwnerWithoutCollege ? selectedCollegeId : undefined}
+        onImported={(res) => {
+          toast.success(`Imported ${res.validCount} driver(s).`)
+          setReloadTick((n) => n + 1)
+        }}
       />
     </div>
   )

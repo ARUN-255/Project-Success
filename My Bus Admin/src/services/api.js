@@ -596,3 +596,29 @@ export async function deleteAnnouncement(id) {
     method: 'DELETE',
   })
 }
+
+export async function importBusesCsv(file, { collegeId, dryRun = true } = {}) {
+  const formData = new FormData()
+  formData.append('file', file)
+  const params = new URLSearchParams({ dryRun: String(Boolean(dryRun)) })
+  if (collegeId !== undefined && collegeId !== null && collegeId !== '') {
+    params.set('collegeId', String(collegeId))
+  }
+  return apiRequest(`/api/v1/buses/import?${params.toString()}`, {
+    method: 'POST',
+    body: formData,
+  })
+}
+
+export async function importDriversCsv(file, { collegeId, dryRun = true } = {}) {
+  const formData = new FormData()
+  formData.append('file', file)
+  const params = new URLSearchParams({ dryRun: String(Boolean(dryRun)) })
+  if (collegeId !== undefined && collegeId !== null && collegeId !== '') {
+    params.set('collegeId', String(collegeId))
+  }
+  return apiRequest(`/api/v1/drivers/import?${params.toString()}`, {
+    method: 'POST',
+    body: formData,
+  })
+}
