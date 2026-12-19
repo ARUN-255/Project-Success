@@ -278,6 +278,13 @@ export const en = {
   lastSeenPrefix: "Last seen ",
   lastSeenSuffix: " s ago",
   waitingFirstPing: "Waiting for GPS signal",
+  deleteAccountBtn: "Delete my account",
+  deleteAccountTitle: "Delete your account?",
+  deleteAccountBody: "Your personal details (name, email, address, date of birth) will be anonymized, push tokens removed, and active sessions revoked.",
+  deleteAccountConfirm: "Delete account",
+  deleteAccountCancel: "Cancel",
+  deleteAccountDoneTitle: "Account deleted",
+  deleteAccountDoneBody: "Your account has been deactivated and personal details cleared.",
 } as const;
 
 export type TranslationKeys = keyof typeof en;

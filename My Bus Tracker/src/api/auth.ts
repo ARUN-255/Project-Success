@@ -44,3 +44,14 @@ export async function loginDriverGoogle(
   await saveAuth(res.token, { driverId: res.driverId, name: res.name });
   return res;
 }
+export async function deleteDriverAccount(payload: {
+  password?: string;
+  googleIdToken?: string;
+  otpCode?: string;
+}): Promise<{ deleted: boolean; graceDays: number; deletedAt: string }> {
+  return apiRequest("/api/v1/me/account", {
+    method: "DELETE",
+    auth: true,
+    body: payload,
+  });
+}

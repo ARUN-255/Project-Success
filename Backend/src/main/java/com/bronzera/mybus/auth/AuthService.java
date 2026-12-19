@@ -460,6 +460,10 @@ public class AuthService {
         }
     }
 
+    public void verifyOtpForEmail(String email, String code) {
+        verifyStoredOtp(email.trim().toLowerCase(), code);
+    }
+
     private void verifyStoredOtp(String cleanEmail, String code) {
         @SuppressWarnings("unchecked")
         List<Object[]> rows = entityManager.createNativeQuery(

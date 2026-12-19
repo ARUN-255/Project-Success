@@ -114,6 +114,34 @@ public class StudentService{
 
 
     @Transactional
+    public void anonymizeAndDeactivate(Long studentId) {
+        Student student = studentRepository.findById(studentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
+        entityManager.createNativeQuery("DELETE FROM device_token WHERE student_id = :sid")
+                .setParameter("sid", studentId)
+                .executeUpdate();
+        entityManager.createNativeQuery("DELETE FROM student_route_pref WHERE student_id = :sid")
+                .setParameter("sid", studentId)
+                .executeUpdate();
+        student.setRegNo("DELETED-" + student.getId());
+        student.setName("Deleted User");
+        student.setAddress(null);
+        student.setDob(LocalDate.of(1970, 1, 1));
+        student.setCollegeEmail(null);
+        student.setActive(false);
+        student.setShareLocationAllowed(false);
+        student.setNotifyStarted(false);
+        student.setNotifyNear(false);
+        student.setNotifyNotRunning(false);
+        student.setNotifyAnnouncements(false);
+        student.setFailedDobAttempts(0);
+        student.setLockedUntil(null);
+        int newVer = student.bumpTokenVersion();
+        studentRepository.saveAndFlush(student);
+        tokenVersionService.updateCache("STUDENT", studentId, newVer);
+    }
+
+    @Transactional
     public void logoutAll(Long studentId) {
         Student student = studentRepository.findById(studentId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));

@@ -123,6 +123,14 @@ export const en = {
   studentsWaiting: "students waiting",
   jumpToBus: "Bus",
   autoEndingIn: "Auto-ending trip in",
+  deleteAccountBtn: "Delete account",
+  deleteAccountTitle: "Delete your account?",
+  deleteAccountBody: "Your personal details will be anonymized and your login revoked. Completed trip records stay intact.",
+  deleteAccountPasswordPlaceholder: "Enter current password (or OTP)",
+  deleteAccountConfirm: "Delete",
+  deleteAccountCancel: "Cancel",
+  deleteAccountDoneTitle: "Account deleted",
+  deleteAccountDoneBody: "Your driver account has been deactivated.",
 } as const;
 
 export type TranslationKey = keyof typeof en;

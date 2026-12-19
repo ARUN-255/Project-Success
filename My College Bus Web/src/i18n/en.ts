@@ -176,6 +176,15 @@ export const en = {
   installSub: "Add to your home screen for quick one-tap tracking.",
   installBtn: "Install",
   iosHint: "On iPhone Safari: tap Share, then Add to Home Screen.",
+  deleteAccountBtn: "Delete my account",
+  deleteAccountTitle: "Delete your account?",
+  deleteAccountBody: "Your personal details (name, email, address, date of birth) will be anonymized and your active sessions revoked. You can register again later if needed.",
+  deleteAccountOtpLabel: "Enter your 6-digit email OTP code to confirm",
+  deleteAccountConfirm: "Permanently delete",
+  deleteAccountCancel: "Cancel",
+  deleteAccountDoneTitle: "Account deleted",
+  deleteAccountDoneBody: "Your account has been deactivated and your personal data cleared.",
+  deleteAccountBackHome: "Back to start",
 } as const;
 
 export type TranslationKeys = keyof typeof en;

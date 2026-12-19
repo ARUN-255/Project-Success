@@ -125,4 +125,12 @@ export const ta: Record<TranslationKey, string> = {
   studentsWaiting: "மாணவர்கள் காத்திருக்கின்றனர்",
   jumpToBus: "பேருந்து",
   autoEndingIn: "பயணம் தானாக முடியும் நேரம்:",
+  deleteAccountBtn: "கணக்கை நீக்கு",
+  deleteAccountTitle: "உங்கள் கணக்கை நீக்கவா?",
+  deleteAccountBody: "உங்கள் தனிப்பட்ட விவரங்கள் அழிக்கப்பட்டு உள்நுழைவு நிறுத்தப்படும். முடிந்த பயணப் பதிவுகள் பாதுகாப்பாக இருக்கும்.",
+  deleteAccountPasswordPlaceholder: "தற்போதைய கடவுச்சொல் (அல்லது OTP)",
+  deleteAccountConfirm: "நீக்கு",
+  deleteAccountCancel: "ரத்து",
+  deleteAccountDoneTitle: "கணக்கு நீக்கப்பட்டது",
+  deleteAccountDoneBody: "உங்கள் ஓட்டுநர் கணக்கு செயலிழக்கப்பட்டது.",
 };

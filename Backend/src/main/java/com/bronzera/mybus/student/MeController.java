@@ -1,5 +1,6 @@
 package com.bronzera.mybus.student;
 
+import com.bronzera.mybus.auth.AccountDeletionService;
 import com.bronzera.mybus.auth.AuthUser;
 import com.bronzera.mybus.push.DeviceToken;
 import com.bronzera.mybus.push.PushNotificationService;
@@ -22,10 +23,12 @@ public class MeController {
 
     private final StudentService studentService;
     private final PushNotificationService pushNotificationService;
+    private final AccountDeletionService accountDeletionService;
 
-    public MeController(StudentService studentService, PushNotificationService pushNotificationService) {
+    public MeController(StudentService studentService, PushNotificationService pushNotificationService, AccountDeletionService accountDeletionService) {
         this.studentService = studentService;
         this.pushNotificationService = pushNotificationService;
+        this.accountDeletionService = accountDeletionService;
     }
 
     @GetMapping("/route-pref")
@@ -95,6 +98,14 @@ public class MeController {
     public ResponseEntity<Void> sendTestPush(@AuthenticationPrincipal AuthUser user) {
         pushNotificationService.sendTestPush(user.id());
         return ResponseEntity.accepted().build();
+    }
+
+    @DeleteMapping("/account")
+    public AccountDeletionService.DeleteAccountResponse deleteAccount(
+        @AuthenticationPrincipal AuthUser user,
+        @RequestBody(required = false) AccountDeletionService.DeleteAccountRequest request
+    ) {
+        return accountDeletionService.deleteOwnAccount(user, request);
     }
 
     public record DeviceTokenRequest(

@@ -115,6 +115,25 @@ public class DriverService {
         return DriverResponse.from(saved);
     }
 
+    @Transactional
+    public void anonymizeAndDeactivate(Long driverId) {
+        Driver driver = driverRepository.findById(driverId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
+        driver.setLoginId(null);
+        driver.setEmail(null);
+        driver.setName("Deleted Driver");
+        driver.setPasswordHash(null);
+        driver.setDob(null);
+        driver.setActiveDeviceId(null);
+        driver.setMustChangePassword(false);
+        driver.setActive(false);
+        driver.setFailedAttempts(0);
+        driver.setLockedUntil(null);
+        int newVer = driver.bumpTokenVersion();
+        driverRepository.saveAndFlush(driver);
+        tokenVersionService.updateCache("DRIVER", driverId, newVer);
+    }
+
     public record DriverResponse(
             Long id,
             Long collegeId,

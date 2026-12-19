@@ -4,7 +4,9 @@ import { LinearGradient } from "expo-linear-gradient";
 import { type Href, useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import {
+  Alert,
   Linking,
+  TextInput,
   Modal,
   Pressable,
   ScrollView,
@@ -16,7 +18,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { ApiError } from "@/api/client";
-import { logoutAllDevices, setMyShareLocation } from "@/api/me";
+import { deleteMyAccountApi, logoutAllDevices, setMyShareLocation } from "@/api/me";
 import { unregisterDeviceTokenBeforeLogout } from "@/push/pushService";
 import {
   clearSession,
@@ -65,6 +67,10 @@ export default function ProfileScreen() {
   const [showTripModal, setShowTripModal] = useState(false);
   const [showAboutModal, setShowAboutModal] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteOtp, setDeleteOtp] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [accountDeletedDone, setAccountDeletedDone] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -166,6 +172,27 @@ export default function ProfileScreen() {
       router.dismissAll();
     }
     router.replace("/college");
+  };
+
+  const handleConfirmDeleteAccount = async () => {
+    if (!deleteOtp.trim()) {
+      Alert.alert(t("deleteAccountTitle"), "Enter your 6-digit OTP code to confirm.");
+      return;
+    }
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+    setDeletingAccount(true);
+    try {
+      await deleteMyAccountApi({ otpCode: deleteOtp.trim() });
+      await unregisterDeviceTokenBeforeLogout();
+      await clearSession();
+      await setShareLocationPref(false);
+      setShowDeleteModal(false);
+      setAccountDeletedDone(true);
+    } catch (err) {
+      Alert.alert(t("deleteAccountTitle"), err instanceof Error ? err.message : "Could not delete account.");
+    } finally {
+      setDeletingAccount(false);
+    }
   };
 
   const handleConfirmLogout = async () => {
@@ -367,6 +394,19 @@ export default function ProfileScreen() {
               {t("profileLogoutAll")}
             </Text>
           </Pressable>
+
+          <Pressable
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              setDeleteOtp("");
+              setShowDeleteModal(true);
+            }}
+            style={styles.logoutAllBtn}
+          >
+            <Text style={[styles.logoutAllBtnText, { fontFamily: bodyFont }]}>
+              {t("deleteAccountBtn")}
+            </Text>
+          </Pressable>
         </ScrollView>
       </View>
 
@@ -520,6 +560,88 @@ export default function ProfileScreen() {
             </Text>
             <Pressable
               onPress={() => setShowAboutModal(false)}
+              style={styles.dialogPrimaryBtnFull}
+            >
+              <Text style={[styles.dialogPrimaryText, { fontFamily: bodyFont }]}>
+                {t("aboutOk")}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Delete Account Confirmation Dialog */}
+      <Modal
+        visible={showDeleteModal}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+      >
+        <View style={styles.modalBackdropCenter}>
+          <View style={styles.dialogCard}>
+            <Text style={styles.modalTitle}>{t("deleteAccountTitle")}</Text>
+            <Text style={[styles.modalBody, { fontFamily: bodyFont }]}>
+              {t("deleteAccountBody")}
+            </Text>
+            <TextInput
+              value={deleteOtp}
+              onChangeText={setDeleteOtp}
+              placeholder="6-digit OTP"
+              keyboardType="number-pad"
+              maxLength={6}
+              style={{
+                width: "100%",
+                borderWidth: 1,
+                borderColor: colors.borderLight,
+                borderRadius: 12,
+                paddingHorizontal: 14,
+                paddingVertical: 10,
+                fontSize: 16,
+                color: colors.deepNavy,
+              }}
+            />
+            <View style={styles.dialogRow}>
+              <Pressable
+                onPress={() => setShowDeleteModal(false)}
+                disabled={deletingAccount}
+                style={styles.dialogCancelBtn}
+              >
+                <Text style={[styles.dialogCancelText, { fontFamily: bodyFont }]}>
+                  {t("deleteAccountCancel")}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={handleConfirmDeleteAccount}
+                disabled={deletingAccount}
+                style={styles.dialogDangerBtn}
+              >
+                <Text style={[styles.dialogPrimaryText, { fontFamily: bodyFont }]}>
+                  {deletingAccount ? "..." : t("deleteAccountConfirm")}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={accountDeletedDone}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+      >
+        <View style={styles.modalBackdropCenter}>
+          <View style={styles.dialogCard}>
+            <Text style={styles.modalTitle}>{t("deleteAccountDoneTitle")}</Text>
+            <Text style={[styles.modalBody, { fontFamily: bodyFont }]}>
+              {t("deleteAccountDoneBody")}
+            </Text>
+            <Pressable
+              onPress={() => {
+                setAccountDeletedDone(false);
+                if (router.canDismiss()) router.dismissAll();
+                router.replace("/college");
+              }}
               style={styles.dialogPrimaryBtnFull}
             >
               <Text style={[styles.dialogPrimaryText, { fontFamily: bodyFont }]}>

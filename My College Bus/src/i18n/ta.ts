@@ -280,4 +280,11 @@ export const ta: Record<TranslationKeys, string> = {
   lastSeenPrefix: "கடைசியாக ",
   lastSeenSuffix: " வினாடி முன்",
   waitingFirstPing: "GPS சிக்னலுக்காகக் காத்திருக்கிறது",
+  deleteAccountBtn: "எனது கணக்கை நீக்கு",
+  deleteAccountTitle: "உங்கள் கணக்கை நீக்கவா?",
+  deleteAccountBody: "உங்கள் தனிப்பட்ட விவரங்கள் அழிக்கப்பட்டு அறிவிப்பு டோக்கன்கள் மற்றும் உள்நுழைவு அமர்வுகள் நீக்கப்படும்.",
+  deleteAccountConfirm: "கணக்கை நீக்கு",
+  deleteAccountCancel: "ரத்து",
+  deleteAccountDoneTitle: "கணக்கு நீக்கப்பட்டது",
+  deleteAccountDoneBody: "உங்கள் கணக்கு செயலிழக்கப்பட்டு தனிப்பட்ட தரவுகள் நீக்கப்பட்டுள்ளன.",
 };

@@ -119,3 +119,14 @@ export function getMyAnnouncements(lang: "en" | "ta"): Promise<AnnouncementItem[
     auth: true,
   });
 }
+
+export function deleteMyAccountApi(payload: {
+  googleIdToken?: string;
+  otpCode?: string;
+}): Promise<{ deleted: boolean; graceDays: number; deletedAt: string }> {
+  return apiRequest("/api/v1/me/account", {
+    method: "DELETE",
+    auth: true,
+    body: payload,
+  });
+}

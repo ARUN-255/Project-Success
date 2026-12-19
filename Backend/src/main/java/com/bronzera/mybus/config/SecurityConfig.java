@@ -76,6 +76,7 @@ public class SecurityConfig {
                             .requestMatchers("/api/v1/buses/**", "/api/v1/routes/**", "/api/v1/schedules/**")
                                     .hasAnyRole("ADMIN", "OWNER")
                             .requestMatchers("/api/v1/drivers/**").hasAnyRole("ADMIN", "OWNER")
+                            .requestMatchers(HttpMethod.DELETE, "/api/v1/me/account").hasAnyRole("STUDENT", "DRIVER")
                             .requestMatchers("/api/v1/me/**").hasRole("STUDENT")
                             .requestMatchers("/api/v1/students/**").hasAnyRole("ADMIN", "OWNER")
                             .requestMatchers("/api/v1/announcements/**").hasAnyRole("ADMIN", "OWNER")

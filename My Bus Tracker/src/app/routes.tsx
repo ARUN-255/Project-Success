@@ -6,7 +6,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
+  Alert,
   Image,
+  Modal,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -16,6 +18,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { clearAuth } from "@/api/client";
+import { deleteDriverAccount } from "@/api/auth";
 import {
   type ActiveTripMeta,
   clearActiveTripMeta,
@@ -47,6 +50,9 @@ export default function RoutesScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteSecret, setDeleteSecret] = useState("");
+  const [deleting, setDeleting] = useState(false);
 
   const loadRoutes = useCallback(
     async (isRefresh = false) => {
@@ -129,6 +135,28 @@ export default function RoutesScreen() {
     router.replace("/language");
   };
 
+  const handleConfirmDeleteAccount = async () => {
+    const secret = deleteSecret.trim();
+    if (!secret) {
+      Alert.alert(t("deleteAccountTitle"), t("deleteAccountPasswordPlaceholder"));
+      return;
+    }
+    setDeleting(true);
+    try {
+      const payload = /^\d{6}$/.test(secret) ? { otpCode: secret } : { password: secret };
+      await deleteDriverAccount(payload);
+      await clearAuth();
+      await GoogleSignin.signOut().catch(() => {});
+      setShowDeleteModal(false);
+      Alert.alert(t("deleteAccountDoneTitle"), t("deleteAccountDoneBody"));
+      router.replace("/login");
+    } catch (err) {
+      Alert.alert(t("deleteAccountTitle"), err instanceof Error ? err.message : "Failed to delete account");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const handleLogout = async () => {
     playTap();
     await clearAuth();
@@ -197,6 +225,18 @@ export default function RoutesScreen() {
               style={styles.iconBtn}
             >
               <Ionicons name="bug-outline" size={22} color={colors.textPrimary} />
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                playTap();
+                setDeleteSecret("");
+                setShowDeleteModal(true);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={t("deleteAccountBtn")}
+              style={styles.iconBtn}
+            >
+              <Ionicons name="trash-outline" size={20} color={colors.textPrimary} />
             </Pressable>
             <Pressable
               onPress={handleLogout}
@@ -382,6 +422,56 @@ export default function RoutesScreen() {
           )}
         </View>
       </View>
+
+      <Modal visible={showDeleteModal} transparent animationType="fade" statusBarTranslucent>
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "center", padding: 20 }}>
+          <View style={{ backgroundColor: colors.surface, borderRadius: 20, padding: 20, gap: 12 }}>
+            <Text style={{ fontFamily: fonts.headingBold, fontSize: 20, color: colors.textPrimary }}>
+              {t("deleteAccountTitle")}
+            </Text>
+            <Text style={{ fontFamily: bodyFont, fontSize: 15, color: colors.textSecondary }}>
+              {t("deleteAccountBody")}
+            </Text>
+            <TextInput
+              value={deleteSecret}
+              onChangeText={setDeleteSecret}
+              placeholder={t("deleteAccountPasswordPlaceholder")}
+              placeholderTextColor={colors.textMuted}
+              secureTextEntry
+              autoCapitalize="none"
+              style={{
+                borderWidth: 1.5,
+                borderColor: colors.outlineVariant,
+                borderRadius: 12,
+                paddingHorizontal: 14,
+                paddingVertical: 12,
+                fontSize: 16,
+                color: colors.textPrimary,
+              }}
+            />
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <Pressable
+                onPress={() => setShowDeleteModal(false)}
+                disabled={deleting}
+                style={{ flex: 1, paddingVertical: 12, borderRadius: 12, backgroundColor: colors.surfaceContainer, alignItems: "center" }}
+              >
+                <Text style={{ fontFamily: bodyFont, fontWeight: "700", color: colors.textPrimary }}>
+                  {t("deleteAccountCancel")}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={handleConfirmDeleteAccount}
+                disabled={deleting}
+                style={{ flex: 1, paddingVertical: 12, borderRadius: 12, backgroundColor: "#DC2626", alignItems: "center" }}
+              >
+                <Text style={{ fontFamily: bodyFont, fontWeight: "700", color: "#FFFFFF" }}>
+                  {deleting ? "..." : t("deleteAccountConfirm")}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SunriseBackground>
   );
 }

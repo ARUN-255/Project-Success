@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { deleteMyAccount } from "../api/endpoints";
 import { AdBanner, Button, Card, LanguageSwitcher, Toast } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../i18n";
@@ -10,6 +11,28 @@ export function Profile() {
   const { t } = useLanguage();
   const [loggingOutAll, setLoggingOutAll] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteOtp, setDeleteOtp] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [deletedDone, setDeletedDone] = useState(false);
+
+  const handleConfirmDelete = async () => {
+    if (!deleteOtp.trim()) {
+      setToast(t("deleteAccountOtpLabel"));
+      return;
+    }
+    setDeleting(true);
+    try {
+      await deleteMyAccount({ otpCode: deleteOtp.trim() });
+      logout();
+      setShowDeleteModal(false);
+      setDeletedDone(true);
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : t("errGeneric"));
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const handleLogoutAll = async () => {
     setLoggingOutAll(true);
@@ -104,10 +127,74 @@ export function Profile() {
           >
             {t("profileLogout")}
           </Button>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setDeleteOtp("");
+              setShowDeleteModal(true);
+            }}
+          >
+            {t("deleteAccountBtn")}
+          </Button>
         </div>
 
         <AdBanner />
       </div>
+
+      {showDeleteModal ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <Card className="w-full max-w-md space-y-4">
+            <h2 className="font-heading text-lg font-bold text-deep-navy">
+              {t("deleteAccountTitle")}
+            </h2>
+            <p className="text-sm text-text-secondary">{t("deleteAccountBody")}</p>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-deep-navy">
+                {t("deleteAccountOtpLabel")}
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                value={deleteOtp}
+                onChange={(e) => setDeleteOtp(e.target.value)}
+                placeholder="123456"
+                className="w-full rounded-xl border border-border-light px-3 py-2 text-sm text-deep-navy"
+              />
+            </div>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                onClick={() => setShowDeleteModal(false)}
+                disabled={deleting}
+              >
+                {t("deleteAccountCancel")}
+              </Button>
+              <Button
+                variant="danger"
+                loading={deleting}
+                onClick={handleConfirmDelete}
+              >
+                {t("deleteAccountConfirm")}
+              </Button>
+            </div>
+          </Card>
+        </div>
+      ) : null}
+
+      {deletedDone ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <Card className="w-full max-w-md space-y-4 text-center">
+            <h2 className="font-heading text-lg font-bold text-deep-navy">
+              {t("deleteAccountDoneTitle")}
+            </h2>
+            <p className="text-sm text-text-secondary">{t("deleteAccountDoneBody")}</p>
+            <Button onClick={() => navigate("/", { replace: true })}>
+              {t("deleteAccountBackHome")}
+            </Button>
+          </Card>
+        </div>
+      ) : null}
 
       {toast ? <Toast message={toast} onClose={() => setToast(null)} /> : null}
     </main>

@@ -178,4 +178,13 @@ export const ta: Record<TranslationKeys, string> = {
   installSub: "விரைவாகப் பார்க்க முகப்புத் திரையில் சேர்க்கவும்.",
   installBtn: "நிறுவு",
   iosHint: "iPhone Safari-ல்: Share தட்டி, Add to Home Screen தேர்வு செய்க.",
+  deleteAccountBtn: "எனது கணக்கை நீக்கு",
+  deleteAccountTitle: "உங்கள் கணக்கை நீக்கவா?",
+  deleteAccountBody: "உங்கள் தனிப்பட்ட விவரங்கள் (பெயர், மின்னஞ்சல், முகவரி, பிறந்த தேதி) அழிக்கப்படும் மற்றும் உள்நுழைவு அமர்வுகள் நிறுத்தப்படும். தேவைப்பட்டால் பின்னர் மீண்டும் பதிவு செய்யலாம்.",
+  deleteAccountOtpLabel: "உறுதிப்படுத்த 6 இலக்க மின்னஞ்சல் OTP குறியீட்டை உள்ளிடவும்",
+  deleteAccountConfirm: "நிரந்தரமாக நீக்கு",
+  deleteAccountCancel: "ரத்து",
+  deleteAccountDoneTitle: "கணக்கு நீக்கப்பட்டது",
+  deleteAccountDoneBody: "உங்கள் கணக்கு செயலிழக்கப்பட்டு தனிப்பட்ட தரவுகள் நீக்கப்பட்டுள்ளன.",
+  deleteAccountBackHome: "தொடக்கத்திற்குத் திரும்பு",
 };

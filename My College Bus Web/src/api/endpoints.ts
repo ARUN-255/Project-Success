@@ -346,3 +346,20 @@ export function getMyAnnouncements(lang: "en" | "ta"): Promise<AnnouncementItem[
     auth: true,
   });
 }
+
+export type DeleteAccountResponse = {
+  deleted: boolean;
+  graceDays: number;
+  deletedAt: string;
+};
+
+export function deleteMyAccount(payload: {
+  googleIdToken?: string;
+  otpCode?: string;
+}): Promise<DeleteAccountResponse> {
+  return apiRequest<DeleteAccountResponse>("/api/v1/me/account", {
+    method: "DELETE",
+    auth: true,
+    body: payload,
+  });
+}

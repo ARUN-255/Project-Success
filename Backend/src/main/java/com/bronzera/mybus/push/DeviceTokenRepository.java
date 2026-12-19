@@ -28,4 +28,8 @@ public interface DeviceTokenRepository extends JpaRepository<DeviceToken, Long> 
     @Modifying
     @Query("DELETE FROM DeviceToken dt WHERE dt.token IN :tokens")
     int deleteByTokenIn(@Param("tokens") Collection<String> tokens);
+
+    @Modifying
+    @Query("DELETE FROM DeviceToken dt WHERE dt.student.id = :studentId")
+    int deleteByStudentId(@Param("studentId") Long studentId);
 }
