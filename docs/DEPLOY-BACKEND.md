@@ -13,7 +13,7 @@ Repeatable, safe deployment procedure for the live backend stack (`docker-compos
 
 ```bash
 cd ~/Project-Success
-docker compose -f docker-compose.prod.yml ps
+docker compose -f docker-compose.prod.yml -f docker-compose.push.yml ps
 curl -fsS https://api.16.4.153.101.sslip.io/healthz
 echo ""
 ```
@@ -46,13 +46,13 @@ DB_USER="${DB_USER:-mybus}"
 DB_NAME="${DB_NAME:-mybus}"
 
 DUMP_FILE="$BACKUP_DIR/mybus_$(TZ=Asia/Kolkata date +%Y-%m-%d_%H-%M-%S).dump"
-docker compose -f docker-compose.prod.yml exec -T postgres \
+docker compose -f docker-compose.prod.yml -f docker-compose.push.yml exec -T postgres \
   pg_dump -U "$DB_USER" -d "$DB_NAME" -Fc --no-owner --no-acl > "$DUMP_FILE"
 chmod 600 "$DUMP_FILE"
 
 # 3) Verify non-empty and readable TOC
 ls -lh "$BACKUP_DIR"
-docker compose -f docker-compose.prod.yml exec -T postgres \
+docker compose -f docker-compose.prod.yml -f docker-compose.push.yml exec -T postgres \
   pg_restore --list < "$DUMP_FILE" | head -n 20
 ```
 
@@ -62,23 +62,25 @@ Do not continue unless the dump file is non-empty and `pg_restore --list` prints
 
 ## 3. Pull, rebuild, and restart only `backend`
 
+If switching from an older local edit of `docker-compose.prod.yml`, reset it first with `git checkout docker-compose.prod.yml`.
+
 ```bash
 PREV_COMMIT=$(git rev-parse HEAD)
 git pull --ff-only origin main
-docker compose -f docker-compose.prod.yml build backend
-docker compose -f docker-compose.prod.yml up -d --no-deps backend
+docker compose -f docker-compose.prod.yml -f docker-compose.push.yml build backend
+docker compose -f docker-compose.prod.yml -f docker-compose.push.yml up -d --no-deps backend
 ```
 
 Watch the logs until Flyway reports migrations applied through the latest version (for example, `V8`) and Spring Boot reports started:
 
 ```bash
-docker compose -f docker-compose.prod.yml logs -f --tail=100 backend
+docker compose -f docker-compose.prod.yml -f docker-compose.push.yml logs -f --tail=100 backend
 ```
 
 Verify health:
 
 ```bash
-docker compose -f docker-compose.prod.yml ps backend
+docker compose -f docker-compose.prod.yml -f docker-compose.push.yml ps backend
 curl -fsS https://api.16.4.153.101.sslip.io/healthz
 echo ""
 ```
@@ -116,7 +118,7 @@ Open `https://project-success.pages.dev` and verify with the demo admin account:
 See `scripts/README.md`. Never pass `--confirm` until you have reviewed the printed counts:
 
 ```bash
-docker compose -f docker-compose.prod.yml run --rm --no-deps backend \
+docker compose -f docker-compose.prod.yml -f docker-compose.push.yml run --rm --no-deps backend \
   --spring.profiles.active=prod,seed \
   --spring.main.web-application-type=none \
   --cleanup-test-data \
@@ -131,9 +133,9 @@ Do not touch the database during a backend rollback:
 
 ```bash
 git checkout "$PREV_COMMIT"
-docker compose -f docker-compose.prod.yml build backend
-docker compose -f docker-compose.prod.yml up -d --no-deps backend
-docker compose -f docker-compose.prod.yml logs -f --tail=100 backend
+docker compose -f docker-compose.prod.yml -f docker-compose.push.yml build backend
+docker compose -f docker-compose.prod.yml -f docker-compose.push.yml up -d --no-deps backend
+docker compose -f docker-compose.prod.yml -f docker-compose.push.yml logs -f --tail=100 backend
 ```
 
 If `.env` was modified and needs restoring:
@@ -141,5 +143,5 @@ If `.env` was modified and needs restoring:
 ```bash
 cp "$BACKUP_DIR/.env.backup" .env
 chmod 600 .env
-docker compose -f docker-compose.prod.yml up -d --no-deps backend
+docker compose -f docker-compose.prod.yml -f docker-compose.push.yml up -d --no-deps backend
 ```

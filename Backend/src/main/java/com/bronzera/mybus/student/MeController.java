@@ -7,6 +7,7 @@ import com.bronzera.mybus.push.PushNotificationService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import org.springframework.http.ResponseEntity;
@@ -55,7 +56,7 @@ public class MeController {
         @Valid @RequestBody DeviceTokenRequest request
     ) {
         pushNotificationService.registerOrRefreshToken(
-            user.id(), request.token(), request.platform(), request.appVersion()
+            user.id(), request.token(), request.platform(), request.appVersion(), request.language()
         );
         return ResponseEntity.noContent().build();
     }
@@ -87,7 +88,8 @@ public class MeController {
     public record DeviceTokenRequest(
         @NotBlank @Size(max = 512) String token,
         @NotNull DeviceToken.Platform platform,
-        @Size(max = 40) String appVersion
+        @Size(max = 40) String appVersion,
+        @Pattern(regexp = "en|ta", message = "language must be 'en' or 'ta'") String language
     ) {}
 
     public record DeleteDeviceTokenRequest(

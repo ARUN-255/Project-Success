@@ -11,10 +11,15 @@ import java.util.Optional;
 
 public interface DeviceTokenRepository extends JpaRepository<DeviceToken, Long> {
 
+    interface TokenLanguageProjection {
+        String getToken();
+        String getLanguage();
+    }
+
     Optional<DeviceToken> findByToken(String token);
 
-    @Query("SELECT dt.token FROM DeviceToken dt WHERE dt.student.id IN :studentIds")
-    List<String> findTokensByStudentIds(@Param("studentIds") Collection<Long> studentIds);
+    @Query("SELECT dt.token AS token, dt.language AS language FROM DeviceToken dt WHERE dt.student.id IN :studentIds")
+    List<TokenLanguageProjection> findTokensWithLanguageByStudentIds(@Param("studentIds") Collection<Long> studentIds);
 
     @Modifying
     @Query("DELETE FROM DeviceToken dt WHERE dt.student.id = :studentId AND dt.token = :token")

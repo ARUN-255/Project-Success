@@ -33,6 +33,9 @@ public class DeviceToken {
     @Column(name = "app_version", length = 40)
     private String appVersion;
 
+    @Column(nullable = false, length = 8)
+    private String language = "en";
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt = OffsetDateTime.now();
 
@@ -73,6 +76,14 @@ public class DeviceToken {
 
     public void setAppVersion(String appVersion) {
         this.appVersion = appVersion;
+    }
+
+    public String getLanguage() {
+        return language;
+    }
+
+    public void setLanguage(String language) {
+        this.language = language;
     }
 
     public OffsetDateTime getCreatedAt() {

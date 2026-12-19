@@ -222,10 +222,12 @@ public class LocationService {
         }
 
         countPing(source, "accepted");
-        List<RouteStop> routeStops = checkStopArrival(trip, lat, lon);
+        ArrivalCheckResult arrivalResult = checkStopArrival(trip, lat, lon);
         if (source == LocationPing.PingSource.DRIVER) {
             try {
-                pushNotificationService.checkAndNotifyNearStop(trip, routeStops, lat, lon, speedKmh);
+                pushNotificationService.checkAndNotifyNearStop(
+                    trip, arrivalResult.stops(), arrivalResult.arrivedIds(), lat, lon, speedKmh
+                );
             } catch (Exception e) {
                 log.warn("Push near-stop check failed for trip {}: {}", trip.getId(), e.getMessage());
             }
@@ -256,7 +258,7 @@ public class LocationService {
         return newAcc < prevAcc;
     }
 
-    private List<RouteStop> checkStopArrival(Trip trip, double lat, double lon) {
+    private ArrivalCheckResult checkStopArrival(Trip trip, double lat, double lon) {
         boolean evening = trip.getTripType() == Trip.TripType.EVENING;
         List<RouteStop> stops = routeService.getRouteStops(trip.getRoute().getId(), evening);
         Set<Long> arrivedIds = getArrivedStopIds(trip.getId());
@@ -290,8 +292,10 @@ public class LocationService {
                 break;
             }
         }
-        return stops;
+        return new ArrivalCheckResult(stops, arrivedIds);
     }
+
+    private record ArrivalCheckResult(List<RouteStop> stops, Set<Long> arrivedIds) {}
 
     private Set<Long> getArrivedStopIds(Long tripId) {
         String key = "trip:" + tripId + ":arrived";

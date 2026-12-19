@@ -202,10 +202,10 @@ Migration `V9__push_notifications.sql` adds the `device_token` table and notific
 - `FIREBASE_CREDENTIALS_FILE`: path to the Firebase service-account JSON **outside the repo**. When unset or blank, the backend starts normally, logs one line that push is disabled, and all notification calls become no-ops.
 - `PUSH_NEAR_ETA_MINUTES` (default `5`): ETA threshold for the "bus near your stop" notification.
 - `PUSH_NEAR_DISTANCE_METERS` (default `1000`): distance threshold for the "bus near your stop" notification.
-- Never mount or commit the Firebase JSON inside the repository. In `docker-compose.prod.yml`, uncomment the read-only bind mount pointing to `/run/secrets/firebase-sa.json:ro`.
+- Never mount or commit the Firebase JSON inside the repository. Run with `docker compose -f docker-compose.prod.yml -f docker-compose.push.yml ...` so the read-only bind mount stays in `docker-compose.push.yml`.
 
 ### Student endpoints (`STUDENT` role)
-- `PUT /api/v1/me/device-token`: `{ "token": "...", "platform": "ANDROID|IOS|WEB", "appVersion": "1.0.0" }` — upsert by token (moves token to the current student if it changed hands). Rate-limited to 20 calls/minute per student.
+- `PUT /api/v1/me/device-token`: `{ "token": "...", "platform": "ANDROID|IOS|WEB", "appVersion": "1.0.0", "language": "en|ta" }` (`language` optional, defaults to `"en"`) — upsert by token (moves token to the current student if it changed hands). Rate-limited to 20 calls/minute per student.
 - `DELETE /api/v1/me/device-token`: `{ "token": "..." }` — delete token on logout.
 - `GET /api/v1/me/notification-prefs` — returns `{ notifyStarted, notifyNear, notifyNotRunning }`.
 - `PATCH /api/v1/me/notification-prefs` — partially updates any subset of the 3 flags.

@@ -8,6 +8,7 @@ import com.bronzera.mybus.student.StudentRepository;
 import com.bronzera.mybus.trip.Trip;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import jakarta.annotation.PreDestroy;
 import jakarta.persistence.EntityManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,7 +16,12 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
@@ -23,9 +29,15 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 @Service
@@ -37,11 +49,15 @@ public class PushNotificationService {
     public static final String TYPE_NEAR = "near";
     public static final String TYPE_NOT_RUNNING = "not_running";
 
+    public static final String DEFAULT_LANGUAGE = "en";
+    public static final String LANG_TAMIL = "ta";
+
     private static final int TOKEN_RATE_LIMIT_PER_MINUTE = 20;
     private static final Duration TOKEN_RATE_WINDOW = Duration.ofSeconds(60);
     private static final Duration TRIP_DEDUP_TTL = Duration.ofHours(12);
     private static final Duration NOT_RUNNING_DEDUP_TTL = Duration.ofHours(24);
     private static final Duration NEAR_STOPS_CACHE_TTL = Duration.ofMinutes(5);
+    private static final int NEAR_STOP_LOOKAHEAD = 3;
 
     private final DeviceTokenRepository deviceTokenRepository;
     private final StudentRepository studentRepository;
@@ -49,6 +65,8 @@ public class PushNotificationService {
     private final StringRedisTemplate redisTemplate;
     private final EntityManager entityManager;
     private final MeterRegistry meterRegistry;
+    private final TransactionTemplate requiresNewTx;
+    private final ExecutorService executor;
     private final double nearEtaMinutes;
     private final double nearDistanceMeters;
 
@@ -59,6 +77,7 @@ public class PushNotificationService {
         StringRedisTemplate redisTemplate,
         EntityManager entityManager,
         MeterRegistry meterRegistry,
+        PlatformTransactionManager transactionManager,
         @Value("${app.push.near-eta-minutes:5}") double nearEtaMinutes,
         @Value("${app.push.near-distance-meters:1000}") double nearDistanceMeters
     ) {
@@ -68,23 +87,59 @@ public class PushNotificationService {
         this.redisTemplate = redisTemplate;
         this.entityManager = entityManager;
         this.meterRegistry = meterRegistry;
+        this.requiresNewTx = new TransactionTemplate(transactionManager);
+        this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.executor = new ThreadPoolExecutor(
+            2,
+            2,
+            0L,
+            TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(200),
+            r -> {
+                Thread t = new Thread(r, "push-sender");
+                t.setDaemon(true);
+                return t;
+            },
+            new ThreadPoolExecutor.AbortPolicy()
+        );
         this.nearEtaMinutes = nearEtaMinutes;
         this.nearDistanceMeters = nearDistanceMeters;
     }
 
+    @PreDestroy
+    public void shutdown() {
+        executor.shutdown();
+        try {
+            if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {
+                executor.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            executor.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
+    }
+
     @Transactional
-    public void registerOrRefreshToken(Long studentId, String token, DeviceToken.Platform platform, String appVersion) {
+    public void registerOrRefreshToken(
+        Long studentId,
+        String token,
+        DeviceToken.Platform platform,
+        String appVersion,
+        String language
+    ) {
         enforceTokenRateLimit(studentId);
 
         Student student = studentRepository.findById(studentId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
 
         String trimmedToken = token.trim();
+        String normalizedLanguage = normalizeLanguage(language);
         DeviceToken entity = deviceTokenRepository.findByToken(trimmedToken).orElseGet(DeviceToken::new);
         entity.setStudent(student);
         entity.setToken(trimmedToken);
         entity.setPlatform(platform);
         entity.setAppVersion(appVersion != null && !appVersion.isBlank() ? appVersion.trim() : null);
+        entity.setLanguage(normalizedLanguage);
         entity.setLastSeenAt(OffsetDateTime.now());
         deviceTokenRepository.save(entity);
     }
@@ -121,130 +176,227 @@ public class PushNotificationService {
         return NotificationPrefsResponse.from(studentRepository.save(student));
     }
 
-    @Transactional
     public void notifyTripStarted(Long tripId, Long routeId, Trip.TripType tripType, String routeName, String busNumber) {
-        List<Long> studentIds = findEligibleStudentsForRoute(routeId, tripType, "notify_started");
-        List<Long> fresh = filterUnnotified("push:sent:started:" + tripId + ":", studentIds, TRIP_DEDUP_TTL);
-        if (fresh.isEmpty()) {
-            return;
-        }
+        runAfterCommit(() -> {
+            List<Long> studentIds = findEligibleStudentsForRoute(routeId, tripType, "notify_started");
+            List<Long> fresh = filterUnnotified("push:sent:started:" + tripId + ":", studentIds, TRIP_DEDUP_TTL);
+            if (fresh.isEmpty()) {
+                return;
+            }
 
-        List<String> tokens = deviceTokenRepository.findTokensByStudentIds(fresh);
-        if (tokens.isEmpty()) {
-            return;
-        }
+            Map<String, List<String>> byLang = groupTokensByLanguage(fresh);
+            if (byLang.isEmpty()) {
+                return;
+            }
 
-        LocalizedText text = copyForStarted("en", routeName, busNumber);
-        PushMessage message = new PushMessage(
-            TYPE_STARTED,
-            text.title(),
-            text.body(),
-            Map.of(
+            Map<String, String> data = Map.of(
                 "type", TYPE_STARTED,
                 "tripId", String.valueOf(tripId),
                 "routeId", String.valueOf(routeId),
                 "tripType", tripType.name()
-            ),
-            PushMessage.CHANNEL_BUS_UPDATES
-        );
-        dispatchAndRecord(tokens, message);
+            );
+
+            for (Map.Entry<String, List<String>> entry : byLang.entrySet()) {
+                LocalizedText text = copyForStarted(entry.getKey(), routeName, busNumber);
+                PushMessage message = new PushMessage(
+                    TYPE_STARTED,
+                    text.title(),
+                    text.body(),
+                    data,
+                    PushMessage.CHANNEL_BUS_UPDATES
+                );
+                dispatchAndRecord(entry.getValue(), message);
+            }
+        });
     }
 
-    @Transactional
-    public void checkAndNotifyNearStop(Trip trip, List<RouteStop> routeStops, double lat, double lon, double speedKmh) {
+    public void checkAndNotifyNearStop(
+        Trip trip,
+        List<RouteStop> routeStops,
+        Set<Long> arrivedIds,
+        double lat,
+        double lon,
+        double speedKmh
+    ) {
         if (routeStops == null || routeStops.isEmpty()) {
             return;
         }
 
-        Set<Long> watchedStopIds = getWatchedNearStopIds(trip.getRoute().getId(), trip.getTripType());
-        if (watchedStopIds.isEmpty()) {
+        Set<Long> safeArrived = arrivedIds != null ? arrivedIds : Set.of();
+        int nextIdx = 0;
+        for (int i = routeStops.size() - 1; i >= 0; i--) {
+            if (safeArrived.contains(routeStops.get(i).getStop().getId())) {
+                nextIdx = i + 1;
+                break;
+            }
+        }
+        if (nextIdx >= routeStops.size()) {
             return;
         }
 
+        List<RouteStop> upcoming = routeStops.subList(nextIdx, Math.min(nextIdx + NEAR_STOP_LOOKAHEAD, routeStops.size()));
+        List<NearStopCandidate> candidates = new ArrayList<>();
         double effectiveSpeedKmh = Math.max(20.0, speedKmh);
-        String routeName = trip.getRoute().getName();
-        String busNumber = trip.getRoute().getBus() != null ? trip.getRoute().getBus().getBusNumber() : "";
 
-        for (RouteStop rs : routeStops) {
+        for (RouteStop rs : upcoming) {
             Long stopId = rs.getStop().getId();
-            if (!watchedStopIds.contains(stopId)) {
+            if (safeArrived.contains(stopId)) {
                 continue;
             }
-
             double distanceMeters = LocationService.distanceMeters(
                 lat, lon, rs.getStop().getLatitude(), rs.getStop().getLongitude()
             );
             double etaMinutes = (distanceMeters / 1000.0) / effectiveSpeedKmh * 60.0;
-            if (distanceMeters > nearDistanceMeters && etaMinutes > nearEtaMinutes) {
-                continue;
+            if (distanceMeters <= nearDistanceMeters || etaMinutes <= nearEtaMinutes) {
+                candidates.add(new NearStopCandidate(
+                    stopId,
+                    rs.getStop().getName(),
+                    (int) Math.max(1, Math.round(etaMinutes))
+                ));
             }
-
-            if (!markOnce("push:near_done:" + trip.getId() + ":" + stopId, TRIP_DEDUP_TTL)) {
-                continue;
-            }
-
-            List<Long> studentIds = findEligibleStudentsForStop(trip.getRoute().getId(), stopId, trip.getTripType());
-            List<Long> fresh = filterUnnotified("push:sent:near:" + trip.getId() + ":", studentIds, TRIP_DEDUP_TTL);
-            if (fresh.isEmpty()) {
-                continue;
-            }
-
-            List<String> tokens = deviceTokenRepository.findTokensByStudentIds(fresh);
-            if (tokens.isEmpty()) {
-                continue;
-            }
-
-            LocalizedText text = copyForNear("en", rs.getStop().getName(), busNumber, (int) Math.max(1, Math.round(etaMinutes)));
-            PushMessage message = new PushMessage(
-                TYPE_NEAR,
-                text.title(),
-                text.body(),
-                Map.of(
-                    "type", TYPE_NEAR,
-                    "tripId", String.valueOf(trip.getId()),
-                    "routeId", String.valueOf(trip.getRoute().getId()),
-                    "stopId", String.valueOf(stopId),
-                    "routeName", routeName != null ? routeName : ""
-                ),
-                PushMessage.CHANNEL_BUS_UPDATES
-            );
-            dispatchAndRecord(tokens, message);
         }
+
+        if (candidates.isEmpty()) {
+            return;
+        }
+
+        Long tripId = trip.getId();
+        Long routeId = trip.getRoute().getId();
+        Trip.TripType tripType = trip.getTripType();
+        String routeName = trip.getRoute().getName() != null ? trip.getRoute().getName() : "";
+        String busNumber = trip.getRoute().getBus() != null ? trip.getRoute().getBus().getBusNumber() : "";
+
+        runAfterCommit(() -> {
+            Set<Long> watchedStopIds = getWatchedNearStopIds(routeId, tripType);
+            if (watchedStopIds.isEmpty()) {
+                return;
+            }
+
+            for (NearStopCandidate candidate : candidates) {
+                if (!watchedStopIds.contains(candidate.stopId())) {
+                    continue;
+                }
+                if (!markOnce("push:near_done:" + tripId + ":" + candidate.stopId(), TRIP_DEDUP_TTL)) {
+                    continue;
+                }
+
+                List<Long> studentIds = findEligibleStudentsForStop(routeId, candidate.stopId(), tripType);
+                List<Long> fresh = filterUnnotified("push:sent:near:" + tripId + ":", studentIds, TRIP_DEDUP_TTL);
+                if (fresh.isEmpty()) {
+                    continue;
+                }
+
+                Map<String, List<String>> byLang = groupTokensByLanguage(fresh);
+                if (byLang.isEmpty()) {
+                    continue;
+                }
+
+                Map<String, String> data = Map.of(
+                    "type", TYPE_NEAR,
+                    "tripId", String.valueOf(tripId),
+                    "routeId", String.valueOf(routeId),
+                    "stopId", String.valueOf(candidate.stopId()),
+                    "routeName", routeName
+                );
+
+                for (Map.Entry<String, List<String>> entry : byLang.entrySet()) {
+                    LocalizedText text = copyForNear(entry.getKey(), candidate.stopName(), busNumber, candidate.etaMinutes());
+                    PushMessage message = new PushMessage(
+                        TYPE_NEAR,
+                        text.title(),
+                        text.body(),
+                        data,
+                        PushMessage.CHANNEL_BUS_UPDATES
+                    );
+                    dispatchAndRecord(entry.getValue(), message);
+                }
+            }
+        });
     }
 
-    @Transactional
     public void notifyBusNotRunning(Long routeId, LocalDate alertDate, Trip.TripType tripType, String routeName, String busNumber) {
-        List<Long> studentIds = findEligibleStudentsForRoute(routeId, tripType, "notify_not_running");
-        String prefix = "push:sent:not_running:" + routeId + ":" + alertDate + ":" + tripType.name() + ":";
-        List<Long> fresh = filterUnnotified(prefix, studentIds, NOT_RUNNING_DEDUP_TTL);
-        if (fresh.isEmpty()) {
-            return;
-        }
+        runAfterCommit(() -> {
+            List<Long> studentIds = findEligibleStudentsForRoute(routeId, tripType, "notify_not_running");
+            String prefix = "push:sent:not_running:" + routeId + ":" + alertDate + ":" + tripType.name() + ":";
+            List<Long> fresh = filterUnnotified(prefix, studentIds, NOT_RUNNING_DEDUP_TTL);
+            if (fresh.isEmpty()) {
+                return;
+            }
 
-        List<String> tokens = deviceTokenRepository.findTokensByStudentIds(fresh);
-        if (tokens.isEmpty()) {
-            return;
-        }
+            Map<String, List<String>> byLang = groupTokensByLanguage(fresh);
+            if (byLang.isEmpty()) {
+                return;
+            }
 
-        LocalizedText text = copyForNotRunning("en", routeName, busNumber);
-        PushMessage message = new PushMessage(
-            TYPE_NOT_RUNNING,
-            text.title(),
-            text.body(),
-            Map.of(
+            Map<String, String> data = Map.of(
                 "type", TYPE_NOT_RUNNING,
                 "routeId", String.valueOf(routeId),
                 "alertDate", alertDate.toString(),
                 "tripType", tripType.name()
-            ),
-            PushMessage.CHANNEL_BUS_UPDATES
-        );
-        dispatchAndRecord(tokens, message);
+            );
+
+            for (Map.Entry<String, List<String>> entry : byLang.entrySet()) {
+                LocalizedText text = copyForNotRunning(entry.getKey(), routeName, busNumber);
+                PushMessage message = new PushMessage(
+                    TYPE_NOT_RUNNING,
+                    text.title(),
+                    text.body(),
+                    data,
+                    PushMessage.CHANNEL_BUS_UPDATES
+                );
+                dispatchAndRecord(entry.getValue(), message);
+            }
+        });
+    }
+
+    private void runAfterCommit(Runnable task) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    submitAsync(task);
+                }
+            });
+        } else {
+            submitAsync(task);
+        }
+    }
+
+    private void submitAsync(Runnable task) {
+        try {
+            executor.execute(() -> {
+                try {
+                    task.run();
+                } catch (Exception e) {
+                    log.warn("Async push notification task failed: {}", e.getMessage());
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            log.warn("Push notification queue full; dropping notification task");
+        }
+    }
+
+    private Map<String, List<String>> groupTokensByLanguage(List<Long> studentIds) {
+        List<DeviceTokenRepository.TokenLanguageProjection> rows =
+            deviceTokenRepository.findTokensWithLanguageByStudentIds(studentIds);
+        Map<String, List<String>> grouped = new LinkedHashMap<>();
+        for (DeviceTokenRepository.TokenLanguageProjection row : rows) {
+            String lang = normalizeLanguage(row.getLanguage());
+            grouped.computeIfAbsent(lang, k -> new ArrayList<>()).add(row.getToken());
+        }
+        return grouped;
+    }
+
+    public static String normalizeLanguage(String language) {
+        if (language == null || language.isBlank()) {
+            return DEFAULT_LANGUAGE;
+        }
+        return LANG_TAMIL.equalsIgnoreCase(language.trim()) ? LANG_TAMIL : DEFAULT_LANGUAGE;
     }
 
     public LocalizedText copyForStarted(String lang, String routeName, String busNumber) {
         String label = busNumber != null && !busNumber.isBlank() ? "Bus " + busNumber : routeName;
-        if ("ta".equalsIgnoreCase(lang)) {
+        if (LANG_TAMIL.equalsIgnoreCase(lang)) {
             return new LocalizedText(
                 "பேருந்து புறப்பட்டது",
                 label + " (" + routeName + ") தனது பயணத்தைத் தொடங்கியுள்ளது."
@@ -258,7 +410,7 @@ public class PushNotificationService {
 
     public LocalizedText copyForNear(String lang, String stopName, String busNumber, int etaMinutes) {
         String label = busNumber != null && !busNumber.isBlank() ? "Bus " + busNumber : "Your bus";
-        if ("ta".equalsIgnoreCase(lang)) {
+        if (LANG_TAMIL.equalsIgnoreCase(lang)) {
             return new LocalizedText(
                 "பேருந்து உங்கள் நிறுத்தத்திற்கு அருகில் உள்ளது",
                 label + " இன்னும் சுமார் " + etaMinutes + " நிமிடங்களில் " + stopName + " நிறுத்தத்தை அடையும்."
@@ -272,7 +424,7 @@ public class PushNotificationService {
 
     public LocalizedText copyForNotRunning(String lang, String routeName, String busNumber) {
         String label = busNumber != null && !busNumber.isBlank() ? "Bus " + busNumber : routeName;
-        if ("ta".equalsIgnoreCase(lang)) {
+        if (LANG_TAMIL.equalsIgnoreCase(lang)) {
             return new LocalizedText(
                 "பேருந்து இன்னும் தொடங்கவில்லை",
                 label + " (" + routeName + ") திட்டமிட்ட நேரத்தில் தொடங்கவில்லை."
@@ -300,9 +452,10 @@ public class PushNotificationService {
             meterRegistry.counter("mybus.push.failed", "type", message.type()).increment(result.failed());
         }
         if (result.invalidTokens() != null && !result.invalidTokens().isEmpty()) {
-            deviceTokenRepository.deleteByTokenIn(result.invalidTokens());
+            List<String> invalid = result.invalidTokens();
+            requiresNewTx.executeWithoutResult(status -> deviceTokenRepository.deleteByTokenIn(invalid));
             log.info("Removed {} invalid FCM device token(s) for type={}",
-                result.invalidTokens().size(), message.type());
+                invalid.size(), message.type());
         }
     }
 
@@ -341,7 +494,7 @@ public class PushNotificationService {
         }
 
         @SuppressWarnings("unchecked")
-        List<Number> rows = entityManager.createNativeQuery(
+        List<Number> rows = requiresNewTx.execute(status -> entityManager.createNativeQuery(
             "SELECT DISTINCT p.stop_id FROM student_route_pref p "
             + "JOIN student s ON s.id = p.student_id "
             + "WHERE p.route_id = :rid AND p.trip_type = :tt "
@@ -349,11 +502,13 @@ public class PushNotificationService {
         )
             .setParameter("rid", routeId)
             .setParameter("tt", tripType.name())
-            .getResultList();
+            .getResultList());
 
         Set<Long> ids = new HashSet<>();
-        for (Number n : rows) {
-            ids.add(n.longValue());
+        if (rows != null) {
+            for (Number n : rows) {
+                ids.add(n.longValue());
+            }
         }
 
         try {
@@ -367,7 +522,7 @@ public class PushNotificationService {
 
     @SuppressWarnings("unchecked")
     private List<Long> findEligibleStudentsForRoute(Long routeId, Trip.TripType tripType, String prefColumn) {
-        List<Number> rows = entityManager.createNativeQuery(
+        List<Number> rows = requiresNewTx.execute(status -> entityManager.createNativeQuery(
             "SELECT DISTINCT p.student_id FROM student_route_pref p "
             + "JOIN student s ON s.id = p.student_id "
             + "WHERE p.route_id = :rid AND p.trip_type = :tt "
@@ -375,13 +530,13 @@ public class PushNotificationService {
         )
             .setParameter("rid", routeId)
             .setParameter("tt", tripType.name())
-            .getResultList();
-        return rows.stream().map(Number::longValue).toList();
+            .getResultList());
+        return rows != null ? rows.stream().map(Number::longValue).toList() : List.of();
     }
 
     @SuppressWarnings("unchecked")
     private List<Long> findEligibleStudentsForStop(Long routeId, Long stopId, Trip.TripType tripType) {
-        List<Number> rows = entityManager.createNativeQuery(
+        List<Number> rows = requiresNewTx.execute(status -> entityManager.createNativeQuery(
             "SELECT DISTINCT p.student_id FROM student_route_pref p "
             + "JOIN student s ON s.id = p.student_id "
             + "WHERE p.route_id = :rid AND p.stop_id = :sid AND p.trip_type = :tt "
@@ -390,8 +545,8 @@ public class PushNotificationService {
             .setParameter("rid", routeId)
             .setParameter("sid", stopId)
             .setParameter("tt", tripType.name())
-            .getResultList();
-        return rows.stream().map(Number::longValue).toList();
+            .getResultList());
+        return rows != null ? rows.stream().map(Number::longValue).toList() : List.of();
     }
 
     private List<Long> filterUnnotified(String keyPrefix, List<Long> studentIds, Duration ttl) {
@@ -416,6 +571,8 @@ public class PushNotificationService {
             return true;
         }
     }
+
+    private record NearStopCandidate(Long stopId, String stopName, int etaMinutes) {}
 
     public record LocalizedText(String title, String body) {}
 
