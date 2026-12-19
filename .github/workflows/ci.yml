@@ -203,3 +203,38 @@ jobs:
       - name: Run Playwright smoke tests (skips gracefully without seeded backend secrets)
         working-directory: My Bus Admin
         run: npx playwright test
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run gitleaks on current tree
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITLEAKS_ENABLE_SUMMARY: 'true'
+          GITLEAKS_NO_GIT: 'true'
+        with:
+          args: detect --no-git --source . --redact --exit-code 1
+
+  dependency-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 'lts/*'
+      - name: Audit npm dependencies (high/critical)
+        run: |
+          for dir in "My Bus Admin" "My College Bus" "My College Bus Web" "My Bus Tracker"; do
+            echo "Auditing $dir"
+            (cd "$dir" && npm audit --omit=dev --audit-level=high)
+          done
+      - name: Scan Backend Maven dependencies with Trivy (high/critical)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: Backend
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          ignore-unfixed: true
