@@ -1,4 +1,4 @@
-import { test, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 vi.mock("@/api/client", () => ({ apiRequest: vi.fn() }));
 import {
   computeMaxAdvanceMeters,
@@ -7,47 +7,63 @@ import {
   type LatLng,
 } from "./polyline";
 
-function assert(cond: boolean, msg: string): void {
-  if (!cond) throw new Error(`Assertion failed: ${msg}`);
-}
+// Out-and-back route: A (0m) -> B (300m) -> C (600m) -> B (900m) -> A (1200m)
+const A: LatLng = { lat: 13.0, lon: 80.0 };
+const B: LatLng = { lat: 13.0027, lon: 80.0 };
+const C: LatLng = { lat: 13.0054, lon: 80.0 };
+const OUT_AND_BACK_PATH = [A, B, C, B, A];
 
-export function runPolylineTests(): void {
-  // Out-and-back route: A (0m) -> B (300m) -> C (600m) -> B (900m) -> A (1200m)
-  const a: LatLng = { lat: 13.0, lon: 80.0 };
-  const b: LatLng = { lat: 13.0027, lon: 80.0 };
-  const c: LatLng = { lat: 13.0054, lon: 80.0 };
-  const path = [a, b, c, b, a];
-  const cum = cumulativeDistancesMeters(path);
+describe("polyline snapping and distance helpers", () => {
+  it("computes monotonically increasing cumulative distances for an out-and-back route", () => {
+    const cum = cumulativeDistancesMeters(OUT_AND_BACK_PATH);
+    expect(cum).toHaveLength(OUT_AND_BACK_PATH.length);
+    expect(cum[0]).toBe(0);
+    expect(cum[1]).toBeGreaterThan(250);
+    expect(cum[1]).toBeLessThan(350);
+    expect(cum[2]).toBeGreaterThan(550);
+    expect(cum[2]).toBeLessThan(650);
+    expect(cum[3]).toBeGreaterThan(850);
+    expect(cum[3]).toBeLessThan(950);
+    expect(cum[4]).toBeGreaterThan(1150);
+    expect(cum[4]).toBeLessThan(1250);
+  });
 
-  // 1. First ping (lastProgressM = null) searches whole path and snaps closest
-  const first = snapToPath(path, cum, 13.0001, 80.0, null, 50, 80);
-  assert(!first.offRoute, "first ping should be on route");
-  assert(first.progressM < 50, `expected near A (0m), got ${first.progressM}`);
+  it("enforces the 400m minimum floor in computeMaxAdvanceMeters", () => {
+    expect(computeMaxAdvanceMeters(30, 5)).toBe(400);
+    expect(computeMaxAdvanceMeters(30, 60)).toBeGreaterThan(400);
+  });
 
-  // 2. Forward cap prevents jumping to second pass of junction B (~900m)
-  const maxAdv = computeMaxAdvanceMeters(30, 5); // max(400, 125) = 400m
-  assert(maxAdv === 400, `expected 400m floor, got ${maxAdv}`);
-  const pass1 = snapToPath(path, cum, b.lat, b.lon, first.progressM, 50, 80, maxAdv);
-  assert(!pass1.offRoute, "pass1 should be on route");
-  assert(
-    pass1.progressM >= 250 && pass1.progressM <= 350,
-    `expected first pass of B (~300m), got ${pass1.progressM}`
-  );
+  it("searches the full path on the initial ping when lastProgressM is null", () => {
+    const cum = cumulativeDistancesMeters(OUT_AND_BACK_PATH);
+    const first = snapToPath(OUT_AND_BACK_PATH, cum, 13.0001, 80.0, null, 50, 80);
+    expect(first.offRoute).toBe(false);
+    expect(first.progressM).toBeLessThan(50);
+  });
 
-  // 3. After turnaround C (~600m), ping at junction B snaps to second pass (~900m)
-  const pass2 = snapToPath(path, cum, b.lat, b.lon, 650, 50, 80, maxAdv);
-  assert(!pass2.offRoute, "pass2 should be on route");
-  assert(
-    pass2.progressM >= 850 && pass2.progressM <= 950,
-    `expected second pass of B (~900m), got ${pass2.progressM}`
-  );
+  it("snaps to the first pass of a shared junction when moving outbound", () => {
+    const cum = cumulativeDistancesMeters(OUT_AND_BACK_PATH);
+    const maxAdv = computeMaxAdvanceMeters(30, 5);
+    const pass1 = snapToPath(OUT_AND_BACK_PATH, cum, B.lat, B.lon, 11, 50, 80, maxAdv);
+    expect(pass1.offRoute).toBe(false);
+    expect(pass1.progressM).toBeGreaterThanOrEqual(250);
+    expect(pass1.progressM).toBeLessThanOrEqual(350);
+  });
 
-  // 4. Ping > 80m away is off-route and preserves lastProgressM
-  const off = snapToPath(path, cum, b.lat, 80.002, pass2.progressM, 50, 80, maxAdv);
-  assert(off.offRoute, "expected offRoute when >80m away");
-  assert(off.progressM === pass2.progressM, "offRoute should preserve progressM");
-}
+  it("snaps to the second pass of a shared junction after the turnaround", () => {
+    const cum = cumulativeDistancesMeters(OUT_AND_BACK_PATH);
+    const maxAdv = computeMaxAdvanceMeters(30, 5);
+    const pass2 = snapToPath(OUT_AND_BACK_PATH, cum, B.lat, B.lon, 650, 50, 80, maxAdv);
+    expect(pass2.offRoute).toBe(false);
+    expect(pass2.progressM).toBeGreaterThanOrEqual(850);
+    expect(pass2.progressM).toBeLessThanOrEqual(950);
+  });
 
-test("snapToPath handles out-and-back routes and off-route pings", () => {
-  runPolylineTests();
+  it("marks pings more than 80m away as off-route and preserves lastProgressM", () => {
+    const cum = cumulativeDistancesMeters(OUT_AND_BACK_PATH);
+    const maxAdv = computeMaxAdvanceMeters(30, 5);
+    const lastProgress = 900;
+    const off = snapToPath(OUT_AND_BACK_PATH, cum, B.lat, 80.002, lastProgress, 50, 80, maxAdv);
+    expect(off.offRoute).toBe(true);
+    expect(off.progressM).toBe(lastProgress);
+  });
 });
