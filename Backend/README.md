@@ -224,3 +224,37 @@ Migration `V9__push_notifications.sql` adds the `device_token` table and notific
 - Never deletes pings belonging to a currently `RUNNING` trip.
 - Metric: `mybus.retention.deleted` (counter).
 - Indexes added in `V11__location_retention_indexes.sql`: `idx_ping_recorded_at (recorded_at)` and `idx_ping_trip_id_desc (trip_id, id DESC)`.
+
+
+## Announcements & Learned Arrival Times (V13–V14)
+
+### Auth Config
+- `GET /api/v1/auth/config` (public): returns `{ "googleEnabled": boolean, "otpEnabled": boolean }` derived from `app.google.client-ids` (or `app.google.client-id`) and `spring.mail.username`. Student web hides email-OTP when `otpEnabled` is `false`.
+
+### Announcements (V13)
+- Migration `V13__announcements.sql` creates `announcement` (`college_id`, optional `route_id`, plain-text `title` <= 80, `body` <= 500, optional `title_ta`/`body_ta`, `severity` `INFO|WARNING`, `created_by`, `created_at`, `expires_at`) and adds `student.notify_announcements` (default `TRUE`).
+- Admin endpoints (`ADMIN`/`OWNER`, tenant-checked):
+  - `POST /api/v1/announcements` — rejects HTML, enforces expiry `1h–30d` (default `7d`), rate-limited `5/hr` per admin (`429`).
+  - `GET /api/v1/announcements` — paged, includes expired, optional `routeId` filter.
+  - `GET /api/v1/announcements/recipient-count` — optional `routeId`, returns `{ "count": N }`.
+  - `DELETE /api/v1/announcements/{id}`.
+- Student endpoint:
+  - `GET /api/v1/me/announcements?lang=en|ta` — non-expired notices for student's college (college-wide or routes in `student_route_pref`), newest first, max 30, localized with Tamil text when present.
+- Push flow: dispatches after commit on the async executor with Redis dedup (`push:announcement:<id>`, 30d TTL), respects `notify_announcements`, localizes per device token language, sets `data.type = "announcement"` and `data.announcementId`.
+
+### Learned Arrival Times (V14)
+- Migration `V14__stop_arrival_learned_eta.sql` adds `stop_arrival.scheduled_time TIME` and `idx_stop_arrival_arrived_at` on the existing `stop_arrival` table (from V1).
+- `LocationService.checkStopArrival` records `scheduled_time` alongside `arrived_at`.
+- `StopArrivalPredictionService` computes the **median** of `(actual - scheduled)` over the last 20 qualifying trips per `(routeId, tripType, stopId)`:
+  - Excludes `AUTO_ENDED` / `ended_by = 'AUTO'` trips and days with a `MISSED_START` alert.
+  - Requires `>= 5` samples; omits prediction otherwise.
+  - Cached in Redis at `eta:typical:<routeId>:<tripType>` for 15 minutes (recomputed on cache miss).
+- Exposed additively on `GET /api/v1/routes/{routeId}/stops` as `typicalArrival`, `sampleCount`, `typicalDelayMinutes`. Never replaces live ETA during a running trip.
+
+### Environment Variables
+| Variable | Property | Default | Purpose |
+| --- | --- | --- | --- |
+| `GOOGLE_CLIENT_IDS` | `app.google.client-ids` | `""` | Comma-separated Google OAuth client IDs (Android + Web). Falls back to `app.google.client-id`. |
+| `SPRING_MAIL_USERNAME` | `spring.mail.username` | `""` | When blank, `otpEnabled` is `false` on `GET /api/v1/auth/config`. |
+| `APP_RETENTION_LOCATION_DAYS` | `app.retention.location-days` | `30` | Retention window for `location_ping`. |
+| `APP_RETENTION_STOP_ARRIVAL_DAYS` | `app.retention.stop-arrival-days` | `120` | Retention window for `stop_arrival`. |

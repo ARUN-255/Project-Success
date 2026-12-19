@@ -187,3 +187,27 @@ If SSH, HTTPS, and the Lightsail browser console all fail at once:
    - Choose **Account and billing** (free on all AWS plans) or **Technical support** (if on a paid Developer/Business plan).
    - Include: region (`ap-south-1`), instance name (`mybus-production`), static IP (`16.4.153.101`), and the exact UTC time the outage started.
    - Never attach `.env`, passwords, or Firebase key files to a support ticket.
+
+
+## Announcements & Learned Arrival Times Operations
+
+### New Tables & Migrations
+- `V13__announcements.sql`: `announcement` table + `student.notify_announcements` (`DEFAULT TRUE`).
+- `V14__stop_arrival_learned_eta.sql`: `stop_arrival.scheduled_time TIME` + `idx_stop_arrival_arrived_at`.
+
+### Quick Verification Checks
+- Auth config endpoint:
+  ```bash
+  curl -fsS https://<api-host>/api/v1/auth/config
+  ```
+  Verify `googleEnabled` is `true` once `GOOGLE_CLIENT_IDS` is set, and `otpEnabled` matches whether `SPRING_MAIL_USERNAME` is configured.
+- Rate limit & dedup keys in Redis:
+  - `announcement:rate:<adminId>` (TTL 1h, limit 5)
+  - `push:announcement:<announcementId>` (TTL 30d, prevents duplicate fan-out)
+  - `eta:typical:<routeId>:<tripType>` (TTL 15m, cached learned arrivals)
+
+### New / Relevant Environment Variables
+- `GOOGLE_CLIENT_IDS`: comma-separated OAuth client IDs for Android and Web Google sign-in.
+- `SPRING_MAIL_USERNAME`: SMTP user; leave empty if mail is not configured so student web hides email-OTP cleanly.
+- `APP_RETENTION_LOCATION_DAYS`: default `30`.
+- `APP_RETENTION_STOP_ARRIVAL_DAYS`: default `120`.

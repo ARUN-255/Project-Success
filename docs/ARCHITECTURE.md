@@ -16,3 +16,19 @@ All client apps and web portals talk to the same shared Spring Boot REST API (`B
 - Production API URL: `https://api.16.4.153.101.sslip.io`
 - Authentication: JWT Bearer tokens (mobile apps store tokens in `expo-secure-store`; web portals store tokens in memory + `sessionStorage`, never `localStorage`).
 - Maps: MapTiler styles rendered with MapLibre (`EXPO_PUBLIC_MAP_KEY` / `VITE_MAP_KEY`).
+
+
+## Announcements & Learned Arrival Times
+
+### Announcements Flow (V13)
+1. Admin submits a plain-text notice via `My Bus Admin` (`/announcements`), optionally including Tamil text, selecting either whole college or a single route, severity (`INFO` / `WARNING`), and expiry (`1–30` days).
+2. Admin UI calls `GET /api/v1/announcements/recipient-count` first and displays a confirmation dialog: *"This will notify N students."*
+3. `POST /api/v1/announcements` persists the row inside a transaction, enforces tenant ownership, plain-text (no HTML), length limits, expiry bounds, and a 5/hr per-admin Redis rate limit.
+4. After commit, `PushNotificationService.notifyAnnouncement` acquires a 30-day Redis dedup key (`push:announcement:<id>`), filters active students with `notify_announcements = TRUE` (college-wide or subscribed to `routeId`), groups device tokens by language (`en`/`ta`), and dispatches via the existing 500-batch `PushSender` with `data.type = "announcement"` and `data.announcementId`.
+5. Student mobile and web apps fetch `GET /api/v1/me/announcements?lang=<en|ta>`, track the last seen announcement ID locally for the Home unread dot, and (on mobile) route notification taps directly to `/announcements`.
+
+### Learned Arrival Times Flow (V14)
+1. During trips, `LocationService.checkStopArrival` records `stop_arrival (trip_id, stop_id, arrived_at, scheduled_time)` when a ping is within 80 m of one of the next three stops.
+2. Nightly `LocationRetentionJob` (guarded by Redis lock `lock:retention:location`) deletes `location_ping` rows older than `30` days (for non-`RUNNING` trips) and `stop_arrival` rows older than `120` days.
+3. On `GET /api/v1/routes/{id}/stops`, `StopArrivalPredictionService` reads Redis key `eta:typical:<routeId>:<tripType>` (15-min TTL). On miss, it queries the last 20 qualifying arrivals per stop, skipping `AUTO_ENDED`/`AUTO` trips and `MISSED_START` alert dates, computes the median `(actual - scheduled)` in minutes (IST), and returns predictions only when `sampleCount >= 5`.
+4. Live trip ETAs continue to come from `EtaService`; learned arrival times are displayed before a trip starts (admin route editor and student mobile/web preview cards).
