@@ -1,6 +1,12 @@
 import Constants from "expo-constants";
 import * as Device from "expo-device";
-import * as Notifications from "expo-notifications";
+import {
+  AndroidImportance,
+  getDevicePushTokenAsync,
+  getPermissionsAsync,
+  requestPermissionsAsync,
+  setNotificationChannelAsync,
+} from "expo-notifications";
 import { Platform } from "react-native";
 import { ApiError } from "@/api/client";
 import {
@@ -51,11 +57,11 @@ export function resetPushRateLimitForTests(): void {
 
 export async function ensureBusUpdatesChannel(): Promise<void> {
   if (Platform.OS !== "android") return;
-  await Notifications.setNotificationChannelAsync(
+  await setNotificationChannelAsync(
     ANDROID_BUS_UPDATES_CHANNEL_ID,
     {
       name: ANDROID_BUS_UPDATES_CHANNEL_NAME,
-      importance: Notifications.AndroidImportance.HIGH,
+      importance: AndroidImportance.HIGH,
       vibrationPattern: [0, 250, 150, 250],
       sound: "default",
     }
@@ -65,7 +71,7 @@ export async function ensureBusUpdatesChannel(): Promise<void> {
 export async function getNotificationPermissionStatus(): Promise<
   "granted" | "denied" | "undetermined"
 > {
-  const { status } = await Notifications.getPermissionsAsync();
+  const { status } = await getPermissionsAsync();
   if (status === "granted") return "granted";
   if (status === "denied") return "denied";
   return "undetermined";
@@ -73,9 +79,9 @@ export async function getNotificationPermissionStatus(): Promise<
 
 export async function requestNotificationPermission(): Promise<boolean> {
   await ensureBusUpdatesChannel();
-  const { status: existing } = await Notifications.getPermissionsAsync();
+  const { status: existing } = await getPermissionsAsync();
   if (existing === "granted") return true;
-  const { status } = await Notifications.requestPermissionsAsync({
+  const { status } = await requestPermissionsAsync({
     ios: { allowAlert: true, allowBadge: true, allowSound: true },
   });
   return status === "granted";
@@ -85,7 +91,7 @@ export async function getNativeFcmToken(): Promise<string | null> {
   if (Platform.OS === "web" || !Device.isDevice) {
     return null;
   }
-  const tokenObj = await Notifications.getDevicePushTokenAsync();
+  const tokenObj = await getDevicePushTokenAsync();
   const raw = tokenObj?.data;
   if (typeof raw === "string" && raw.trim().length > 0) {
     return raw.trim();
