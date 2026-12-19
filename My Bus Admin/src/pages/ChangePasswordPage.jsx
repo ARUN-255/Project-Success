@@ -10,6 +10,7 @@ export default function ChangePasswordPage() {
   const { session, logout } = useAuth()
   const toast = useToast()
 
+  const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [error, setError] = useState('')
@@ -19,6 +20,10 @@ export default function ChangePasswordPage() {
     event.preventDefault()
     setError('')
 
+    if (!currentPassword) {
+      setError('Current password is required.')
+      return
+    }
     if (newPassword.length < 8) {
       setError('New password must be at least 8 characters.')
       return
@@ -30,7 +35,7 @@ export default function ChangePasswordPage() {
 
     setSubmitting(true)
     try {
-      await resetAdminPassword(session.adminId, newPassword)
+      await resetAdminPassword(session.adminId, newPassword, currentPassword)
       toast.success('Password updated. Please sign in again with your new password.')
       logout()
     } catch (err) {
@@ -51,6 +56,14 @@ export default function ChangePasswordPage() {
 
       <Card>
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+          <Input
+            label="Current password"
+            type="password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            autoComplete="current-password"
+            placeholder="Enter current password"
+          />
           <Input
             label="New password"
             type="password"

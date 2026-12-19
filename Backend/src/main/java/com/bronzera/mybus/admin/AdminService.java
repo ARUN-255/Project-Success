@@ -10,6 +10,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Clock;
+import java.time.OffsetDateTime;
 import java.util.List;
 
 @Service
@@ -19,17 +21,20 @@ public class AdminService{
     private final CollegeRepository collegeRepository;
     private final PasswordEncoder passwordEncoder;
     private final TokenVersionService tokenVersionService;
+    private final Clock clock;
 
     public AdminService(
         AdminRepository adminRepository,
         CollegeRepository collegeRepository,
         PasswordEncoder passwordEncoder,
-        TokenVersionService tokenVersionService
+        TokenVersionService tokenVersionService,
+        Clock clock
     ){
         this.adminRepository = adminRepository;
         this.collegeRepository = collegeRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenVersionService = tokenVersionService;
+        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
@@ -75,13 +80,32 @@ public class AdminService{
     }
 
 
-    @Transactional
-    public AdminResponse resetPassword(Long id, String newPassword) {
+    @Transactional(noRollbackFor = ResponseStatusException.class)
+    public AdminResponse resetPassword(Long id, String newPassword, String currentPassword, boolean selfReset) {
         if (newPassword == null || newPassword.length() < 8) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password must be at least 8 characters");
         }
         Admin admin = adminRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Admin not found"));
+
+        if (selfReset) {
+            if (admin.getLockedUntil() != null && admin.getLockedUntil().isAfter(OffsetDateTime.now(clock))) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Account locked. Try again later");
+            }
+            if (currentPassword == null || currentPassword.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Current password is required");
+            }
+            if (!passwordEncoder.matches(currentPassword, admin.getPasswordHash())) {
+                int attempts = admin.getFailedAttempts() + 1;
+                admin.setFailedAttempts(attempts);
+                if (attempts >= 5) {
+                    admin.setLockedUntil(OffsetDateTime.now(clock).plusMinutes(15));
+                }
+                adminRepository.save(admin);
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Current password is incorrect");
+            }
+        }
+
         admin.setPasswordHash(passwordEncoder.encode(newPassword));
         admin.setFailedAttempts(0);
         admin.setLockedUntil(null);

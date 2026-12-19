@@ -54,10 +54,11 @@ public class AdminController {
         @Valid @RequestBody ResetAdminPasswordRequest request,
         @AuthenticationPrincipal AuthUser user
     ) {
-        if (!"OWNER".equals(user.role()) && !user.id().equals(id)) {
+        boolean selfReset = user.id().equals(id);
+        if (!"OWNER".equals(user.role()) && !selfReset) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can only change your own password");
         }
-        return adminService.resetPassword(id, request.newPassword());
+        return adminService.resetPassword(id, request.newPassword(), request.currentPassword(), selfReset);
     }
 
     @PostMapping("/{id}/request-owner-access")
@@ -72,7 +73,8 @@ public class AdminController {
     }
 
     public record ResetAdminPasswordRequest(
-        @NotBlank @Size(min = 8, max = 100) String newPassword
+        @NotBlank @Size(min = 8, max = 100) String newPassword,
+        String currentPassword
     ) {}
 
     public record CreateAdminRequest(

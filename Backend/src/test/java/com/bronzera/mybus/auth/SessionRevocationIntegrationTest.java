@@ -9,7 +9,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
@@ -20,6 +19,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class SessionRevocationIntegrationTest extends IntegrationTestBase {
@@ -69,11 +69,63 @@ class SessionRevocationIntegrationTest extends IntegrationTestBase {
         mockMvc.perform(post("/api/v1/admins/" + adminId + "/reset-password")
                         .header("Authorization", "Bearer " + oldAdminToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"newPassword\":\"NewStrongPass123!\"}"))
+                        .content("{\"currentPassword\":\"AdminPass123!\",\"newPassword\":\"NewStrongPass123!\"}"))
                 .andExpect(status().isOk());
 
         mockMvc.perform(get("/api/v1/buses")
                         .header("Authorization", "Bearer " + oldAdminToken))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void adminSelfResetRejectsWrongCurrentPasswordAndLocksAfterFiveAttempts() throws Exception {
+        Long collegeId = testData.createCollege("Lock College", "lock.edu");
+        Long adminId = testData.createAdmin(collegeId, "admin@lock.edu", false);
+        String adminToken = jwtService.generateToken(adminId, "ADMIN", collegeId, null, 0);
+
+        // Missing currentPassword rejected with 400
+        mockMvc.perform(post("/api/v1/admins/" + adminId + "/reset-password")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"newPassword\":\"NewStrongPass123!\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Current password is required"));
+
+        // Wrong currentPassword rejected 5 times with 400, locking account on 5th
+        for (int i = 0; i < 5; i++) {
+            mockMvc.perform(post("/api/v1/admins/" + adminId + "/reset-password")
+                            .header("Authorization", "Bearer " + adminToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"currentPassword\":\"WrongPass!\",\"newPassword\":\"NewStrongPass123!\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("Current password is incorrect"));
+        }
+
+        // 6th attempt returns 429 even with correct currentPassword
+        mockMvc.perform(post("/api/v1/admins/" + adminId + "/reset-password")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"AdminPass123!\",\"newPassword\":\"NewStrongPass123!\"}"))
+                .andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void ownerCanResetAnotherAdminPasswordWithoutCurrentPassword() throws Exception {
+        Long collegeId = testData.createCollege("Owner Reset College", "oreset.edu");
+        Long ownerId = testData.createAdmin(collegeId, "owner@oreset.edu", true);
+        Long targetAdminId = testData.createAdmin(collegeId, "target@oreset.edu", false);
+        String ownerToken = jwtService.generateToken(ownerId, "OWNER", collegeId, null, 0);
+        String targetOldToken = jwtService.generateToken(targetAdminId, "ADMIN", collegeId, null, 0);
+
+        mockMvc.perform(post("/api/v1/admins/" + targetAdminId + "/reset-password")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"newPassword\":\"OwnerSetPass123!\"}"))
+                .andExpect(status().isOk());
+
+        // Target admin's old token must be invalidated
+        mockMvc.perform(get("/api/v1/buses")
+                        .header("Authorization", "Bearer " + targetOldToken))
                 .andExpect(status().isUnauthorized());
     }
 
