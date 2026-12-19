@@ -124,14 +124,14 @@ public class StorageService {
         if (sizeBytes < 1 || sizeBytes > MAX_IMAGE_BYTES) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Image too large or empty");
         }
-        if (presigner == null) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Image upload is not configured");
-        }
         String cleanType = contentType != null ? contentType.trim().toLowerCase() : "";
         String ext = ALLOWED_TYPES.get(cleanType);
         if (ext == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Unsupported image type. Allowed: image/jpeg, image/png, image/webp");
+        }
+        if (presigner == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Image upload is not configured");
         }
 
         String key = keyPrefix + "." + ext;

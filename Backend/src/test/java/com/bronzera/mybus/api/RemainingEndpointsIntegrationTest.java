@@ -145,14 +145,14 @@ class RemainingEndpointsIntegrationTest extends IntegrationTestBase {
         Long routeA = testData.createRoute(busA, "Route SA1");
         Long busB = testData.createBus(colB, "SB1");
         Long routeB = testData.createRoute(busB, "Route SB1");
-        Long studentA = testData.createStudent(colA, "REG-SA-1", false);
+        Long studentA = testData.createStudent(colA, "REG-SA-1", true);
         String studentToken = testData.studentToken(studentA, colA);
 
         // Bulk upsert schedule with holiday note
         mockMvc.perform(post("/api/v1/schedules/bulk")
                         .header("Authorization", "Bearer " + tokenA)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"routeIds\":[" + routeA + "],\"days\":[{\"date\":\"2026-12-25\",\"running\":false,\"note\":\"Holiday\"}]}"))
+                        .content("{\"routeIds\":[" + routeA + "],\"days\":[{\"runDate\":\"2026-12-25\",\"running\":false,\"note\":\"Holiday\"}]}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalUpserts").value(1));
 
@@ -160,8 +160,13 @@ class RemainingEndpointsIntegrationTest extends IntegrationTestBase {
         mockMvc.perform(post("/api/v1/schedules/bulk")
                         .header("Authorization", "Bearer " + tokenA)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"routeIds\":[" + routeB + "],\"days\":[{\"date\":\"2026-12-25\",\"running\":false}]}"))
+                        .content("{\"routeIds\":[" + routeB + "],\"days\":[{\"runDate\":\"2026-12-25\",\"running\":false}]}"))
                 .andExpect(status().isForbidden());
+
+        Long stopA = testData.createStop(colA, "Main Gate", 13.08, 80.27);
+        testData.addStudentRoutePref(studentA, routeA, stopA, com.bronzera.mybus.trip.Trip.TripType.MORNING);
+        testData.createSchedule(routeA, java.time.LocalDate.now(testClock),
+                java.time.LocalTime.of(7, 30), java.time.LocalTime.of(9, 0), null, null, true);
 
         // Student bus request succeeds once, duplicate same day/trip rejected with 409
         mockMvc.perform(post("/api/v1/requests")

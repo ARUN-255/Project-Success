@@ -35,6 +35,7 @@ class AuthServiceLocalOtpLogTest {
                 mock(AdminRepository.class),
                 mock(PasswordEncoder.class),
                 mock(JwtService.class),
+                mock(TokenVersionService.class),
                 mock(JavaMailSender.class),
                 mock(EntityManager.class),
                 mock(StringRedisTemplate.class),

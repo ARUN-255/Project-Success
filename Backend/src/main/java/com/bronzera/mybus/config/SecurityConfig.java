@@ -66,6 +66,8 @@ public class SecurityConfig {
                             .requestMatchers(HttpMethod.POST, "/api/v1/colleges/**").hasRole("OWNER")
                             .requestMatchers(HttpMethod.POST, "/api/v1/admins/*/request-owner-access")
                                     .hasAnyRole("ADMIN", "OWNER")
+                            .requestMatchers(HttpMethod.POST, "/api/v1/admins/*/reset-password")
+                                    .hasAnyRole("ADMIN", "OWNER")
                             .requestMatchers("/api/v1/admins/**").hasRole("OWNER")
                             .requestMatchers("/api/v1/admin/**").hasAnyRole("ADMIN", "OWNER")
                             .requestMatchers(HttpMethod.GET, "/api/v1/buses/**", "/api/v1/routes/**", "/api/v1/schedules/**")

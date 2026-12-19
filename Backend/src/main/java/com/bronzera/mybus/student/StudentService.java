@@ -29,7 +29,7 @@ public class StudentService{
     private final EntityManager entityManager;
     private final RouteRepository routeRepository;
 
-    public StudentService(StudentRepository studentRepository, CollegeRepository collegeRepository, EntityManager entityManager, RouteRepository routeRepository){
+    public StudentService(StudentRepository studentRepository, TokenVersionService tokenVersionService, CollegeRepository collegeRepository, EntityManager entityManager, RouteRepository routeRepository){
         this.studentRepository = studentRepository;
         this.tokenVersionService = tokenVersionService;
         this.collegeRepository = collegeRepository;
