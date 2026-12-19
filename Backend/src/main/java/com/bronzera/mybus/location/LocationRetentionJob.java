@@ -47,19 +47,22 @@ public class LocationRetentionJob {
     private final Clock clock;
     private final Counter deletedCounter;
     private final int retentionDays;
+    private final int stopArrivalRetentionDays;
 
     public LocationRetentionJob(
             JdbcTemplate jdbcTemplate,
             StringRedisTemplate redisTemplate,
             Clock clock,
             MeterRegistry meterRegistry,
-            @Value("${app.retention.location-days:30}") int retentionDays
+            @Value("${app.retention.location-days:30}") int retentionDays,
+            @Value("${app.retention.stop-arrival-days:120}") int stopArrivalRetentionDays
     ) {
         this.jdbcTemplate = jdbcTemplate;
         this.redisTemplate = redisTemplate;
         this.clock = clock;
         this.deletedCounter = meterRegistry.counter("mybus.retention.deleted");
         this.retentionDays = Math.max(1, retentionDays);
+        this.stopArrivalRetentionDays = Math.max(1, stopArrivalRetentionDays);
     }
 
     @Scheduled(cron = "0 30 3 * * *", zone = "Asia/Kolkata")
@@ -70,6 +73,7 @@ public class LocationRetentionJob {
         }
         try {
             deleteOldPings();
+            deleteOldStopArrivals();
         } finally {
             releaseLock();
         }
@@ -99,6 +103,18 @@ public class LocationRetentionJob {
         log.info("Location retention completed: deleted {} ping row(s) older than {} days (cutoff={})",
                 totalDeleted, retentionDays, cutoff);
         return totalDeleted;
+    }
+
+    public long deleteOldStopArrivals() {
+        Instant cutoff = clock.instant().minus(stopArrivalRetentionDays, ChronoUnit.DAYS);
+        Timestamp cutoffTs = Timestamp.from(cutoff);
+        int deleted = jdbcTemplate.update(
+                "DELETE FROM stop_arrival WHERE arrived_at < ?",
+                cutoffTs
+        );
+        log.info("Stop arrival retention completed: deleted {} row(s) older than {} days (cutoff={})",
+                deleted, stopArrivalRetentionDays, cutoff);
+        return deleted;
     }
 
     private boolean acquireLock() {

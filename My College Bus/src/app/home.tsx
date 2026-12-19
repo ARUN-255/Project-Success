@@ -790,7 +790,12 @@ export default function HomeScreen() {
                       {firstStopTime}
                     </Text>
                   ) : null}
-                  {userStopTime ? (
+                  {data.userStop.typicalArrival && (data.userStop.sampleCount ?? 0) >= 5 ? (
+                    <Text style={[styles.cardSub, { fontFamily: bodyFont }]}>
+                      {t("usuallyArrivesAround")} {formatTime12h(data.userStop.typicalArrival)} (
+                      {t("basedOnTrips").replace("{n}", String(data.userStop.sampleCount))})
+                    </Text>
+                  ) : userStopTime ? (
                     <Text style={[styles.cardSub, { fontFamily: bodyFont }]}>
                       {t("usuallyReachesPrefix")}
                       {userStopTime}

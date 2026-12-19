@@ -204,6 +204,16 @@ export function Home() {
               </p>
             ) : null}
 
+            {uiState !== "live" &&
+            myStop?.typicalArrival &&
+            (myStop.sampleCount ?? 0) >= 5 ? (
+              <p className="text-xs font-medium text-deep-navy">
+                {t("usuallyArrivesAround")}{" "}
+                <strong>{formatTime12h(myStop.typicalArrival)}</strong> (
+                {t("basedOnTrips").replace("{n}", String(myStop.sampleCount))})
+              </p>
+            ) : null}
+
             <div className="flex flex-wrap gap-2.5">
               <Button
                 className="flex-1"

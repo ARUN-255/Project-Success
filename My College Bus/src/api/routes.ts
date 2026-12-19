@@ -17,6 +17,9 @@ export type RouteStop = {
   sequenceOrder: number;
   morningTime: string;
   eveningTime: string;
+  typicalArrival?: string | null;
+  sampleCount?: number | null;
+  typicalDelayMinutes?: number | null;
 };
 
 export type StopPathDistance = {

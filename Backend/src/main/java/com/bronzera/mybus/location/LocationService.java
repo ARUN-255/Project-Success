@@ -275,13 +275,17 @@ public class LocationService {
         for (RouteStop candidate : nextThree) {
             double dist = distanceMeters(lat, lon, candidate.getStop().getLatitude(), candidate.getStop().getLongitude());
             if (dist <= 80.0) {
+                java.time.LocalTime scheduledTime = evening
+                        ? candidate.getEveningTime()
+                        : candidate.getMorningTime();
                 entityManager.createNativeQuery(
-                    "INSERT INTO stop_arrival (trip_id, stop_id, arrived_at) "
-                    + "VALUES (:tid, :sid, :at) ON CONFLICT DO NOTHING"
+                    "INSERT INTO stop_arrival (trip_id, stop_id, arrived_at, scheduled_time) "
+                    + "VALUES (:tid, :sid, :at, :sched) ON CONFLICT DO NOTHING"
                 )
                 .setParameter("tid", trip.getId())
                 .setParameter("sid", candidate.getStop().getId())
                 .setParameter("at", OffsetDateTime.now(clock))
+                .setParameter("sched", scheduledTime)
                 .executeUpdate();
 
                 try {

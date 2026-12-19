@@ -31,6 +31,9 @@ function normalizeStopsForEditor(rawStops, tripType) {
     latitude: Number(s.latitude),
     longitude: Number(s.longitude),
     time: toHHMM(tripType === 'MORNING' ? s.morningTime : s.eveningTime),
+    typicalArrival: s.typicalArrival ? toHHMM(s.typicalArrival) : null,
+    sampleCount: s.sampleCount ?? null,
+    typicalDelayMinutes: s.typicalDelayMinutes ?? null,
   }))
 }
 
@@ -770,6 +773,15 @@ export default function RoutesPage() {
                         <p className="font-label text-label-md text-light-on-surface truncate">
                           {stop.stopName}
                         </p>
+                        {stop.typicalArrival && stop.sampleCount >= 5 ? (
+                          <p className="text-label-sm text-light-on-surface-muted truncate">
+                            Usually arrives {stop.typicalArrival}
+                            {typeof stop.typicalDelayMinutes === 'number' && stop.typicalDelayMinutes !== 0
+                              ? ` (${stop.typicalDelayMinutes > 0 ? '+' : ''}${stop.typicalDelayMinutes} min)`
+                              : ' (on time)'}
+                            {' · '}{stop.sampleCount} trips
+                          </p>
+                        ) : null}
                       </div>
                       <input
                         aria-label={`Time for ${stop.stopName}`}

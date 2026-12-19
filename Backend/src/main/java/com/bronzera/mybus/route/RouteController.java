@@ -1,6 +1,7 @@
 package com.bronzera.mybus.route;
 
 import com.bronzera.mybus.auth.AuthUser;
+import com.bronzera.mybus.eta.StopArrivalPredictionService;
 import com.bronzera.mybus.trip.Trip;
 
 import org.springframework.http.HttpStatus;
@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.*;
 import java.time.Clock;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
@@ -26,11 +28,13 @@ public class RouteController {
 
     private final RouteService routeService;
     private final RoutePathService routePathService;
+    private final StopArrivalPredictionService predictionService;
     private final Clock clock;
 
-    public RouteController(RouteService routeService, RoutePathService routePathService, Clock clock) {
+    public RouteController(RouteService routeService, RoutePathService routePathService, StopArrivalPredictionService predictionService, Clock clock) {
         this.routeService = routeService;
         this.routePathService = routePathService;
+        this.predictionService = predictionService;
         this.clock = clock;
     }
 
@@ -78,8 +82,10 @@ public class RouteController {
         Trip.TripType effectiveTrip = trip != null
                 ? trip
                 : (evening ? Trip.TripType.EVENING : Trip.TripType.MORNING);
+        Map<Long, StopArrivalPredictionService.StopPrediction> predictions =
+                predictionService.getPredictions(routeId, effectiveTrip);
         return routeService.getRouteStops(routeId, effectiveTrip, user).stream()
-                .map(RouteStopResponse::from)
+                .map(rs -> RouteStopResponse.from(rs, predictions.get(rs.getStop().getId())))
                 .toList();
     }
 
@@ -225,9 +231,16 @@ public class RouteController {
         double longitude,
         int sequenceOrder,
         LocalTime morningTime,
-        LocalTime eveningTime
+        LocalTime eveningTime,
+        LocalTime typicalArrival,
+        Integer sampleCount,
+        Integer typicalDelayMinutes
     ) {
         public static RouteStopResponse from(RouteStop rs) {
+            return from(rs, null);
+        }
+
+        public static RouteStopResponse from(RouteStop rs, StopArrivalPredictionService.StopPrediction prediction) {
             Stop s = rs.getStop();
             return new RouteStopResponse(
                 s.getId(),
@@ -236,7 +249,10 @@ public class RouteController {
                 s.getLongitude(),
                 rs.getSequenceOrder(),
                 rs.getMorningTime(),
-                rs.getEveningTime()
+                rs.getEveningTime(),
+                prediction != null ? prediction.typicalArrival() : null,
+                prediction != null ? prediction.sampleCount() : null,
+                prediction != null ? prediction.typicalDelayMinutes() : null
             );
         }
     }
