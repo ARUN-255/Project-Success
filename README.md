@@ -40,4 +40,4 @@ From the repo root (`Project-Success/`):
 - `My Bus Admin Mobile/` — College transport admin mobile app, Expo SDK 58 + TypeScript (**scaffold only**)
 - `My College Bus Web/` — Installable student PWA for iPhone/web, React 19 + Vite + TypeScript + Tailwind (**scaffold only**)
 
-See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full architecture overview.
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full architecture overview and [`docs/RUNBOOK.md`](docs/RUNBOOK.md) for production operations, backups, rollbacks, and secret rotation.
