@@ -65,6 +65,14 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/announcements"
+        element={
+          <RequireAuth>
+            <Announcements />
+          </RequireAuth>
+        }
+      />
+      <Route
         path="/track"
         element={
           <RequireAuth>

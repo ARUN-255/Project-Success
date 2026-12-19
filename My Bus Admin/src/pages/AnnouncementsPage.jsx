@@ -90,7 +90,10 @@ export default function AnnouncementsPage() {
   }, [selectedCollegeId, filterRouteId, isOwnerWithoutCollege, toast])
 
   useEffect(() => {
-    loadData()
+    const timer = window.setTimeout(() => {
+      void loadData()
+    }, 0)
+    return () => window.clearTimeout(timer)
   }, [loadData])
 
   const handlePrepareSubmit = async (e) => {

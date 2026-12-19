@@ -37,8 +37,8 @@ class StopArrivalPredictionIntegrationTest extends IntegrationTestBase {
         Long stopFew = testData.createStop(college, "Stop Few", 13.01, 80.01);
 
         LocalTime scheduled = LocalTime.of(7, 20);
-        testData.addRouteStop(route, stop, Trip.TripType.MORNING, 1, scheduled, null);
-        testData.addRouteStop(route, stopFew, Trip.TripType.MORNING, 2, LocalTime.of(7, 30), null);
+        testData.addRouteStop(route, stop, Trip.TripType.MORNING, 1, scheduled, LocalTime.of(17, 0));
+        testData.addRouteStop(route, stopFew, Trip.TripType.MORNING, 2, LocalTime.of(7, 30), LocalTime.of(17, 10));
 
         // 6 qualifying trips with delays: 1, 2, 2, 4, 5, 10 minutes -> median = (2+4)/2 = 3 -> 07:23
         int[] delays = {1, 2, 2, 4, 5, 10};

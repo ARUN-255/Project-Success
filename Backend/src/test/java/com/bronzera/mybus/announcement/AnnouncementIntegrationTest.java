@@ -138,7 +138,7 @@ class AnnouncementIntegrationTest extends IntegrationTestBase {
     @Test
     void pushFanOutRespectsNotificationPrefAndDeduplicates() throws Exception {
         reset(pushSender);
-        when(pushSender.sendMulticast(any(List.class), any(PushMessage.class)))
+        when(pushSender.send(any(List.class), any(PushMessage.class)))
                 .thenReturn(new PushSender.SendResult(1, 0, List.of()));
 
         Long college = testData.createCollege("Push College", "push.edu");
@@ -177,9 +177,9 @@ class AnnouncementIntegrationTest extends IntegrationTestBase {
                                 """))
                 .andExpect(status().isCreated());
 
-        verify(pushSender, timeout(3000).times(1)).sendMulticast(
-                argThat(tokens -> tokens.equals(List.of("tok-on-ta"))),
-                argThat(msg -> "announcement".equals(msg.type())
+        verify(pushSender, timeout(3000).times(1)).send(
+                argThat((List<String> tokens) -> tokens != null && tokens.equals(List.of("tok-on-ta"))),
+                argThat((PushMessage msg) -> msg != null && "announcement".equals(msg.type())
                         && "தேர்வு சிறப்பு".equals(msg.title())
                         && msg.data().containsKey("announcementId"))
         );
@@ -190,6 +190,6 @@ class AnnouncementIntegrationTest extends IntegrationTestBase {
                 id, college, null, "Exam Special", "Evening bus at 5 PM", "தேர்வு சிறப்பு", "மாலை பேருந்து 5 மணிக்கு"
         );
         Thread.sleep(300);
-        verify(pushSender, times(1)).sendMulticast(any(List.class), any(PushMessage.class));
+        verify(pushSender, times(1)).send(any(List.class), any(PushMessage.class));
     }
 }
