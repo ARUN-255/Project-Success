@@ -86,3 +86,10 @@ export function updateNotificationPrefsApi(
     body: patch,
   });
 }
+
+export function logoutAllDevices(): Promise<void> {
+  return apiRequest<void>("/api/v1/me/logout-all", {
+    method: "POST",
+    auth: true,
+  });
+}

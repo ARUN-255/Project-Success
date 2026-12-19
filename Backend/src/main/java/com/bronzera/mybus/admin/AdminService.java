@@ -1,5 +1,6 @@
 package com.bronzera.mybus.admin;
 
+import com.bronzera.mybus.auth.TokenVersionService;
 import com.bronzera.mybus.college.College;
 import com.bronzera.mybus.college.CollegeRepository;
 
@@ -17,15 +18,18 @@ public class AdminService{
     private final AdminRepository adminRepository;
     private final CollegeRepository collegeRepository;
     private final PasswordEncoder passwordEncoder;
+    private final TokenVersionService tokenVersionService;
 
     public AdminService(
         AdminRepository adminRepository,
         CollegeRepository collegeRepository,
-        PasswordEncoder passwordEncoder
+        PasswordEncoder passwordEncoder,
+        TokenVersionService tokenVersionService
     ){
         this.adminRepository = adminRepository;
         this.collegeRepository = collegeRepository;
         this.passwordEncoder = passwordEncoder;
+        this.tokenVersionService = tokenVersionService;
     }
 
     @Transactional(readOnly = true)
@@ -64,7 +68,27 @@ public class AdminService{
         Admin admin = adminRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Admin not found"));
         admin.setActive(active);
-        return AdminResponse.from(adminRepository.save(admin));
+        int newVer = admin.bumpTokenVersion();
+        Admin saved = adminRepository.save(admin);
+        tokenVersionService.updateCache("ADMIN", saved.getId(), newVer);
+        return AdminResponse.from(saved);
+    }
+
+
+    @Transactional
+    public AdminResponse resetPassword(Long id, String newPassword) {
+        if (newPassword == null || newPassword.length() < 8) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password must be at least 8 characters");
+        }
+        Admin admin = adminRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Admin not found"));
+        admin.setPasswordHash(passwordEncoder.encode(newPassword));
+        admin.setFailedAttempts(0);
+        admin.setLockedUntil(null);
+        int newVer = admin.bumpTokenVersion();
+        Admin saved = adminRepository.save(admin);
+        tokenVersionService.updateCache("ADMIN", saved.getId(), newVer);
+        return AdminResponse.from(saved);
     }
 
     @Transactional

@@ -42,6 +42,12 @@ public class MeController {
         return ResponseEntity.noContent().build();
     }
 
+    @PostMapping("/logout-all")
+    public ResponseEntity<Void> logoutAll(@AuthenticationPrincipal AuthUser user) {
+        studentService.logoutAll(user.id());
+        return ResponseEntity.noContent().build();
+    }
+
     @PatchMapping("/share-location")
     public StudentService.StudentResponse setMyShareLocation(
         @AuthenticationPrincipal AuthUser user,

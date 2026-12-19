@@ -35,12 +35,17 @@ public class JwtService{
     }
 
     public String generateToken(Long userId, String role, Long collegeId, String deviceId){
+        return generateToken(userId, role, collegeId, deviceId, 0);
+    }
+
+    public String generateToken(Long userId, String role, Long collegeId, String deviceId, int tokenVersion){
         Date now = new Date();
         long ttl = ("ADMIN".equals(role) || "OWNER".equals(role)) ? adminExpirationMs : expirationMs;
         Date expiry = new Date(now.getTime() + ttl);
         var builder = Jwts.builder()
         .subject(String.valueOf(userId))
-        .claim("role", role) 
+        .claim("role", role)
+        .claim("tv", tokenVersion)
         .issuedAt(now)
         .expiration(expiry);
 

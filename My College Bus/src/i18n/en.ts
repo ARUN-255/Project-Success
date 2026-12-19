@@ -201,6 +201,7 @@ export const en = {
   profileNotifications: "Notifications",
   profileReportBug: "Report a bug",
   profileAbout: "About My College Bus",
+  profileLogoutAll: "Log out of all devices",
   profileLogout: "Log out",
   profileChooseTripTitle: "Which trip?",
   profileChooseTripSub: "Pick Morning or Evening to update your route or stop.",

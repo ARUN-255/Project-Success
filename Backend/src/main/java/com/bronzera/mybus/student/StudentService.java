@@ -1,5 +1,6 @@
 package com.bronzera.mybus.student;
 
+import com.bronzera.mybus.auth.TokenVersionService;
 import com.bronzera.mybus.college.College;
 import com.bronzera.mybus.college.CollegeRepository;
 import com.bronzera.mybus.route.Route;
@@ -23,12 +24,14 @@ import java.util.List;
 public class StudentService{
 
     private final StudentRepository studentRepository;
+    private final TokenVersionService tokenVersionService;
     private final CollegeRepository collegeRepository;
     private final EntityManager entityManager;
     private final RouteRepository routeRepository;
 
     public StudentService(StudentRepository studentRepository, CollegeRepository collegeRepository, EntityManager entityManager, RouteRepository routeRepository){
         this.studentRepository = studentRepository;
+        this.tokenVersionService = tokenVersionService;
         this.collegeRepository = collegeRepository;
         this.entityManager = entityManager;
         this.routeRepository = routeRepository;
@@ -94,7 +97,10 @@ public class StudentService{
     public StudentResponse setActive(Long id, boolean active){
         Student student = studentRepository.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
         student.setActive(active);
-        return StudentResponse.from(studentRepository.save(student));
+        int newVer = student.bumpTokenVersion();
+        Student saved = studentRepository.save(student);
+        tokenVersionService.updateCache("STUDENT", saved.getId(), newVer);
+        return StudentResponse.from(saved);
     }
 
     @Transactional
@@ -104,6 +110,16 @@ public class StudentService{
         student.setFailedDobAttempts(0);
         student.setLockedUntil(null);
         return StudentResponse.from(studentRepository.save(student));
+    }
+
+
+    @Transactional
+    public void logoutAll(Long studentId) {
+        Student student = studentRepository.findById(studentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
+        int newVer = student.bumpTokenVersion();
+        studentRepository.save(student);
+        tokenVersionService.updateCache("STUDENT", studentId, newVer);
     }
 
     @Transactional

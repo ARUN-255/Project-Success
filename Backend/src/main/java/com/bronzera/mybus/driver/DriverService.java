@@ -1,6 +1,7 @@
 package com.bronzera.mybus.driver;
 
 import com.bronzera.mybus.auth.AuthUser;
+import com.bronzera.mybus.auth.TokenVersionService;
 import com.bronzera.mybus.college.College;
 import com.bronzera.mybus.college.CollegeRepository;
 
@@ -20,15 +21,18 @@ public class DriverService {
     private final DriverRepository driverRepository;
     private final CollegeRepository collegeRepository;
     private final PasswordEncoder passwordEncoder;
+    private final TokenVersionService tokenVersionService;
 
     public DriverService(
             DriverRepository driverRepository,
             CollegeRepository collegeRepository,
-            PasswordEncoder passwordEncoder
+            PasswordEncoder passwordEncoder,
+            TokenVersionService tokenVersionService
     ) {
         this.driverRepository = driverRepository;
         this.collegeRepository = collegeRepository;
         this.passwordEncoder = passwordEncoder;
+        this.tokenVersionService = tokenVersionService;
     }
 
     @Transactional(readOnly = true)
@@ -93,7 +97,10 @@ public class DriverService {
         driver.setMustChangePassword(true);
         driver.setFailedAttempts(0);
         driver.setLockedUntil(null);
-        return DriverResponse.from(driverRepository.save(driver));
+        int newVer = driver.bumpTokenVersion();
+        Driver saved = driverRepository.save(driver);
+        tokenVersionService.updateCache("DRIVER", saved.getId(), newVer);
+        return DriverResponse.from(saved);
     }
 
     @Transactional
@@ -102,7 +109,10 @@ public class DriverService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
         user.assertCollegeAccess(driver.getCollege().getId());
         driver.setActive(active);
-        return DriverResponse.from(driverRepository.save(driver));
+        int newVer = driver.bumpTokenVersion();
+        Driver saved = driverRepository.save(driver);
+        tokenVersionService.updateCache("DRIVER", saved.getId(), newVer);
+        return DriverResponse.from(saved);
     }
 
     public record DriverResponse(

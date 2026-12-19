@@ -203,6 +203,7 @@ export const ta: Record<TranslationKeys, string> = {
   profileNotifications: "அறிவிப்புகள்",
   profileReportBug: "பிழையைப் புகாரளிக்கவும்",
   profileAbout: "My College Bus பற்றி",
+  profileLogoutAll: "அனைத்து சாதனங்களிலிருந்தும் வெளியேறு",
   profileLogout: "வெளியேறு",
   profileChooseTripTitle: "எந்தப் பயணம்?",
   profileChooseTripSub: "உங்கள் வழித்தடம் அல்லது நிறுத்தத்தை மாற்ற காலை அல்லது மாலையைத் தேர்ந்தெடுக்கவும்.",

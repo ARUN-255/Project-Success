@@ -16,7 +16,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { ApiError } from "@/api/client";
-import { setMyShareLocation } from "@/api/me";
+import { logoutAllDevices, setMyShareLocation } from "@/api/me";
 import { unregisterDeviceTokenBeforeLogout } from "@/push/pushService";
 import {
   clearSession,
@@ -150,6 +150,22 @@ export default function ProfileScreen() {
       return;
     }
     await enableShareLocation();
+  };
+
+  const handleLogoutAllDevices = async () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    try {
+      await logoutAllDevices();
+    } catch {
+      // Proceed with local logout even if network call fails
+    }
+    await unregisterDeviceTokenBeforeLogout();
+    await clearSession();
+    await setShareLocationPref(false);
+    if (router.canDismiss()) {
+      router.dismissAll();
+    }
+    router.replace("/college");
   };
 
   const handleConfirmLogout = async () => {
@@ -340,6 +356,15 @@ export default function ProfileScreen() {
           >
             <Text style={[styles.logoutBtnText, { fontFamily: bodyFont }]}>
               {t("profileLogout")}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={handleLogoutAllDevices}
+            style={styles.logoutAllBtn}
+          >
+            <Text style={[styles.logoutAllBtnText, { fontFamily: bodyFont }]}>
+              {t("profileLogoutAll")}
             </Text>
           </Pressable>
         </ScrollView>
@@ -682,6 +707,20 @@ const styles = StyleSheet.create({
     borderColor: colors.errorBorder,
     alignItems: "center",
     justifyContent: "center",
+  },
+  logoutAllBtn: {
+    height: 48,
+    borderRadius: radii.pill,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.errorBorder,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  logoutAllBtnText: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: colors.error,
   },
   logoutBtnText: {
     fontSize: 16,

@@ -48,6 +48,18 @@ public class AdminController {
         return adminService.setActive(id, active);
     }
 
+    @PostMapping("/{id}/reset-password")
+    public AdminService.AdminResponse resetPassword(
+        @PathVariable Long id,
+        @Valid @RequestBody ResetAdminPasswordRequest request,
+        @AuthenticationPrincipal AuthUser user
+    ) {
+        if (!"OWNER".equals(user.role()) && !user.id().equals(id)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can only change your own password");
+        }
+        return adminService.resetPassword(id, request.newPassword());
+    }
+
     @PostMapping("/{id}/request-owner-access")
     public AdminService.AdminResponse requestOwnerAccess(
         @PathVariable Long id,
@@ -58,6 +70,10 @@ public class AdminController {
         }
         return adminService.requestOwnerAccess(id);
     }
+
+    public record ResetAdminPasswordRequest(
+        @NotBlank @Size(min = 8, max = 100) String newPassword
+    ) {}
 
     public record CreateAdminRequest(
         Long collegeId,

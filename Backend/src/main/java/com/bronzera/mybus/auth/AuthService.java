@@ -48,6 +48,7 @@ public class AuthService {
     private final AdminRepository adminRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final TokenVersionService tokenVersionService;
     private final JavaMailSender mailSender;
     private final EntityManager entityManager;
     private final StringRedisTemplate redisTemplate;
@@ -63,6 +64,7 @@ public class AuthService {
             AdminRepository adminRepository,
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
+        TokenVersionService tokenVersionService,
             JavaMailSender mailSender,
             EntityManager entityManager,
             StringRedisTemplate redisTemplate,
@@ -76,6 +78,7 @@ public class AuthService {
         this.adminRepository = adminRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.tokenVersionService = tokenVersionService;
         this.mailSender = mailSender;
         this.entityManager = entityManager;
         this.redisTemplate = redisTemplate;
@@ -117,7 +120,7 @@ public class AuthService {
         }
         driverRepository.save(driver);
 
-        String token = jwtService.generateToken(driver.getId(), "DRIVER", driver.getCollege().getId(), cleanDeviceId);
+        String token = jwtService.generateToken(driver.getId(), "DRIVER", driver.getCollege().getId(), cleanDeviceId, driver.getTokenVersion());
         return new DriverLoginResponse(token, driver.getId(), driver.getName(), driver.isMustChangePassword());
     }
 
@@ -163,7 +166,7 @@ public class AuthService {
         }
         driverRepository.save(driver);
 
-        String token = jwtService.generateToken(driver.getId(), "DRIVER", driver.getCollege().getId(), cleanDeviceId);
+        String token = jwtService.generateToken(driver.getId(), "DRIVER", driver.getCollege().getId(), cleanDeviceId, driver.getTokenVersion());
         return new DriverLoginResponse(token, driver.getId(), driver.getName(), false);
     }
 
@@ -189,7 +192,7 @@ public class AuthService {
         }
         driverRepository.save(driver);
 
-        String token = jwtService.generateToken(driver.getId(), "DRIVER", driver.getCollege().getId(), cleanDeviceId);
+        String token = jwtService.generateToken(driver.getId(), "DRIVER", driver.getCollege().getId(), cleanDeviceId, driver.getTokenVersion());
         return new DriverLoginResponse(token, driver.getId(), driver.getName(), false);
     }
 
@@ -214,6 +217,8 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "New password must be different from current password");
         }
         driver.setPasswordHash(passwordEncoder.encode(newPassword));
+        int newVer = driver.bumpTokenVersion();
+        tokenVersionService.updateCache("DRIVER", driver.getId(), newVer);
         driver.setMustChangePassword(false);
         driver.setFailedAttempts(0);
         driver.setLockedUntil(null);
@@ -247,7 +252,7 @@ public class AuthService {
 
         String role = admin.isOwner() ? "OWNER" : "ADMIN";
         Long collegeId = admin.getCollege() != null ? admin.getCollege().getId() : null;
-        String token = jwtService.generateToken(admin.getId(), role, collegeId);
+        String token = jwtService.generateToken(admin.getId(), role, collegeId, null, admin.getTokenVersion());
         return new AdminLoginResponse(token, admin.getId(), role, collegeId);
     }
 
@@ -347,7 +352,7 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already linked to another student");
         }
 
-        String token = jwtService.generateToken(student.getId(), "STUDENT", student.getCollege().getId());
+        String token = jwtService.generateToken(student.getId(), "STUDENT", student.getCollege().getId(), null, student.getTokenVersion());
         return new StudentLoginResponse(token, student.getId(), student.getName(), cleanEmail);
     }
 
@@ -385,7 +390,7 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already linked to another student");
         }
 
-        String token = jwtService.generateToken(student.getId(), "STUDENT", student.getCollege().getId());
+        String token = jwtService.generateToken(student.getId(), "STUDENT", student.getCollege().getId(), null, student.getTokenVersion());
         return new StudentLoginResponse(token, student.getId(), student.getName(), cleanEmail);
     }
 

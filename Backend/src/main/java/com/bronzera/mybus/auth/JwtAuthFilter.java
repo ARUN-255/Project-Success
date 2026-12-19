@@ -29,17 +29,20 @@ public class JwtAuthFilter extends OncePerRequestFilter{
     private final DriverRepository driverRepository;
     private final StudentRepository studentRepository;
     private final AdminRepository adminRepository;
+    private final TokenVersionService tokenVersionService;
 
     public JwtAuthFilter(
         JwtService jwtService,
         DriverRepository driverRepository,
         StudentRepository studentRepository,
-        AdminRepository adminRepository
+        AdminRepository adminRepository,
+        TokenVersionService tokenVersionService
     ){
         this.jwtService = jwtService;
         this.driverRepository = driverRepository;
         this.studentRepository = studentRepository;
         this.adminRepository = adminRepository;
+        this.tokenVersionService = tokenVersionService;
     }
     @Override
     protected void doFilterInternal(
@@ -67,6 +70,9 @@ public class JwtAuthFilter extends OncePerRequestFilter{
             Number colNum = claims.get("collegeId", Number.class);
             Long collegeId = colNum != null ? colNum.longValue() : null;
             String deviceId = claims.get("deviceId", String.class);
+            // Legacy tokens without 'tv' claim default to version 0 so no users are logged out on deploy.
+            Number tvNum = claims.get("tv", Number.class);
+            int tokenVersion = tvNum != null ? tvNum.intValue() : 0;
 
             String authorityRole = role;
             if("DRIVER".equals(role)){
@@ -101,6 +107,13 @@ public class JwtAuthFilter extends OncePerRequestFilter{
                     return;
                 }
             } else {
+                SecurityContextHolder.clearContext();
+                filterChain.doFilter(request, response);
+                return;
+            }
+
+            int currentVersion = tokenVersionService.getCurrentVersion(role, userId);
+            if (currentVersion != tokenVersion) {
                 SecurityContextHolder.clearContext();
                 filterChain.doFilter(request, response);
                 return;

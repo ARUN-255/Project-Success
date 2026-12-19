@@ -63,6 +63,10 @@ public class Student {
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt = OffsetDateTime.now();
 
+    
+    @Column(name = "token_version", nullable = false)
+    private int tokenVersion = 0;
+
     public Long getId(){
         return id;
     }
@@ -189,5 +193,18 @@ public class Student {
 
     public void setNotifyNotRunning(boolean notifyNotRunning){
         this.notifyNotRunning = notifyNotRunning;
+    }
+
+    public int getTokenVersion() {
+        return tokenVersion;
+    }
+
+    public void setTokenVersion(int tokenVersion) {
+        this.tokenVersion = tokenVersion;
+    }
+
+    public int bumpTokenVersion() {
+        this.tokenVersion += 1;
+        return this.tokenVersion;
     }
 }
