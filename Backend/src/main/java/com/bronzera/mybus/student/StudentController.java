@@ -1,5 +1,6 @@
 package com.bronzera.mybus.student;
 
+import com.bronzera.mybus.audit.AdminAuditLogService;
 import com.bronzera.mybus.auth.AuthUser;
 import com.bronzera.mybus.export.CsvExportSupport;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
@@ -30,10 +31,12 @@ public class StudentController {
 
     private final StudentService studentService;
     private final StudentUploadService studentUploadService;
+    private final AdminAuditLogService auditLogService;
 
-    public StudentController(StudentService studentService, StudentUploadService studentUploadService) {
+    public StudentController(StudentService studentService, StudentUploadService studentUploadService, AdminAuditLogService auditLogService) {
         this.studentService = studentService;
         this.studentUploadService = studentUploadService;
+        this.auditLogService = auditLogService;
     }
 
     @GetMapping
@@ -64,6 +67,7 @@ public class StudentController {
             request.year(),
             request.dob()
         );
+        auditLogService.record(user.id(), "STUDENT_CREATED", "STUDENT", student.id(), targetCollegeId, "Created student " + student.id());
         return ResponseEntity.status(HttpStatus.CREATED).body(student);
     }
 
@@ -75,7 +79,11 @@ public class StudentController {
         @RequestParam("file") MultipartFile file
     ) {
         Long targetCollegeId = user.resolveCollege(collegeId);
-        return studentUploadService.processCsv(targetCollegeId, file, dryRun);
+        StudentUploadService.UploadResult result = studentUploadService.processCsv(targetCollegeId, file, dryRun);
+        if (!dryRun) {
+            auditLogService.record(user.id(), "STUDENT_CSV_IMPORTED", "STUDENT", null, targetCollegeId, "Imported " + result.validCount() + " students from CSV");
+        }
+        return result;
     }
 
     @PatchMapping("/{id}/active")
@@ -85,7 +93,9 @@ public class StudentController {
         @AuthenticationPrincipal AuthUser user
     ) {
         studentService.assertStudentCollege(id, user);
-        return studentService.setActive(id, active);
+        StudentService.StudentResponse updated = studentService.setActive(id, active);
+        auditLogService.record(user.id(), active ? "STUDENT_ACTIVATED" : "STUDENT_DEACTIVATED", "STUDENT", updated.id(), updated.collegeId(), (active ? "Activated" : "Deactivated") + " student " + updated.id());
+        return updated;
     }
 
     @PostMapping("/{id}/reset")
@@ -94,7 +104,9 @@ public class StudentController {
         @AuthenticationPrincipal AuthUser user
     ) {
         studentService.assertStudentCollege(id, user);
-        return studentService.resetStudent(id);
+        StudentService.StudentResponse updated = studentService.resetStudent(id);
+        auditLogService.record(user.id(), "STUDENT_RESET", "STUDENT", updated.id(), updated.collegeId(), "Reset student " + updated.id());
+        return updated;
     }
 
     @PatchMapping("/{id}/share-location")
@@ -104,7 +116,9 @@ public class StudentController {
         @AuthenticationPrincipal AuthUser user
     ) {
         studentService.assertStudentCollege(id, user);
-        return studentService.setShareLocationAllowed(id, allowed);
+        StudentService.StudentResponse updated = studentService.setShareLocationAllowed(id, allowed);
+        auditLogService.record(user.id(), "STUDENT_SHARE_LOCATION_UPDATED", "STUDENT", updated.id(), updated.collegeId(), "Set shareLocationAllowed=" + allowed + " for student " + updated.id());
+        return updated;
     }
 
     @GetMapping("/{id}/route-pref")

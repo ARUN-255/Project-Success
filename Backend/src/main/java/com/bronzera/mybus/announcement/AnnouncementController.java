@@ -1,5 +1,6 @@
 package com.bronzera.mybus.announcement;
 
+import com.bronzera.mybus.audit.AdminAuditLogService;
 import com.bronzera.mybus.auth.AuthUser;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
@@ -14,9 +15,11 @@ import java.util.List;
 public class AnnouncementController {
 
     private final AnnouncementService announcementService;
+    private final AdminAuditLogService auditLogService;
 
-    public AnnouncementController(AnnouncementService announcementService) {
+    public AnnouncementController(AnnouncementService announcementService, AdminAuditLogService auditLogService) {
         this.announcementService = announcementService;
+        this.auditLogService = auditLogService;
     }
 
     @PostMapping("/api/v1/announcements")
@@ -37,6 +40,7 @@ public class AnnouncementController {
                 ),
                 user
         );
+        auditLogService.record(user.id(), "ANNOUNCEMENT_CREATED", "ANNOUNCEMENT", created.id(), user.resolveCollege(request.collegeId()), "Created announcement " + created.title());
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
@@ -67,6 +71,7 @@ public class AnnouncementController {
             @AuthenticationPrincipal AuthUser user
     ) {
         announcementService.delete(id, user);
+        auditLogService.record(user.id(), "ANNOUNCEMENT_DELETED", "ANNOUNCEMENT", id, user.collegeId(), "Deleted announcement " + id);
     }
 
     @GetMapping("/api/v1/me/announcements")

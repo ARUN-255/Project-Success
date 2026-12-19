@@ -1,5 +1,6 @@
 package com.bronzera.mybus.route;
 
+import com.bronzera.mybus.audit.AdminAuditLogService;
 import com.bronzera.mybus.auth.AuthUser;
 import com.bronzera.mybus.eta.StopArrivalPredictionService;
 import com.bronzera.mybus.trip.Trip;
@@ -30,12 +31,14 @@ public class RouteController {
     private final RoutePathService routePathService;
     private final StopArrivalPredictionService predictionService;
     private final Clock clock;
+    private final AdminAuditLogService auditLogService;
 
-    public RouteController(RouteService routeService, RoutePathService routePathService, StopArrivalPredictionService predictionService, Clock clock) {
+    public RouteController(RouteService routeService, RoutePathService routePathService, StopArrivalPredictionService predictionService, Clock clock, AdminAuditLogService auditLogService) {
         this.routeService = routeService;
         this.routePathService = routePathService;
         this.predictionService = predictionService;
         this.clock = clock;
+        this.auditLogService = auditLogService;
     }
 
     @GetMapping
@@ -59,6 +62,7 @@ public class RouteController {
         @Valid @RequestBody CreateRouteRequest request
     ) {
         Route route = routeService.createRoute(request.busId(), request.name(), request.stops(), user);
+        auditLogService.record(user.id(), "ROUTE_CREATED", "ROUTE", route.getId(), route.getBus().getCollege().getId(), "Created route " + route.getName());
         return ResponseEntity.status(HttpStatus.CREATED).body(RouteResponse.from(route));
     }
 
@@ -69,6 +73,7 @@ public class RouteController {
         @AuthenticationPrincipal AuthUser user
     ) {
         Route route = routeService.updateRoute(routeId, request.name(), request.active(), user);
+        auditLogService.record(user.id(), "ROUTE_UPDATED", "ROUTE", route.getId(), route.getBus().getCollege().getId(), "Updated route " + route.getName() + " active=" + route.isActive());
         return RouteResponse.from(route);
     }
 
@@ -105,6 +110,7 @@ public class RouteController {
         if (regeneratePath) {
             routePathService.generateForAdmin(routeId, request.tripType().name(), user);
         }
+        auditLogService.record(user.id(), "ROUTE_STOPS_REPLACED", "ROUTE", result.routeId(), user.collegeId(), "Replaced " + result.stops().size() + " stops for " + result.tripType());
         return new ReplaceStopsResponse(
             result.routeId(),
             result.tripType(),
@@ -148,6 +154,7 @@ public class RouteController {
             request.latitude(),
             request.longitude()
         );
+        auditLogService.record(user.id(), "STOP_CREATED", "STOP", stop.getId(), targetCollegeId, "Created stop " + stop.getName());
         return ResponseEntity.status(HttpStatus.CREATED).body(StopResponse.from(stop));
     }
 
@@ -164,6 +171,7 @@ public class RouteController {
             request.longitude(),
             user
         );
+        auditLogService.record(user.id(), "STOP_UPDATED", "STOP", stop.getId(), stop.getCollege().getId(), "Updated stop " + stop.getName());
         return StopResponse.from(stop);
     }
 
@@ -174,6 +182,7 @@ public class RouteController {
         @AuthenticationPrincipal AuthUser user
     ) {
         routeService.deleteStop(stopId, user);
+        auditLogService.record(user.id(), "STOP_DELETED", "STOP", stopId, user.collegeId(), "Deleted stop " + stopId);
     }
 
     public record CreateStopRequest(

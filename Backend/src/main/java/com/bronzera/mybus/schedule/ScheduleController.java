@@ -1,5 +1,6 @@
 package com.bronzera.mybus.schedule;
 
+import com.bronzera.mybus.audit.AdminAuditLogService;
 import com.bronzera.mybus.auth.AuthUser;
 
 import org.springframework.web.bind.annotation.*;
@@ -18,9 +19,11 @@ import jakarta.validation.constraints.Size;
 @RequestMapping("/api/v1/schedules")
 public class ScheduleController {
     private final ScheduleService scheduleService;
+    private final AdminAuditLogService auditLogService;
 
-    public ScheduleController(ScheduleService scheduleService){
+    public ScheduleController(ScheduleService scheduleService, AdminAuditLogService auditLogService){
         this.scheduleService = scheduleService;
+        this.auditLogService = auditLogService;
     }
 
     @GetMapping
@@ -36,7 +39,9 @@ public class ScheduleController {
     public List<ScheduleResponse> upsertSchedules(
         @AuthenticationPrincipal AuthUser user,
         @Valid @RequestBody UpsertSchedulesRequest request){
-            return scheduleService.bulkUpsertSchedules(request.routeId(), request.days(), user).stream().map(ScheduleResponse::from).toList();
+            List<ScheduleResponse> saved = scheduleService.bulkUpsertSchedules(request.routeId(), request.days(), user).stream().map(ScheduleResponse::from).toList();
+            auditLogService.record(user.id(), "SCHEDULE_UPSERTED", "ROUTE", request.routeId(), user.collegeId(), "Upserted " + saved.size() + " schedule day(s) for route " + request.routeId());
+            return saved;
     }
 
     @PostMapping("/bulk")
@@ -45,7 +50,9 @@ public class ScheduleController {
         @RequestParam(required = false) Long collegeId,
         @Valid @RequestBody BulkUpsertSchedulesRequest request
     ) {
-        return scheduleService.bulkUpsertAcrossRoutes(request.routeIds(), collegeId, request.days(), user);
+        ScheduleService.BulkScheduleResult result = scheduleService.bulkUpsertAcrossRoutes(request.routeIds(), collegeId, request.days(), user);
+        auditLogService.record(user.id(), "SCHEDULE_BULK_UPSERTED", "SCHEDULE", null, user.resolveCollege(collegeId), "Bulk upserted " + result.totalUpserts() + " schedule row(s) across " + result.routesWritten() + " route(s)");
+        return result;
     }
 
     public record UpsertSchedulesRequest(
