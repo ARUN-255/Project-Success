@@ -52,7 +52,7 @@ jobs:
           cache: 'maven'
       - name: Run unit and integration tests
         working-directory: Backend
-        run: ./mvnw -B verify
+        run: mvn -B verify
       - name: Upload test reports on failure
         if: failure()
         uses: actions/upload-artifact@v4
