@@ -1,5 +1,6 @@
 package com.bronzera.mybus.bus;
 
+import com.bronzera.mybus.audit.AdminAuditLogService;
 import com.bronzera.mybus.auth.AuthUser;
 
 import org.springframework.http.HttpStatus;
@@ -21,10 +22,12 @@ public class BusController {
 
     private final BusService busService;
     private final BusImportService busImportService;
+    private final AdminAuditLogService auditLogService;
 
-    public BusController(BusService busService, BusImportService busImportService) {
+    public BusController(BusService busService, BusImportService busImportService, AdminAuditLogService auditLogService) {
         this.busService = busService;
         this.busImportService = busImportService;
+        this.auditLogService = auditLogService;
     }
 
     @GetMapping
@@ -53,6 +56,7 @@ public class BusController {
             request.busType(),
             request.photoUrl()
         );
+        auditLogService.record(user.id(), "BUS_CREATED", "BUS", bus.getId(), targetCollegeId, "Created bus " + bus.getBusNumber());
         return ResponseEntity.status(HttpStatus.CREATED).body(BusResponse.from(bus));
     }
 
@@ -65,7 +69,11 @@ public class BusController {
     ) {
         if (collegeId != null) user.assertCollegeAccess(collegeId);
         Long targetCollegeId = user.resolveCollege(collegeId);
-        return busImportService.processCsv(user.id(), targetCollegeId, file, dryRun);
+        BusImportService.ImportResult result = busImportService.processCsv(user.id(), targetCollegeId, file, dryRun);
+        if (!dryRun) {
+            auditLogService.record(user.id(), "BUS_CSV_IMPORTED", "BUS", null, targetCollegeId, "Imported " + result.validCount() + " buses from CSV");
+        }
+        return result;
     }
 
     @PatchMapping("/{id}/active")
@@ -74,7 +82,9 @@ public class BusController {
             @RequestParam boolean active,
             @AuthenticationPrincipal AuthUser user
     ) {
-        return BusResponse.from(busService.setActive(id, active, user));
+        Bus updated = busService.setActive(id, active, user);
+        auditLogService.record(user.id(), active ? "BUS_ACTIVATED" : "BUS_DEACTIVATED", "BUS", updated.getId(), updated.getCollege().getId(), (active ? "Activated" : "Deactivated") + " bus " + updated.getBusNumber());
+        return BusResponse.from(updated);
     }
 
     public record CreateBusRequest(

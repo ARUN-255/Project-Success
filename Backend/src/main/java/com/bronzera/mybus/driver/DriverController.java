@@ -1,5 +1,6 @@
 package com.bronzera.mybus.driver;
 
+import com.bronzera.mybus.audit.AdminAuditLogService;
 import com.bronzera.mybus.auth.AuthUser;
 
 import org.springframework.data.domain.Page;
@@ -21,10 +22,12 @@ import java.time.LocalDate;
 public class DriverController {
     private final DriverService driverService;
     private final DriverImportService driverImportService;
+    private final AdminAuditLogService auditLogService;
 
-    public DriverController(DriverService driverService, DriverImportService driverImportService) {
+    public DriverController(DriverService driverService, DriverImportService driverImportService, AdminAuditLogService auditLogService) {
         this.driverService = driverService;
         this.driverImportService = driverImportService;
+        this.auditLogService = auditLogService;
     }
 
     @PostMapping("/import")
@@ -36,7 +39,11 @@ public class DriverController {
     ) {
         if (collegeId != null) user.assertCollegeAccess(collegeId);
         Long targetCollegeId = user.resolveCollege(collegeId);
-        return driverImportService.processCsv(user.id(), targetCollegeId, file, dryRun);
+        DriverImportService.ImportResult result = driverImportService.processCsv(user.id(), targetCollegeId, file, dryRun);
+        if (!dryRun) {
+            auditLogService.record(user.id(), "DRIVER_CSV_IMPORTED", "DRIVER", null, targetCollegeId, "Imported " + result.validCount() + " drivers from CSV");
+        }
+        return result;
     }
 
     @PatchMapping("/{id}/active")
@@ -45,7 +52,9 @@ public class DriverController {
             @RequestParam boolean active,
             @AuthenticationPrincipal AuthUser user
     ) {
-        return driverService.setActive(id, active, user);
+        DriverService.DriverResponse updated = driverService.setActive(id, active, user);
+        auditLogService.record(user.id(), active ? "DRIVER_ACTIVATED" : "DRIVER_DEACTIVATED", "DRIVER", updated.id(), updated.collegeId(), (active ? "Activated" : "Deactivated") + " driver " + updated.id());
+        return updated;
     }
 
     @GetMapping
@@ -73,6 +82,7 @@ public class DriverController {
                 request.password(),
                 request.dob()
         );
+        auditLogService.record(user.id(), "DRIVER_CREATED", "DRIVER", driver.id(), targetCollegeId, "Created driver " + driver.id());
         return ResponseEntity.status(HttpStatus.CREATED).body(driver);
     }
 
@@ -82,7 +92,9 @@ public class DriverController {
             @Valid @RequestBody ResetPasswordRequest request,
             @AuthenticationPrincipal AuthUser user
     ) {
-        return driverService.resetPassword(id, request.newPassword(), user);
+        DriverService.DriverResponse updated = driverService.resetPassword(id, request.newPassword(), user);
+        auditLogService.record(user.id(), "DRIVER_PASSWORD_RESET", "DRIVER", updated.id(), updated.collegeId(), "Reset password for driver " + updated.id());
+        return updated;
     }
 
     public record ResetPasswordRequest(

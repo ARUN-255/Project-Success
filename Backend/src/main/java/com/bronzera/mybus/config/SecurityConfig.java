@@ -69,7 +69,7 @@ public class SecurityConfig {
                                     .hasAnyRole("ADMIN", "OWNER")
                             .requestMatchers(HttpMethod.POST, "/api/v1/admins/*/reset-password")
                                     .hasAnyRole("ADMIN", "OWNER")
-                            .requestMatchers("/api/v1/admins/**").hasRole("OWNER")
+                            .requestMatchers("/api/v1/admins/**", "/api/v1/audit-log/**").hasRole("OWNER")
                             .requestMatchers("/api/v1/admin/**").hasAnyRole("ADMIN", "OWNER")
                             .requestMatchers(HttpMethod.GET, "/api/v1/buses/**", "/api/v1/routes/**", "/api/v1/schedules/**")
                                     .hasAnyRole("DRIVER", "STUDENT", "ADMIN", "OWNER")

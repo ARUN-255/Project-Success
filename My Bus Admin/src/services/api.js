@@ -622,3 +622,17 @@ export async function importDriversCsv(file, { collegeId, dryRun = true } = {}) 
     body: formData,
   })
 }
+
+// --- Audit Log (OWNER only) ---
+
+export async function listAuditLog({ adminId, from, to, page = 0, size = 30 } = {}) {
+  const params = new URLSearchParams()
+  params.set('page', String(page))
+  params.set('size', String(size))
+  if (adminId !== undefined && adminId !== null && adminId !== '') {
+    params.set('adminId', String(adminId))
+  }
+  if (from) params.set('from', from)
+  if (to) params.set('to', to)
+  return apiRequest(`/api/v1/audit-log?${params.toString()}`)
+}
