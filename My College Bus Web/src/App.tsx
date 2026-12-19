@@ -7,6 +7,7 @@ import { BugReport } from "./routes/BugReport";
 import { College } from "./routes/College";
 import { Confirm } from "./routes/Confirm";
 import { Details } from "./routes/Details";
+import { Announcements } from "./routes/Announcements";
 import { Home } from "./routes/Home";
 import { Login } from "./routes/Login";
 import { NotFound } from "./routes/NotFound";

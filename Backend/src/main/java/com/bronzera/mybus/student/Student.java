@@ -54,6 +54,9 @@ public class Student {
     @Column(name = "notify_not_running", nullable = false)
     private boolean notifyNotRunning = true;
 
+    @Column(name = "notify_announcements", nullable = false)
+    private boolean notifyAnnouncements = true;
+
     @Column(name = "failed_dob_attempts", nullable = false)
     private int failedDobAttempts = 0;
 
@@ -193,6 +196,14 @@ public class Student {
 
     public void setNotifyNotRunning(boolean notifyNotRunning){
         this.notifyNotRunning = notifyNotRunning;
+    }
+
+    public boolean isNotifyAnnouncements(){
+        return notifyAnnouncements;
+    }
+
+    public void setNotifyAnnouncements(boolean notifyAnnouncements){
+        this.notifyAnnouncements = notifyAnnouncements;
     }
 
     public int getTokenVersion() {

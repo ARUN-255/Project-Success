@@ -33,6 +33,7 @@ export type NotificationPrefsResponse = {
   notifyStarted: boolean;
   notifyNear: boolean;
   notifyNotRunning: boolean;
+  notifyAnnouncements?: boolean;
 };
 
 export type NotificationPrefsPatch = Partial<NotificationPrefsResponse>;
@@ -97,6 +98,24 @@ export function logoutAllDevices(): Promise<void> {
 export function sendTestPushApi(): Promise<void> {
   return apiRequest<void>("/api/v1/me/test-push", {
     method: "POST",
+    auth: true,
+  });
+}
+
+export type AnnouncementItem = {
+  id: number;
+  routeId: number | null;
+  routeName: string | null;
+  title: string;
+  body: string;
+  severity: "INFO" | "WARNING";
+  createdAt: string;
+  expiresAt: string;
+};
+
+export function getMyAnnouncements(lang: "en" | "ta"): Promise<AnnouncementItem[]> {
+  return apiRequest<AnnouncementItem[]>(`/api/v1/me/announcements?lang=${lang}`, {
+    method: "GET",
     auth: true,
   });
 }

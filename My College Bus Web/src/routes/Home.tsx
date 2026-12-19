@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   getActiveTrip,
+  getMyAnnouncements,
   getLiveLocationByRoute,
   getMyRoutePref,
   getRouteStops,
@@ -27,7 +28,7 @@ import {
 export function Home() {
   const navigate = useNavigate();
   const { student, setSelectedTrip } = useAuth();
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -36,6 +37,7 @@ export function Home() {
   const [activeTrip, setActiveTrip] = useState<ActiveTripResponse | null>(null);
   const [live, setLive] = useState<LiveLocationResponse | null>(null);
   const [todaySchedule, setTodaySchedule] = useState<ScheduleResponse | null>(null);
+  const [hasUnreadAnnouncements, setHasUnreadAnnouncements] = useState(false);
 
   const tripType = resolveDefaultTripType();
 
@@ -43,6 +45,12 @@ export function Home() {
     setLoading(true);
     setError("");
     try {
+      void getMyAnnouncements(lang)
+        .then((anns) => {
+          const lastSeen = Number(window.localStorage.getItem('mcb_last_seen_announcement_id') || '0');
+          setHasUnreadAnnouncements(anns.some((a) => a.id > lastSeen));
+        })
+        .catch(() => {});
       const prefs = await getMyRoutePref();
       const sel = resolveRouteSelection(prefs, tripType);
       if (!sel.routeId) {
@@ -70,7 +78,7 @@ export function Home() {
     } finally {
       setLoading(false);
     }
-  }, [tripType, t]);
+  }, [tripType, lang, t]);
 
   useEffect(() => {
     void load();
@@ -111,11 +119,27 @@ export function Home() {
   return (
     <main className="min-h-screen bg-soft-grey pb-24 md:pt-16">
       <header className="bg-gradient-to-br from-deep-orange via-bright-orange to-golden-yellow px-5 pb-7 pt-6 text-white">
-        <div className="mx-auto max-w-2xl">
-          <p className="text-sm font-medium text-white/90">{greeting}</p>
-          <h1 className="font-heading text-2xl font-bold">
-            {student?.name || t("appName")}
-          </h1>
+        <div className="mx-auto flex max-w-2xl items-start justify-between gap-3">
+          <div>
+            <p className="text-sm font-medium text-white/90">{greeting}</p>
+            <h1 className="font-heading text-2xl font-bold">
+              {student?.name || t("appName")}
+            </h1>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate("/announcements")}
+            aria-label={t("announcementsTitle")}
+            className="relative rounded-full bg-white/20 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/30"
+          >
+            {t("announcementsTitle")}
+            {hasUnreadAnnouncements ? (
+              <span
+                aria-hidden="true"
+                className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-white ring-2 ring-deep-orange"
+              />
+            ) : null}
+          </button>
         </div>
       </header>
 

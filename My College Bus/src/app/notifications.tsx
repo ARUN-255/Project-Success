@@ -184,6 +184,11 @@ export default function NotificationsScreen() {
       title: t("notifBusNotRunning"),
       sub: t("notifBusNotRunningSub"),
     },
+    {
+      key: "announcements",
+      title: t("notifAnnouncements"),
+      sub: t("notifAnnouncementsSub"),
+    },
   ];
 
   return (

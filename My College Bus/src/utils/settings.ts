@@ -5,17 +5,20 @@ const SHARE_LOC_KEY = "@my_college_bus_share_location";
 const SHARE_EXPLAINER_KEY = "@my_college_bus_share_explainer_seen";
 const PUSH_EXPLAINER_KEY = "@my_college_bus_push_explainer_seen";
 const LAST_PUSH_TOKEN_KEY = "@my_college_bus_last_push_token";
+const LAST_SEEN_ANNOUNCEMENT_KEY = "@my_college_bus_last_seen_announcement_id";
 
 export type NotificationPrefs = {
   busStarted: boolean;
   busNearStop: boolean;
   busNotRunning: boolean;
+  announcements: boolean;
 };
 
 export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   busStarted: true,
   busNearStop: true,
   busNotRunning: true,
+  announcements: true,
 };
 
 export async function getNotificationPrefs(): Promise<NotificationPrefs> {
@@ -27,6 +30,7 @@ export async function getNotificationPrefs(): Promise<NotificationPrefs> {
       busStarted: parsed.busStarted ?? true,
       busNearStop: parsed.busNearStop ?? true,
       busNotRunning: parsed.busNotRunning ?? true,
+      announcements: parsed.announcements ?? true,
     };
   } catch {
     return DEFAULT_NOTIFICATION_PREFS;
@@ -104,3 +108,21 @@ export async function clearLastPushToken(): Promise<void> {
 
 export const ADS_PLACEHOLDER_ENABLED =
   __DEV__ && process.env.EXPO_PUBLIC_ADS_PLACEHOLDER === "true";
+
+export async function getLastSeenAnnouncementId(): Promise<number> {
+  try {
+    const raw = await AsyncStorage.getItem(LAST_SEEN_ANNOUNCEMENT_KEY);
+    const n = raw ? Number(raw) : 0;
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export async function setLastSeenAnnouncementId(id: number): Promise<void> {
+  try {
+    await AsyncStorage.setItem(LAST_SEEN_ANNOUNCEMENT_KEY, String(id));
+  } catch {
+    // Best effort cache only
+  }
+}

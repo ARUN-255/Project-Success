@@ -49,6 +49,7 @@ public class PushNotificationService {
     public static final String TYPE_NEAR = "near";
     public static final String TYPE_NOT_RUNNING = "not_running";
     public static final String TYPE_TEST = "test";
+    public static final String TYPE_ANNOUNCEMENT = "announcement";
 
     public static final String DEFAULT_LANGUAGE = "en";
     public static final String LANG_TAMIL = "ta";
@@ -57,6 +58,7 @@ public class PushNotificationService {
     private static final Duration TOKEN_RATE_WINDOW = Duration.ofSeconds(60);
     private static final Duration TRIP_DEDUP_TTL = Duration.ofHours(12);
     private static final Duration NOT_RUNNING_DEDUP_TTL = Duration.ofHours(24);
+    private static final Duration ANNOUNCEMENT_DEDUP_TTL = Duration.ofDays(30);
     private static final Duration NEAR_STOPS_CACHE_TTL = Duration.ofMinutes(5);
     private static final int NEAR_STOP_LOOKAHEAD = 3;
 
@@ -173,6 +175,9 @@ public class PushNotificationService {
         }
         if (patch.notifyNotRunning() != null) {
             student.setNotifyNotRunning(patch.notifyNotRunning());
+        }
+        if (patch.notifyAnnouncements() != null) {
+            student.setNotifyAnnouncements(patch.notifyAnnouncements());
         }
         return NotificationPrefsResponse.from(studentRepository.save(student));
     }
@@ -349,6 +354,69 @@ public class PushNotificationService {
                 dispatchAndRecord(entry.getValue(), message);
             }
         });
+    }
+
+    public void notifyAnnouncement(
+            Long announcementId,
+            Long collegeId,
+            Long routeId,
+            String titleEn,
+            String bodyEn,
+            String titleTa,
+            String bodyTa
+    ) {
+        runAfterCommit(() -> {
+            if (!markOnce("push:announcement:" + announcementId, ANNOUNCEMENT_DEDUP_TTL)) {
+                return;
+            }
+            List<Long> studentIds = findEligibleStudentsForAnnouncement(collegeId, routeId);
+            if (studentIds.isEmpty()) {
+                return;
+            }
+            Map<String, List<String>> byLang = groupTokensByLanguage(studentIds);
+            if (byLang.isEmpty()) {
+                return;
+            }
+            Map<String, String> data = Map.of(
+                "type", TYPE_ANNOUNCEMENT,
+                "announcementId", String.valueOf(announcementId)
+            );
+            for (Map.Entry<String, List<String>> entry : byLang.entrySet()) {
+                boolean tamil = LANG_TAMIL.equals(entry.getKey());
+                String title = (tamil && titleTa != null && !titleTa.isBlank()) ? titleTa : titleEn;
+                String body = (tamil && bodyTa != null && !bodyTa.isBlank()) ? bodyTa : bodyEn;
+                PushMessage message = new PushMessage(
+                    TYPE_ANNOUNCEMENT,
+                    title,
+                    body,
+                    data,
+                    PushMessage.CHANNEL_BUS_UPDATES
+                );
+                dispatchAndRecord(entry.getValue(), message);
+            }
+        });
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Long> findEligibleStudentsForAnnouncement(Long collegeId, Long routeId) {
+        if (routeId == null) {
+            List<Number> rows = entityManager.createNativeQuery(
+                "SELECT s.id FROM student s " +
+                "WHERE s.college_id = :cid AND s.active = TRUE AND s.notify_announcements = TRUE"
+            )
+            .setParameter("cid", collegeId)
+            .getResultList();
+            return rows.stream().map(Number::longValue).toList();
+        }
+        List<Number> rows = entityManager.createNativeQuery(
+            "SELECT DISTINCT s.id FROM student s " +
+            "JOIN student_route_pref p ON p.student_id = s.id " +
+            "WHERE s.college_id = :cid AND s.active = TRUE AND s.notify_announcements = TRUE AND p.route_id = :rid"
+        )
+        .setParameter("cid", collegeId)
+        .setParameter("rid", routeId)
+        .getResultList();
+        return rows.stream().map(Number::longValue).toList();
     }
 
     public void sendTestPush(Long studentId) {
@@ -620,13 +688,15 @@ public class PushNotificationService {
     public record NotificationPrefsResponse(
         boolean notifyStarted,
         boolean notifyNear,
-        boolean notifyNotRunning
+        boolean notifyNotRunning,
+        boolean notifyAnnouncements
     ) {
         public static NotificationPrefsResponse from(Student s) {
             return new NotificationPrefsResponse(
                 s.isNotifyStarted(),
                 s.isNotifyNear(),
-                s.isNotifyNotRunning()
+                s.isNotifyNotRunning(),
+                s.isNotifyAnnouncements()
             );
         }
     }
@@ -634,6 +704,7 @@ public class PushNotificationService {
     public record NotificationPrefsPatch(
         Boolean notifyStarted,
         Boolean notifyNear,
-        Boolean notifyNotRunning
+        Boolean notifyNotRunning,
+        Boolean notifyAnnouncements
     ) {}
 }

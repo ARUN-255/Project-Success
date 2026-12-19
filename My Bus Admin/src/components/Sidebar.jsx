@@ -8,6 +8,7 @@ const NAV_ITEMS = [
   { to: '/drivers', label: 'Drivers', icon: 'badge' },
   { to: '/students', label: 'Students', icon: 'school' },
   { to: '/requests', label: 'Requests', icon: 'notifications_active' },
+  { to: '/announcements', label: 'Announcements', icon: 'campaign' },
   { to: '/trips', label: 'Trip log', icon: 'route' },
   { to: '/run-dates', label: 'Run dates', icon: 'calendar_month' },
   { to: '/report-bug', label: 'Bug reports', icon: 'bug_report' },

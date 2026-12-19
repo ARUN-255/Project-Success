@@ -555,3 +555,44 @@ export async function resetAdminPassword(adminId, newPassword, currentPassword) 
     body,
   })
 }
+
+// --- Announcements ---
+
+export async function listAnnouncements({ collegeId, routeId, page = 0, size = 20 } = {}) {
+  const params = new URLSearchParams({
+    page: String(page),
+    size: String(size),
+  })
+  if (collegeId !== undefined && collegeId !== null && collegeId !== '') {
+    params.set('collegeId', String(collegeId))
+  }
+  if (routeId !== undefined && routeId !== null && routeId !== '') {
+    params.set('routeId', String(routeId))
+  }
+  return apiRequest(`/api/v1/announcements?${params.toString()}`)
+}
+
+export async function getAnnouncementRecipientCount({ collegeId, routeId } = {}) {
+  const params = new URLSearchParams()
+  if (collegeId !== undefined && collegeId !== null && collegeId !== '') {
+    params.set('collegeId', String(collegeId))
+  }
+  if (routeId !== undefined && routeId !== null && routeId !== '') {
+    params.set('routeId', String(routeId))
+  }
+  const qs = params.toString()
+  return apiRequest(`/api/v1/announcements/recipient-count${qs ? `?${qs}` : ''}`)
+}
+
+export async function createAnnouncement(payload) {
+  return apiRequest('/api/v1/announcements', {
+    method: 'POST',
+    body: payload,
+  })
+}
+
+export async function deleteAnnouncement(id) {
+  return apiRequest(`/api/v1/announcements/${id}`, {
+    method: 'DELETE',
+  })
+}

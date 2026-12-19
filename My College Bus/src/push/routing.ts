@@ -1,5 +1,5 @@
 export type PushRouteTarget = {
-  pathname: "/track" | "/schedule" | "/home";
+  pathname: "/track" | "/schedule" | "/announcements" | "/home";
   params?: Record<string, string>;
 };
 
@@ -66,6 +66,13 @@ export function resolveNotificationRoute(
     return Object.keys(params).length > 0
       ? { pathname: "/schedule", params }
       : { pathname: "/schedule" };
+  }
+
+  if (type === "announcement") {
+    const announcementId = asPositiveIntString(data.announcementId);
+    return announcementId
+      ? { pathname: "/announcements", params: { announcementId } }
+      : { pathname: "/announcements" };
   }
 
   return { pathname: "/home" };

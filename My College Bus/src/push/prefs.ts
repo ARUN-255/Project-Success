@@ -6,6 +6,7 @@ export function prefsFromApi(dto: NotificationPrefsResponse): NotificationPrefs 
     busStarted: Boolean(dto.notifyStarted),
     busNearStop: Boolean(dto.notifyNear),
     busNotRunning: Boolean(dto.notifyNotRunning),
+    announcements: dto.notifyAnnouncements ?? true,
   };
 }
 
@@ -15,6 +16,7 @@ export function prefsKeyToPatch(
 ): Partial<NotificationPrefsResponse> {
   if (key === "busStarted") return { notifyStarted: value };
   if (key === "busNearStop") return { notifyNear: value };
+  if (key === "announcements") return { notifyAnnouncements: value };
   return { notifyNotRunning: value };
 }
 

@@ -3,6 +3,7 @@ import AppLayout from './components/AppLayout'
 import ProtectedRoute from './components/ProtectedRoute'
 import { ToastProvider } from './components/ui/Toast'
 import { AuthProvider } from './context/AuthContext'
+import AnnouncementsPage from './pages/AnnouncementsPage'
 import BusesPage from './pages/BusesPage'
 import ChangePasswordPage from './pages/ChangePasswordPage'
 import DashboardPage from './pages/DashboardPage'
@@ -34,6 +35,7 @@ export function AppRoutes() {
         <Route path="/drivers" element={<DriversPage />} />
         <Route path="/students" element={<StudentsPage />} />
         <Route path="/requests" element={<RequestsPage />} />
+        <Route path="/announcements" element={<AnnouncementsPage />} />
         <Route path="/trips" element={<TripLogPage />} />
         <Route path="/run-dates" element={<RunDatesPage />} />
         <Route path="/report-bug" element={<ReportBugPage />} />

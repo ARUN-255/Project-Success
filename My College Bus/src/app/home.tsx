@@ -32,6 +32,7 @@ import {
   type RouteStop,
   type TripType,
 } from "@/api/routes";
+import { getMyAnnouncements } from "@/api/me";
 import { getStudent } from "@/api/session";
 import { AdBanner } from "@/components/AdBanner";
 import { BottomTabBar } from "@/components/BottomTabBar";
@@ -42,6 +43,7 @@ import {
   syncDeviceToken,
 } from "@/push/pushService";
 import {
+  getLastSeenAnnouncementId,
   hasSeenPushExplainer,
   markPushExplainerSeen,
 } from "@/utils/settings";
@@ -100,6 +102,7 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showPushExplainer, setShowPushExplainer] = useState(false);
+  const [hasUnreadAnnouncements, setHasUnreadAnnouncements] = useState(false);
   const pushCheckDoneRef = useRef(false);
 
   const activeRouteIdRef = useRef<number | null>(null);
@@ -118,6 +121,12 @@ export default function HomeScreen() {
   const fetchHomeData = useCallback(async () => {
     setErrorMsg(null);
     try {
+      void Promise.all([getMyAnnouncements(lang), getLastSeenAnnouncementId()])
+        .then(([anns, lastSeen]) => {
+          setHasUnreadAnnouncements(anns.some((a) => a.id > lastSeen));
+        })
+        .catch(() => {});
+
       const [student, prefs, routes, buses] = await Promise.all([
         getStudent(),
         getMyRoutePref(),
@@ -309,17 +318,53 @@ export default function HomeScreen() {
               {greetingText}
             </Text>
 
-            <LinearGradient
-              colors={gradients.sunrise.colors}
-              locations={gradients.sunrise.locations}
-              start={gradients.sunrise.start}
-              end={gradients.sunrise.end}
-              style={styles.avatar}
-            >
-              <Text style={styles.avatarText}>
-                {getInitials(data.studentName)}
-              </Text>
-            </LinearGradient>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <Pressable
+                onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  router.push("/announcements");
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={t("announcementsTitle")}
+                style={styles.avatar}
+              >
+                <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+                  <Path
+                    d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9ZM13.73 21a2 2 0 0 1-3.46 0"
+                    stroke={colors.deepNavy}
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </Svg>
+                {hasUnreadAnnouncements ? (
+                  <View
+                    style={{
+                      position: "absolute",
+                      top: 6,
+                      right: 6,
+                      width: 9,
+                      height: 9,
+                      borderRadius: 5,
+                      backgroundColor: colors.deepOrange,
+                      borderWidth: 1.5,
+                      borderColor: colors.white,
+                    }}
+                  />
+                ) : null}
+              </Pressable>
+              <LinearGradient
+                colors={gradients.sunrise.colors}
+                locations={gradients.sunrise.locations}
+                start={gradients.sunrise.start}
+                end={gradients.sunrise.end}
+                style={styles.avatar}
+              >
+                <Text style={styles.avatarText}>
+                  {getInitials(data.studentName)}
+                </Text>
+              </LinearGradient>
+            </View>
           </View>
 
           <AdBanner />

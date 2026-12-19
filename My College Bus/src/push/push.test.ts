@@ -213,6 +213,7 @@ describe("notification prefs optimistic rollback", () => {
     busStarted: true,
     busNearStop: true,
     busNotRunning: false,
+    announcements: true,
   };
 
   it("commits updated prefs when PATCH succeeds", async () => {
@@ -220,6 +221,7 @@ describe("notification prefs optimistic rollback", () => {
       notifyStarted: false,
       notifyNear: true,
       notifyNotRunning: false,
+      notifyAnnouncements: true,
     });
 
     const result = await applyOptimisticPrefsToggle(
@@ -231,7 +233,7 @@ describe("notification prefs optimistic rollback", () => {
     expect(persist).toHaveBeenCalledWith({ notifyStarted: false });
     expect(result).toEqual({
       ok: true,
-      next: { busStarted: false, busNearStop: true, busNotRunning: false },
+      next: { busStarted: false, busNearStop: true, busNotRunning: false, announcements: true },
     });
   });
 
@@ -262,6 +264,23 @@ describe("near payload includes tripType", () => {
     ).toEqual({
       pathname: "/track",
       params: { routeId: "12", trip: "EVENING", stopId: "5" },
+    });
+  });
+});
+
+describe("announcement notification routing", () => {
+  it("routes announcement notifications to /announcements with announcementId", () => {
+    expect(
+      resolveNotificationRoute({ type: "announcement", announcementId: "42" })
+    ).toEqual({
+      pathname: "/announcements",
+      params: { announcementId: "42" },
+    });
+  });
+
+  it("routes announcement notifications without id to /announcements", () => {
+    expect(resolveNotificationRoute({ type: "announcement" })).toEqual({
+      pathname: "/announcements",
     });
   });
 });

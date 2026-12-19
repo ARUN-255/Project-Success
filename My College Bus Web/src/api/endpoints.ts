@@ -325,3 +325,21 @@ export type AuthConfig = {
 export function getAuthConfig(): Promise<AuthConfig> {
   return apiRequest<AuthConfig>("/api/v1/auth/config");
 }
+
+export type AnnouncementItem = {
+  id: number;
+  routeId: number | null;
+  routeName: string | null;
+  title: string;
+  body: string;
+  severity: "INFO" | "WARNING";
+  createdAt: string;
+  expiresAt: string;
+};
+
+export function getMyAnnouncements(lang: "en" | "ta"): Promise<AnnouncementItem[]> {
+  return apiRequest<AnnouncementItem[]>(`/api/v1/me/announcements?lang=${lang}`, {
+    method: "GET",
+    auth: true,
+  });
+}
