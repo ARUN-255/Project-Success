@@ -1,4 +1,4 @@
-import maplibregl, { type GeoJSONSource, type Marker } from "maplibre-gl";
+import { Map as MapLibreMap, Marker, NavigationControl, type GeoJSONSource } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useMemo, useRef } from "react";
 import type { RouteStop } from "../api/endpoints";
@@ -39,7 +39,7 @@ export function LiveMap({
   onUserPan,
 }: LiveMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<maplibregl.Map | null>(null);
+  const mapRef = useRef<MapLibreMap | null>(null);
   const stopMarkersRef = useRef<Marker[]>([]);
   const busMarkerRef = useRef<Marker | null>(null);
   const fittedRef = useRef(false);
@@ -61,13 +61,13 @@ export function LiveMap({
   useEffect(() => {
     if (!MAP_STYLE_URL || !containerRef.current || mapRef.current) return;
 
-    const map = new maplibregl.Map({
+    const map = new MapLibreMap({
       container: containerRef.current,
       style: MAP_STYLE_URL,
       center: [80.2707, 13.0827],
       zoom: 12,
     });
-    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+    map.addControl(new NavigationControl({ showCompass: false }), "top-right");
 
     map.on("dragstart", () => onUserPan());
     map.on("load", () => {
@@ -207,7 +207,7 @@ export function LiveMap({
       el.appendChild(dot);
       el.appendChild(label);
 
-      const marker = new maplibregl.Marker({ element: el, anchor: "left" })
+      const marker = new Marker({ element: el, anchor: "left" })
         .setLngLat([s.longitude, s.latitude])
         .addTo(map);
       stopMarkersRef.current.push(marker);
@@ -229,7 +229,7 @@ export function LiveMap({
       el.className =
         "flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-electric-blue text-base text-white shadow-lg";
       el.textContent = "🚌";
-      busMarkerRef.current = new maplibregl.Marker({ element: el })
+      busMarkerRef.current = new Marker({ element: el })
         .setLngLat([busPos.lon, busPos.lat])
         .addTo(map);
     } else {

@@ -1,16 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apiRequest, ApiError } from "../api/client";
-import {
-  clearSession,
-  consumeSessionNotice,
-  getToken,
-  onUnauthorized,
-  setToken,
-} from "../utils/session";
 
 describe("apiRequest 401 handling", () => {
   beforeEach(() => {
-    clearSession();
+    vi.resetModules();
     window.localStorage.clear();
     window.sessionStorage.clear();
     vi.stubEnv("VITE_API_URL", "https://api.example.com");
@@ -22,6 +14,14 @@ describe("apiRequest 401 handling", () => {
   });
 
   it("clears session, records expired notice, and notifies listeners on 401", async () => {
+    const { apiRequest, ApiError } = await import("../api/client");
+    const {
+      consumeSessionNotice,
+      getToken,
+      onUnauthorized,
+      setToken,
+    } = await import("../utils/session");
+
     setToken("jwt-test-token");
     const listener = vi.fn();
     const unsubscribe = onUnauthorized(listener);
