@@ -276,6 +276,11 @@ export function Login() {
           <p className="text-center text-xs text-text-secondary">
             {t("verifyPrivacyNote")}
           </p>
+          <div className="flex justify-center gap-3 text-xs text-text-secondary">
+            <Link to="/privacy" className="hover:underline">Privacy Policy</Link>
+            <span>•</span>
+            <Link to="/terms" className="hover:underline">Terms of Service</Link>
+          </div>
         </Card>
       </div>
     </main>

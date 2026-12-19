@@ -18,6 +18,8 @@ import { colors, fonts, radius, shadows, spacing } from "@/theme";
 const GOOGLE_WEB_CLIENT_ID =
   process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? "";
 
+const LEGAL_BASE_URL = process.env.EXPO_PUBLIC_WEB_URL ?? "https://project-success-1.pages.dev";
+
 export default function LoginScreen() {
   const router = useRouter();
   const { language, t } = useLanguage();

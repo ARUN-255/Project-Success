@@ -11,7 +11,9 @@ import { Announcements } from "./routes/Announcements";
 import { Home } from "./routes/Home";
 import { Login } from "./routes/Login";
 import { NotFound } from "./routes/NotFound";
+import { Privacy } from "./routes/Privacy";
 import { Profile } from "./routes/Profile";
+import { Terms } from "./routes/Terms";
 import { RouteSelect } from "./routes/RouteSelect";
 import { Schedule } from "./routes/Schedule";
 import { Splash } from "./routes/Splash";
@@ -39,6 +41,8 @@ function AppRoutes() {
       <Route path="/details" element={<Details />} />
       <Route path="/confirm" element={<Confirm />} />
       <Route path="/login" element={<Login />} />
+      <Route path="/privacy" element={<Privacy />} />
+      <Route path="/terms" element={<Terms />} />
 
       <Route
         path="/route"

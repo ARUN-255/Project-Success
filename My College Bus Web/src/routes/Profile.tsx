@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { deleteMyAccount } from "../api/endpoints";
 import { AdBanner, Button, Card, LanguageSwitcher, Toast } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
@@ -139,6 +139,11 @@ export function Profile() {
         </div>
 
         <AdBanner />
+        <footer className="flex justify-center gap-3 pt-2 text-xs text-text-secondary">
+          <Link to="/privacy" className="hover:underline">Privacy Policy</Link>
+          <span>•</span>
+          <Link to="/terms" className="hover:underline">Terms of Service</Link>
+        </footer>
       </div>
 
       {showDeleteModal ? (

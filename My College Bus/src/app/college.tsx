@@ -139,6 +139,8 @@ function CollegeCard({
   );
 }
 
+const LEGAL_BASE_URL = process.env.EXPO_PUBLIC_WEB_URL ?? "https://project-success-1.pages.dev";
+
 export default function CollegeScreen() {
   const router = useRouter();
   const { lang, t } = useLanguage();
