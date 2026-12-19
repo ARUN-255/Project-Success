@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import Button from '../components/ui/Button'
 import Input from '../components/ui/Input'
 import { useAuth } from '../context/authContextValue'
-import { getTripHistory, listColleges, listRoutes } from '../services/api'
+import { exportTripsCsv, getTripHistory, listColleges, listRoutes } from '../services/api'
 
 const PAGE_SIZE = 20
 
@@ -113,11 +113,20 @@ export default function TripLogPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-headline text-headline-lg text-light-on-surface">Trip log</h1>
-        <p className="font-body text-body-md text-light-on-surface-muted mt-1">
-          Recent trips ordered newest first, with duration and end reason.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="font-headline text-headline-lg text-light-on-surface">Trip log</h1>
+          <p className="font-body text-body-md text-light-on-surface-muted mt-1">
+            Recent trips ordered newest first, with duration and end reason.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => exportTripsCsv({ collegeId: selectedCollegeId || undefined, routeId: routeId || undefined, from: from || undefined, to: to || undefined })}
+          className="px-4 py-2 rounded-lg border border-light-outline-variant bg-light-surface-card text-light-on-surface font-label text-label-md hover:bg-light-surface-container"
+        >
+          Export CSV
+        </button>
       </div>
 
       <section className="rounded-xl border border-light-outline-variant bg-light-surface-card p-4">

@@ -2,6 +2,11 @@ package com.bronzera.mybus.driver;
 
 import com.bronzera.mybus.audit.AdminAuditLogService;
 import com.bronzera.mybus.auth.AuthUser;
+import com.bronzera.mybus.export.CsvExportSupport;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
+import java.io.BufferedWriter;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
 
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
@@ -107,4 +112,38 @@ public class DriverController {
             @Size(max = 50) String loginId,
             @Size(min = 8, max = 100) String password,
             LocalDate dob) {}
+
+    @GetMapping("/export")
+    public ResponseEntity<StreamingResponseBody> exportDrivers(
+        @AuthenticationPrincipal AuthUser user,
+        @RequestParam(required = false) Long collegeId
+    ) {
+        if (collegeId != null) {
+            user.assertCollegeAccess(collegeId);
+        }
+        Long targetCollegeId = user.resolveCollege(collegeId);
+        StreamingResponseBody body = outputStream -> {
+            try (BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(outputStream, StandardCharsets.UTF_8))) {
+                CsvExportSupport.writeRow(writer, "id", "college_id", "email", "login_id", "name", "must_change_password", "active");
+                int page = 0;
+                Page<DriverService.DriverResponse> slice;
+                do {
+                    slice = driverService.listDrivers(targetCollegeId, page, 200);
+                    for (DriverService.DriverResponse row : slice.getContent()) {
+                        CsvExportSupport.writeRow(writer,
+                                row.id(),
+                                row.collegeId(),
+                                row.email(),
+                                row.loginId(),
+                                row.name(),
+                                row.mustChangePassword(),
+                                row.active());
+                    }
+                    writer.flush();
+                    page++;
+                } while (slice.hasNext());
+            }
+        };
+        return CsvExportSupport.csvResponse("drivers.csv", body);
+    }
 }

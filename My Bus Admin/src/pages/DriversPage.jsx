@@ -15,6 +15,7 @@ import {
   listDrivers,
   resetDriverPassword,
   setDriverActive,
+  exportDriversCsv,
 } from '../services/api'
 
 const PAGE_SIZE = 20
@@ -372,6 +373,13 @@ export default function DriversPage() {
         </div>
 
         <div className="flex items-center gap-2">
+          <Button
+            variant="secondary"
+            icon="download"
+            onClick={() => exportDriversCsv({ collegeId: isOwnerWithoutCollege ? selectedCollegeId : undefined })}
+          >
+            Export CSV
+          </Button>
           <Button variant="secondary" onClick={() => setCsvOpen(true)}>
             Import CSV
           </Button>

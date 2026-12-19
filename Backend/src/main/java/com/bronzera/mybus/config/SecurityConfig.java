@@ -84,7 +84,7 @@ public class SecurityConfig {
                             .requestMatchers(HttpMethod.POST, "/api/v1/trips/*/end")
                                     .hasAnyRole("DRIVER", "ADMIN", "OWNER")
                             .requestMatchers("/api/v1/dashboard/**").hasAnyRole("ADMIN", "OWNER")
-                            .requestMatchers(HttpMethod.GET, "/api/v1/trips/history")
+                            .requestMatchers(HttpMethod.GET, "/api/v1/trips/history", "/api/v1/trips/history/export")
                                     .hasAnyRole("ADMIN", "OWNER")
                             .requestMatchers(HttpMethod.GET, "/api/v1/trips/**")
                                     .hasAnyRole("DRIVER", "STUDENT", "ADMIN", "OWNER")

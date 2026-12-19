@@ -1,6 +1,11 @@
 package com.bronzera.mybus.student;
 
 import com.bronzera.mybus.auth.AuthUser;
+import com.bronzera.mybus.export.CsvExportSupport;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
+import java.io.BufferedWriter;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -137,4 +142,42 @@ public class StudentController {
         @Min(1) @Max(4) int year,
         @NotNull LocalDate dob
     ) {}
+
+    @GetMapping("/export")
+    public ResponseEntity<StreamingResponseBody> exportStudents(
+        @AuthenticationPrincipal AuthUser user,
+        @RequestParam(required = false) Long collegeId,
+        @RequestParam(required = false) String department,
+        @RequestParam(required = false) String q
+    ) {
+        if (collegeId != null) {
+            user.assertCollegeAccess(collegeId);
+        }
+        Long targetCollegeId = user.resolveCollege(collegeId);
+        StreamingResponseBody body = outputStream -> {
+            try (BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(outputStream, StandardCharsets.UTF_8))) {
+                CsvExportSupport.writeRow(writer, "id", "college_id", "reg_no", "name", "department", "year", "college_email", "share_location_allowed", "active");
+                int page = 0;
+                Page<StudentService.StudentResponse> slice;
+                do {
+                    slice = studentService.listStudents(targetCollegeId, department, q, page, 200);
+                    for (StudentService.StudentResponse row : slice.getContent()) {
+                        CsvExportSupport.writeRow(writer,
+                                row.id(),
+                                row.collegeId(),
+                                row.regNo(),
+                                row.name(),
+                                row.department(),
+                                row.year(),
+                                row.collegeEmail(),
+                                row.shareLocationAllowed(),
+                                row.active());
+                    }
+                    writer.flush();
+                    page++;
+                } while (slice.hasNext());
+            }
+        };
+        return CsvExportSupport.csvResponse("students.csv", body);
+    }
 }

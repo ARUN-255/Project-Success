@@ -16,6 +16,7 @@ import {
   setStudentActive,
   setStudentShareLocation,
   uploadStudentsCsv,
+  exportStudentsCsv,
 } from '../services/api'
 
 const PAGE_SIZE = 20
@@ -473,6 +474,13 @@ export default function StudentsPage() {
         </div>
 
         <div className="flex items-center gap-2">
+          <Button
+            variant="secondary"
+            icon="download"
+            onClick={() => exportStudentsCsv({ collegeId: isOwnerWithoutCollege ? selectedCollegeId : undefined, department: departmentFilter || undefined, q: debouncedQuery || undefined })}
+          >
+            Export CSV
+          </Button>
           <Button variant="secondary" icon="upload_file" onClick={openCsvModal}>
             Upload CSV
           </Button>

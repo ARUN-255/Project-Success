@@ -2,6 +2,11 @@ package com.bronzera.mybus.trip;
 
 import com.bronzera.mybus.eta.EtaService;
 import com.bronzera.mybus.auth.AuthUser;
+import com.bronzera.mybus.export.CsvExportSupport;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
+import java.io.BufferedWriter;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -78,4 +83,45 @@ public class TripController {
     }
 
     public record StartTripRequest(@NotNull Long routeId, String deviceId) {}
+
+    @GetMapping("/history/export")
+    public ResponseEntity<StreamingResponseBody> exportTripHistory(
+        @AuthenticationPrincipal AuthUser user,
+        @RequestParam(required = false) Long collegeId,
+        @RequestParam(required = false) Long routeId,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to
+    ) {
+        if (collegeId != null) {
+            user.assertCollegeAccess(collegeId);
+        }
+        Long resolvedCollegeId = user.resolveCollege(collegeId);
+        StreamingResponseBody body = outputStream -> {
+            try (BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(outputStream, StandardCharsets.UTF_8))) {
+                CsvExportSupport.writeRow(writer, "trip_id", "route_id", "route_name", "bus_number", "driver_name", "trip_type", "status", "started_at", "ended_at", "ended_by", "duration_minutes");
+                int page = 0;
+                TripService.TripHistoryPage slice;
+                do {
+                    slice = tripService.getTripHistory(resolvedCollegeId, routeId, from, to, page, 200, user);
+                    for (TripService.TripHistoryItem item : slice.content()) {
+                        CsvExportSupport.writeRow(writer,
+                                item.tripId(),
+                                item.routeId(),
+                                item.routeName(),
+                                item.busNumber(),
+                                item.driverName(),
+                                item.tripType(),
+                                item.status(),
+                                item.startedAt(),
+                                item.endedAt(),
+                                item.endedBy(),
+                                item.durationMinutes());
+                    }
+                    writer.flush();
+                    page++;
+                } while (page < slice.totalPages());
+            }
+        };
+        return CsvExportSupport.csvResponse("trips-history.csv", body);
+    }
 }

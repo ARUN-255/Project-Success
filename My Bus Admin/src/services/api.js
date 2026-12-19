@@ -636,3 +636,59 @@ export async function listAuditLog({ adminId, from, to, page = 0, size = 30 } = 
   if (to) params.set('to', to)
   return apiRequest(`/api/v1/audit-log?${params.toString()}`)
 }
+
+// --- CSV Exports (authenticated fetch + Blob) ---
+
+async function downloadCsv(path, filename) {
+  const baseUrl = getApiBaseUrl()
+  const session = getSession()
+  if (!session?.token || isTokenExpired(session.token)) {
+    clearSession()
+    if (typeof unauthorizedHandler === 'function') {
+      unauthorizedHandler('expired')
+    }
+    throw new ApiError('Your session has expired. Please sign in again.', { status: 401 })
+  }
+  const response = await fetch(`${baseUrl}${path}`, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${session.token}` },
+  })
+  if (!response.ok) {
+    throw buildFriendlyError(response.status, null, response.headers)
+  }
+  const blob = await response.blob()
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}
+
+export async function exportTripsCsv({ collegeId, routeId, from, to } = {}) {
+  const params = new URLSearchParams()
+  if (collegeId !== undefined && collegeId !== null && collegeId !== '') params.set('collegeId', String(collegeId))
+  if (routeId !== undefined && routeId !== null && routeId !== '') params.set('routeId', String(routeId))
+  if (from) params.set('from', from)
+  if (to) params.set('to', to)
+  const qs = params.toString()
+  return downloadCsv(`/api/v1/trips/history/export${qs ? `?${qs}` : ''}`, 'trips-history.csv')
+}
+
+export async function exportStudentsCsv({ collegeId, department, q } = {}) {
+  const params = new URLSearchParams()
+  if (collegeId !== undefined && collegeId !== null && collegeId !== '') params.set('collegeId', String(collegeId))
+  if (department) params.set('department', department)
+  if (q) params.set('q', q)
+  const qs = params.toString()
+  return downloadCsv(`/api/v1/students/export${qs ? `?${qs}` : ''}`, 'students.csv')
+}
+
+export async function exportDriversCsv({ collegeId } = {}) {
+  const params = new URLSearchParams()
+  if (collegeId !== undefined && collegeId !== null && collegeId !== '') params.set('collegeId', String(collegeId))
+  const qs = params.toString()
+  return downloadCsv(`/api/v1/drivers/export${qs ? `?${qs}` : ''}`, 'drivers.csv')
+}
