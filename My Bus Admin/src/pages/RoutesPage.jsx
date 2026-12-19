@@ -22,6 +22,7 @@ import {
   updateStop,
 } from '../services/api'
 import { toHHMM, validateTripStops } from '../utils/routeValidation'
+import { parseCoordPair, parsePastedStops } from '../utils/routePaste'
 
 function normalizeStopsForEditor(rawStops, tripType) {
   return (Array.isArray(rawStops) ? rawStops : []).map((s) => ({
@@ -77,6 +78,17 @@ export default function RoutesPage() {
   const [newStopName, setNewStopName] = useState('')
   const [renameStopTarget, setRenameStopTarget] = useState(null)
   const [renameStopValue, setRenameStopValue] = useState('')
+  const [newStopCoords, setNewStopCoords] = useState('')
+  const [copyReverseNotice, setCopyReverseNotice] = useState('')
+
+  const [pasteOpen, setPasteOpen] = useState(false)
+  const [pasteText, setPasteText] = useState('')
+
+  const [duplicateTarget, setDuplicateTarget] = useState(null)
+  const [duplicateName, setDuplicateName] = useState('')
+  const [duplicateBusId, setDuplicateBusId] = useState('')
+  const [duplicateError, setDuplicateError] = useState('')
+  const [duplicateSubmitting, setDuplicateSubmitting] = useState(false)
 
   const hasUnsavedChanges = dirtyTrips.MORNING || dirtyTrips.EVENING
 
@@ -194,6 +206,7 @@ export default function RoutesPage() {
     setActiveTrip('MORNING')
     setEditorBannerError('')
     setJustSavedTrip(false)
+    setCopyReverseNotice('')
     setDirtyTrips({ MORNING: false, EVENING: false })
     setEditorLoading(true)
     try {
@@ -223,6 +236,7 @@ export default function RoutesPage() {
     setEditingRoute(null)
     setDirtyTrips({ MORNING: false, EVENING: false })
     setEditorBannerError('')
+    setCopyReverseNotice('')
     retryLoad()
   }
 
@@ -243,9 +257,12 @@ export default function RoutesPage() {
       toast.error(`The ${otherTrip.toLowerCase()} trip has no stops to copy.`)
       return
     }
-    const copied = [...otherStops].reverse().map((s) => ({ ...s }))
+    const copied = [...otherStops].reverse().map((s) => ({ ...s, time: '' }))
     updateCurrentTripStops(copied)
-    toast.success(`Prefilled from ${otherTrip.toLowerCase()} trip (reversed). Review times and save.`)
+    setCopyReverseNotice(
+      `Copied ${copied.length} stops from ${otherTrip.toLowerCase()} trip in reverse order. Times were cleared — set new increasing times before saving.`
+    )
+    toast.success(`Copied from ${otherTrip.toLowerCase()} trip (reversed). Set times before saving.`)
   }
 
   const handleSaveTrip = async () => {
@@ -260,9 +277,28 @@ export default function RoutesPage() {
     setSavingTrip(true)
     setEditorBannerError('')
     try {
+      const resolvedStops = []
+      const createdCollegeStops = []
+      for (const s of stops) {
+        if (s.isNew || !s.stopId) {
+          const created = await createStop({
+            collegeId: isOwnerWithoutCollege ? selectedCollegeId : undefined,
+            name: s.stopName,
+            latitude: s.latitude,
+            longitude: s.longitude,
+          })
+          createdCollegeStops.push(created)
+          resolvedStops.push({ stopId: created.id, time: s.time })
+        } else {
+          resolvedStops.push({ stopId: s.stopId, time: s.time })
+        }
+      }
+      if (createdCollegeStops.length > 0) {
+        setCollegeStops((prev) => [...prev, ...createdCollegeStops])
+      }
       const result = await replaceRouteStops(editingRoute.id, {
         tripType: activeTrip,
-        stops: stops.map((s) => ({ stopId: s.stopId, time: s.time })),
+        stops: resolvedStops,
       })
       setEditorStops((prev) => ({
         ...prev,
@@ -270,6 +306,7 @@ export default function RoutesPage() {
       }))
       setEditorPaths((prev) => ({ ...prev, [activeTrip]: '' }))
       setDirtyTrips((prev) => ({ ...prev, [activeTrip]: false }))
+      setCopyReverseNotice('')
       setJustSavedTrip(true)
 
       const affected = Number(result?.affectedStudents || 0)
@@ -340,20 +377,104 @@ export default function RoutesPage() {
   const handleCreateStopFromMap = async (event) => {
     event.preventDefault()
     if (!addStopModal || !newStopName.trim()) return
+    const parsedCoords = parseCoordPair(newStopCoords)
+    if (parsedCoords.error) {
+      toast.error(parsedCoords.error)
+      return
+    }
     try {
       const created = await createStop({
         collegeId: isOwnerWithoutCollege ? selectedCollegeId : undefined,
         name: newStopName.trim(),
-        latitude: addStopModal.lat,
-        longitude: addStopModal.lng,
+        latitude: parsedCoords.lat,
+        longitude: parsedCoords.lng,
       })
       setCollegeStops((prev) => [...prev, created])
       handleAddExistingStop(created)
       setAddStopModal(null)
       setNewStopName('')
+      setNewStopCoords('')
       toast.success(`Created stop "${created.name}".`)
     } catch (err) {
       toast.error(err?.message || 'Failed to create stop.')
+    }
+  }
+
+  const pastePreviewRows = useMemo(() => parsePastedStops(pasteText), [pasteText])
+  const pasteHasErrors = pastePreviewRows.some((r) => r.errors.length > 0)
+
+  const handleApplyPastedStops = () => {
+    if (pastePreviewRows.length === 0 || pasteHasErrors) return
+    const staged = pastePreviewRows.map((row, i) => ({
+      stopId: `new-${Date.now()}-${i}`,
+      isNew: true,
+      stopName: row.name,
+      latitude: row.latitude,
+      longitude: row.longitude,
+      time: row.time,
+    }))
+    updateCurrentTripStops(staged)
+    setPasteOpen(false)
+    setPasteText('')
+    toast.success(`Staged ${staged.length} stops in the editor. Click "Save this trip" to save.`)
+  }
+
+  const handleOpenDuplicate = (route) => {
+    setDuplicateTarget(route)
+    setDuplicateName(`${route.name} (Copy)`)
+    setDuplicateBusId('')
+    setDuplicateError('')
+  }
+
+  const handleDuplicateSubmit = async (event) => {
+    event.preventDefault()
+    if (!duplicateTarget) return
+    if (!duplicateName.trim() || !duplicateBusId) {
+      setDuplicateError('Enter a route name and choose a bus (required by the current backend).')
+      return
+    }
+    setDuplicateSubmitting(true)
+    setDuplicateError('')
+    try {
+      const [mStops, eStops] = await Promise.all([
+        getRouteStops(duplicateTarget.id, 'MORNING').catch(() => []),
+        getRouteStops(duplicateTarget.id, 'EVENING').catch(() => []),
+      ])
+      const morning = normalizeStopsForEditor(mStops, 'MORNING')
+      const evening = normalizeStopsForEditor(eStops, 'EVENING')
+      if (morning.length < 2) {
+        setDuplicateError('Source route must have at least 2 morning stops to duplicate.')
+        return
+      }
+      const created = await createRoute({
+        busId: Number(duplicateBusId),
+        name: duplicateName.trim(),
+        stops: morning.map((st, idx) => ({
+          stopId: st.stopId,
+          morningTime: st.time || '07:30',
+          eveningTime: evening[evening.length - 1 - idx]?.time || '17:00',
+        })),
+      })
+      if (morning.length >= 2) {
+        await replaceRouteStops(created.id, {
+          tripType: 'MORNING',
+          stops: morning.map((st) => ({ stopId: st.stopId, time: st.time })),
+        })
+      }
+      if (evening.length >= 2) {
+        await replaceRouteStops(created.id, {
+          tripType: 'EVENING',
+          stops: evening.map((st) => ({ stopId: st.stopId, time: st.time })),
+        })
+      }
+      setRoutes((prev) => [...prev, created])
+      setDuplicateTarget(null)
+      toast.success(`Duplicated "${duplicateTarget.name}" as "${created.name}".`)
+      retryLoad()
+    } catch (err) {
+      setDuplicateError(err?.message || 'Failed to duplicate route.')
+    } finally {
+      setDuplicateSubmitting(false)
     }
   }
 
@@ -503,6 +624,13 @@ export default function RoutesPage() {
           </button>
           <button
             type="button"
+            onClick={() => handleOpenDuplicate(r)}
+            className="font-label text-label-md text-light-on-surface-muted hover:text-live hover:underline"
+          >
+            Duplicate
+          </button>
+          <button
+            type="button"
             onClick={() => handleToggleRouteActive(r)}
             className="font-label text-label-md text-light-on-surface-muted hover:text-light-on-surface hover:underline"
           >
@@ -535,9 +663,12 @@ export default function RoutesPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" onClick={() => setPasteOpen(true)}>
+              Paste stops
+            </Button>
             <Button variant="secondary" onClick={handleCopyOtherTripReversed}>
-              Copy other trip, reversed
+              Copy as reverse
             </Button>
             <Button
               variant="secondary"
@@ -560,6 +691,7 @@ export default function RoutesPage() {
               onClick={() => {
                 setActiveTrip(trip)
                 setEditorBannerError('')
+                setCopyReverseNotice('')
                 setJustSavedTrip(false)
               }}
               className={[
@@ -574,6 +706,15 @@ export default function RoutesPage() {
             </button>
           ))}
         </div>
+
+        {copyReverseNotice ? (
+          <div
+            role="status"
+            className="p-3 rounded-lg border border-warning/40 bg-warning/10 text-light-on-surface font-body text-body-sm"
+          >
+            {copyReverseNotice}
+          </div>
+        ) : null}
 
         {editorBannerError ? (
           <div
@@ -719,6 +860,7 @@ export default function RoutesPage() {
             onMapClick={(lat, lng) => {
               setAddStopModal({ lat, lng })
               setNewStopName('')
+              setNewStopCoords(`${lat.toFixed(5)}, ${lng.toFixed(5)}`)
             }}
             onMoveStop={handleMoveStopMarker}
           />
@@ -726,14 +868,18 @@ export default function RoutesPage() {
 
         <Modal open={Boolean(addStopModal)} onClose={() => setAddStopModal(null)} title="Add stop at map point">
           <form onSubmit={handleCreateStopFromMap} className="flex flex-col gap-4">
-            <p className="text-body-sm text-light-on-surface-muted tabular-nums">
-              Coordinates: {addStopModal?.lat.toFixed(5)}, {addStopModal?.lng.toFixed(5)}
-            </p>
             <Input
               label="Stop name"
               value={newStopName}
               onChange={(e) => setNewStopName(e.target.value)}
               placeholder="e.g. Guindy Metro"
+            />
+            <Input
+              label="Coordinates (lat, lng)"
+              value={newStopCoords}
+              onChange={(e) => setNewStopCoords(e.target.value)}
+              placeholder="13.1234, 79.9123"
+              helperText="Accepts Google Maps format: lat, lng"
             />
             <footer className="flex justify-end gap-2">
               <Button variant="secondary" onClick={() => setAddStopModal(null)}>
@@ -762,6 +908,70 @@ export default function RoutesPage() {
               </Button>
             </footer>
           </form>
+        </Modal>
+        <Modal open={pasteOpen} onClose={() => setPasteOpen(false)} title="Paste stops">
+          <div className="flex flex-col gap-4">
+            <p className="text-body-sm text-light-on-surface-muted">
+              One stop per line: <code>Stop name, 13.1234, 79.9123, 07:15</code> (time optional).
+              Nothing is saved until you press <strong>Save this trip</strong>.
+            </p>
+            <textarea
+              aria-label="Paste stops lines"
+              rows={6}
+              value={pasteText}
+              onChange={(e) => setPasteText(e.target.value)}
+              placeholder={'Tambaram, 12.9249, 80.1000, 07:15\nGuindy Metro, 13.0067, 80.2206, 07:40'}
+              className="w-full p-3 rounded-lg border border-light-outline-variant bg-light-surface text-body-sm font-mono focus:outline-none focus:border-live"
+            />
+            {pastePreviewRows.length > 0 ? (
+              <div className="max-h-56 overflow-y-auto border border-light-outline-variant rounded-lg">
+                <table className="w-full text-left text-body-sm">
+                  <thead className="bg-light-surface border-b border-light-outline-variant">
+                    <tr>
+                      <th className="p-2">#</th>
+                      <th className="p-2">Name</th>
+                      <th className="p-2">Coords</th>
+                      <th className="p-2">Time</th>
+                      <th className="p-2">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pastePreviewRows.map((row) => (
+                      <tr key={row.rowNumber} className="border-b border-light-outline-variant last:border-b-0">
+                        <td className="p-2 tabular-nums">{row.rowNumber}</td>
+                        <td className="p-2">{row.name || '—'}</td>
+                        <td className="p-2 tabular-nums">
+                          {row.latitude !== null && row.longitude !== null
+                            ? `${row.latitude.toFixed(4)}, ${row.longitude.toFixed(4)}`
+                            : 'Invalid'}
+                        </td>
+                        <td className="p-2 tabular-nums">{row.time || '—'}</td>
+                        <td className="p-2">
+                          {row.errors.length === 0 ? (
+                            <Badge variant="success">OK</Badge>
+                          ) : (
+                            <span className="text-error text-xs">{row.errors.join(' ')}</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+            <footer className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setPasteOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                disabled={pastePreviewRows.length === 0 || pasteHasErrors}
+                onClick={handleApplyPastedStops}
+              >
+                Apply to editor ({pastePreviewRows.length})
+              </Button>
+            </footer>
+          </div>
         </Modal>
       </div>
     )
@@ -886,6 +1096,52 @@ export default function RoutesPage() {
             </Button>
             <Button type="submit" variant="primary" loading={newRouteSubmitting}>
               {newRouteSubmitting ? 'Creating...' : 'Create route'}
+            </Button>
+          </footer>
+        </form>
+      </Modal>
+
+      <Modal open={Boolean(duplicateTarget)} onClose={() => setDuplicateTarget(null)} title="Duplicate route">
+        <form onSubmit={handleDuplicateSubmit} className="flex flex-col gap-4">
+          <p className="text-body-sm text-light-on-surface-muted">
+            Copies Morning and Evening stops from <strong>{duplicateTarget?.name}</strong>.
+            The current database schema requires a bus on each route, so select a bus below.
+          </p>
+          <Input
+            label="New route name"
+            value={duplicateName}
+            onChange={(e) => setDuplicateName(e.target.value)}
+            placeholder="R-02 Express (Copy)"
+          />
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="dup-route-bus" className="font-label text-label-md text-light-on-surface">
+              Bus
+            </label>
+            <select
+              id="dup-route-bus"
+              value={duplicateBusId}
+              onChange={(e) => setDuplicateBusId(e.target.value)}
+              className="px-4 py-2.5 rounded-lg bg-light-surface border border-light-outline-variant text-body-md"
+            >
+              <option value="">Select a bus...</option>
+              {buses.map((b) => (
+                <option key={b.id} value={String(b.id)}>
+                  {b.busNumber} ({b.registrationNumber})
+                </option>
+              ))}
+            </select>
+          </div>
+          {duplicateError ? (
+            <p role="alert" className="text-body-sm text-error">
+              {duplicateError}
+            </p>
+          ) : null}
+          <footer className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setDuplicateTarget(null)} disabled={duplicateSubmitting}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" loading={duplicateSubmitting}>
+              {duplicateSubmitting ? 'Duplicating...' : 'Duplicate route'}
             </Button>
           </footer>
         </form>
