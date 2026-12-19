@@ -27,7 +27,7 @@ docker run -d --name "$CONTAINER_NAME" \
 
 echo "2) Waiting for Postgres readiness..."
 for _ in $(seq 1 30); do
-  if docker exec "$CONTAINER_NAME" pg_isready -U "$DB_USER" -d "$SRC_DB" >/dev/null 2>&1; then
+  if docker exec "$CONTAINER_NAME" psql -U "$DB_USER" -d "$SRC_DB" -c "SELECT 1" >/dev/null 2>&1; then
     break
   fi
   sleep 1
