@@ -209,12 +209,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Run gitleaks on current tree
-        uses: gitleaks/gitleaks-action@v2
-        env:
-          GITLEAKS_ENABLE_SUMMARY: 'true'
-          GITLEAKS_NO_GIT: 'true'
-        with:
-          args: detect --no-git --source . --redact --exit-code 1
+        run: |
+          curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.24.3/gitleaks_8.24.3_linux_x64.tar.gz | tar -xz -C /tmp gitleaks
+          /tmp/gitleaks detect --no-git --source . --redact --exit-code 1
 
   dependency-audit:
     runs-on: ubuntu-latest
@@ -230,7 +227,7 @@ jobs:
             (cd "$dir" && npm audit --omit=dev --audit-level=high)
           done
       - name: Scan Backend Maven dependencies with Trivy (high/critical)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           scan-ref: Backend
