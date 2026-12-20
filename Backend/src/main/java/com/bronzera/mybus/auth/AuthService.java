@@ -287,7 +287,6 @@ public class AuthService {
                 student.getId(),
                 student.getRegNo(),
                 student.getName(),
-                student.getAddress(),
                 student.getCollege().getEmailDomain()
         );
     }
@@ -553,6 +552,6 @@ public class AuthService {
 
     public record DriverLoginResponse(String token, Long driverId, String name, boolean mustChangePassword) {}
     public record AdminLoginResponse(String token, Long adminId, String role, Long collegeId) {}
-    public record StudentPreviewResponse(String lookupToken, Long studentId, String regNo, String name, String address, String emailDomain) {}
+    public record StudentPreviewResponse(String lookupToken, Long studentId, String regNo, String name, String emailDomain) {}
     public record StudentLoginResponse(String token, Long studentId, String name, String email) {}
 }
