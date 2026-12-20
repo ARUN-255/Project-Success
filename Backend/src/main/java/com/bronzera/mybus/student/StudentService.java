@@ -136,7 +136,10 @@ public class StudentService{
         student.setCollegeEmail(null);
         student.setFailedDobAttempts(0);
         student.setLockedUntil(null);
-        return StudentResponse.from(studentRepository.save(student));
+        int newVer = student.bumpTokenVersion();
+        Student saved = studentRepository.save(student);
+        tokenVersionService.updateCache("STUDENT", saved.getId(), newVer);
+        return StudentResponse.from(saved);
     }
 
 
