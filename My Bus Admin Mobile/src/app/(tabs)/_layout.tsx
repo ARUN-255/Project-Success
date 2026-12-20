@@ -1,5 +1,6 @@
 import { Tabs } from "expo-router";
 import { Text } from "react-native";
+import { useAdminPushNotifications } from "@/push/useAdminPushNotifications";
 import { colors } from "@/theme";
 
 function TabIcon({ label, focused }: { label: string; focused: boolean }) {
@@ -9,6 +10,7 @@ function TabIcon({ label, focused }: { label: string; focused: boolean }) {
 }
 
 export default function TabsLayout() {
+  useAdminPushNotifications();
   return (
     <Tabs
       screenOptions={{

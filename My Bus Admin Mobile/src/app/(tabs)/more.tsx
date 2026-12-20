@@ -10,6 +10,7 @@ import {
 import { ApiError } from "@/api/client";
 import { ScreenShell, SegmentedTabs, StatusPill } from "@/components/ScreenShell";
 import { colors, spacing } from "@/theme";
+import { unregisterAdminTokenBeforeLogout } from "@/push/pushService";
 import { clearSession, getAdminSession, type AdminSession } from "@/utils/session";
 
 export default function MoreScreen() {
@@ -83,6 +84,7 @@ export default function MoreScreen() {
   }
 
   async function handleSignOut() {
+    await unregisterAdminTokenBeforeLogout();
     await clearSession();
     router.replace("/");
   }

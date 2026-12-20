@@ -15,7 +15,8 @@ public class LoginRateLimiter {
 
     public enum Scope {
         LOGIN("login"),
-        OTP("otp");
+        OTP("otp"),
+        REQUEST_ACCESS("request_access");
 
         private final String keyPart;
 
@@ -103,6 +104,34 @@ public class LoginRateLimiter {
     private String ipKey(Scope scope, String clientIp, long bucket) {
         String cleanIp = (clientIp == null || clientIp.isBlank()) ? "unknown" : clientIp.trim();
         return "auth:rl:" + scope.keyPart + ":ip:" + cleanIp + ":" + bucket;
+    }
+
+    public void checkAndRecordRequestAccess(String clientIp, String email) {
+        long hourWindow = 3600L;
+        long bucket = (clock.millis() / 1000L) / hourWindow;
+        String ipKey = ipKey(Scope.REQUEST_ACCESS, clientIp, bucket);
+        String emailKey = idKey(Scope.REQUEST_ACCESS, email, bucket);
+        try {
+            if (isLimitReached(ipKey, 10) || isLimitReached(emailKey, 5)) {
+                long remaining = hourWindow - ((clock.millis() / 1000L) % hourWindow);
+                throw new RateLimitExceededException(Math.max(1, remaining));
+            }
+            incrementKeyWithWindow(ipKey, hourWindow);
+            if (emailKey != null) {
+                incrementKeyWithWindow(emailKey, hourWindow);
+            }
+        } catch (RateLimitExceededException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("Redis unavailable during request-access rate-limit check: {}", e.getMessage());
+        }
+    }
+
+    private void incrementKeyWithWindow(String key, long seconds) {
+        Long count = redisTemplate.opsForValue().increment(key);
+        if (count != null && count == 1L) {
+            redisTemplate.expire(key, Duration.ofSeconds(seconds));
+        }
     }
 
     private String idKey(Scope scope, String identifier, long bucket) {

@@ -1,5 +1,7 @@
 package com.bronzera.mybus.owner;
 
+import com.bronzera.mybus.auth.LoginRateLimiter;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -15,15 +17,22 @@ import org.springframework.web.bind.annotation.RestController;
 public class OwnerAccessRequestPublicController {
 
     private final OwnerPortalService ownerPortalService;
+    private final LoginRateLimiter rateLimiter;
 
-    public OwnerAccessRequestPublicController(OwnerPortalService ownerPortalService) {
+    public OwnerAccessRequestPublicController(
+            OwnerPortalService ownerPortalService,
+            LoginRateLimiter rateLimiter
+    ) {
         this.ownerPortalService = ownerPortalService;
+        this.rateLimiter = rateLimiter;
     }
 
     @PostMapping("/api/v1/auth/admin/request-access")
     public ResponseEntity<OwnerPortalService.AccessRequestResponse> requestAccess(
+            HttpServletRequest servletRequest,
             @Valid @RequestBody SubmitAccessRequestBody body
     ) {
+        rateLimiter.checkAndRecordRequestAccess(servletRequest.getRemoteAddr(), body.email());
         OwnerPortalService.AccessRequestResponse created = ownerPortalService.submitAccessRequest(
                 body.collegeId(),
                 body.email(),
