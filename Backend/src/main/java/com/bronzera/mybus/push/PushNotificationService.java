@@ -656,6 +656,7 @@ public class PushNotificationService {
                 }
             });
         } catch (RejectedExecutionException e) {
+            meterRegistry.counter("mybus.push.failed", "reason", "queue_full").increment();
             log.warn("Push notification queue full; dropping notification task");
         }
     }

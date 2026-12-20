@@ -50,8 +50,9 @@ public class ScheduleController {
         @RequestParam(required = false) Long collegeId,
         @Valid @RequestBody BulkUpsertSchedulesRequest request
     ) {
-        ScheduleService.BulkScheduleResult result = scheduleService.bulkUpsertAcrossRoutes(request.routeIds(), collegeId, request.days(), user);
-        auditLogService.record(user.id(), "SCHEDULE_BULK_UPSERTED", "SCHEDULE", null, user.resolveCollege(collegeId), "Bulk upserted " + result.totalUpserts() + " schedule row(s) across " + result.routesWritten() + " route(s)");
+        Long targetCollegeId = user.resolveCollege(collegeId);
+        ScheduleService.BulkScheduleResult result = scheduleService.bulkUpsertAcrossRoutes(request.routeIds(), targetCollegeId, request.days(), user);
+        auditLogService.record(user.id(), "SCHEDULE_BULK_UPSERTED", "SCHEDULE", null, targetCollegeId, "Bulk upserted " + result.totalUpserts() + " schedule row(s) across " + result.routesWritten() + " route(s)");
         return result;
     }
 

@@ -85,7 +85,7 @@ public class AuthController {
             @Valid @RequestBody StudentLookupRequest request,
             HttpServletRequest httpRequest
     ) {
-        return limitFailures(httpRequest, request.regNo(),
+        return limitFailures(httpRequest, request.collegeId() + ":" + request.regNo(),
                 () -> authService.studentLookup(request.collegeId(), request.regNo(), request.dob()));
     }
 
