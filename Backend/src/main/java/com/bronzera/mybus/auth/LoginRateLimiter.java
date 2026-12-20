@@ -4,10 +4,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
-import java.time.Duration;
+import java.util.Collections;
 import java.util.Locale;
 
 @Component
@@ -26,6 +29,14 @@ public class LoginRateLimiter {
     }
 
     private static final Logger log = LoggerFactory.getLogger(LoginRateLimiter.class);
+
+    // Atomic INCR + conditional EXPIRE in a single Redis round trip.
+    private static final DefaultRedisScript<Long> ATOMIC_INCR_WITH_EXPIRE = new DefaultRedisScript<>(
+            "local c = redis.call('INCR', KEYS[1]) "
+                    + "if c == 1 then redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1])) end "
+                    + "return c",
+            Long.class
+    );
 
     private final StringRedisTemplate redisTemplate;
     private final Clock clock;
@@ -56,31 +67,78 @@ public class LoginRateLimiter {
         try {
             if (isLimitReached(ipKey(scope, clientIp, bucket), ipLimit)
                     || isLimitReached(idKey(scope, identifier, bucket), maxIdentifierAttempts)) {
-                long remaining = windowSeconds - ((clock.millis() / 1000L) % windowSeconds);
-                throw new RateLimitExceededException(Math.max(1, remaining));
+                throw new RateLimitExceededException(remainingSeconds(windowSeconds));
             }
         } catch (RateLimitExceededException e) {
             throw e;
         } catch (Exception e) {
-            log.warn("Redis unavailable during login rate-limit check: {}", e.getMessage());
+            log.warn("Redis unavailable during rate-limit check (failing closed): {}", e.getMessage());
+            throw failClosed();
         }
     }
 
     public void recordAttempt(Scope scope, String clientIp, String identifier) {
         long bucket = currentBucket();
         try {
-            incrementKey(ipKey(scope, clientIp, bucket));
+            atomicIncrement(ipKey(scope, clientIp, bucket), windowSeconds);
             String idKey = idKey(scope, identifier, bucket);
             if (idKey != null) {
-                incrementKey(idKey);
+                atomicIncrement(idKey, windowSeconds);
             }
         } catch (Exception e) {
-            log.warn("Redis unavailable during login rate-limit update: {}", e.getMessage());
+            log.warn("Redis unavailable during rate-limit update (failing closed): {}", e.getMessage());
+            throw failClosed();
+        }
+    }
+
+    /**
+     * Atomically increments IP and identifier counters and rejects if either exceeds its limit.
+     */
+    public void checkAndRecord(Scope scope, String clientIp, String identifier) {
+        long bucket = currentBucket();
+        int ipLimit = scope == Scope.OTP ? maxIpOtpAttempts : maxIpLoginAttempts;
+        try {
+            Long ipCount = atomicIncrement(ipKey(scope, clientIp, bucket), windowSeconds);
+            String idKey = idKey(scope, identifier, bucket);
+            Long idCount = (idKey != null) ? atomicIncrement(idKey, windowSeconds) : null;
+            if ((ipCount != null && ipCount > ipLimit)
+                    || (idCount != null && idCount > maxIdentifierAttempts)) {
+                throw new RateLimitExceededException(remainingSeconds(windowSeconds));
+            }
+        } catch (RateLimitExceededException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("Redis unavailable during atomic rate-limit check (failing closed): {}", e.getMessage());
+            throw failClosed();
+        }
+    }
+
+    public void checkAndRecordRequestAccess(String clientIp, String email) {
+        long hourWindow = 3600L;
+        long bucket = (clock.millis() / 1000L) / hourWindow;
+        String ipKey = ipKey(Scope.REQUEST_ACCESS, clientIp, bucket);
+        String emailKey = idKey(Scope.REQUEST_ACCESS, email, bucket);
+        try {
+            Long ipCount = atomicIncrement(ipKey, hourWindow);
+            Long emailCount = (emailKey != null) ? atomicIncrement(emailKey, hourWindow) : null;
+            if ((ipCount != null && ipCount > 10L)
+                    || (emailCount != null && emailCount > 5L)) {
+                throw new RateLimitExceededException(remainingSeconds(hourWindow));
+            }
+        } catch (RateLimitExceededException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("Redis unavailable during request-access rate-limit check (failing closed): {}", e.getMessage());
+            throw failClosed();
         }
     }
 
     private long currentBucket() {
         return (clock.millis() / 1000L) / windowSeconds;
+    }
+
+    private long remainingSeconds(long window) {
+        return Math.max(1, window - ((clock.millis() / 1000L) % window));
     }
 
     private boolean isLimitReached(String key, int limit) {
@@ -94,44 +152,24 @@ public class LoginRateLimiter {
         return Long.parseLong(val) >= limit;
     }
 
-    private void incrementKey(String key) {
-        Long count = redisTemplate.opsForValue().increment(key);
-        if (count != null && count == 1L) {
-            redisTemplate.expire(key, Duration.ofSeconds(windowSeconds));
-        }
+    private Long atomicIncrement(String key, long seconds) {
+        return redisTemplate.execute(
+                ATOMIC_INCR_WITH_EXPIRE,
+                Collections.singletonList(key),
+                String.valueOf(seconds)
+        );
+    }
+
+    private ResponseStatusException failClosed() {
+        return new ResponseStatusException(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "Service temporarily unavailable. Try again shortly"
+        );
     }
 
     private String ipKey(Scope scope, String clientIp, long bucket) {
         String cleanIp = (clientIp == null || clientIp.isBlank()) ? "unknown" : clientIp.trim();
         return "auth:rl:" + scope.keyPart + ":ip:" + cleanIp + ":" + bucket;
-    }
-
-    public void checkAndRecordRequestAccess(String clientIp, String email) {
-        long hourWindow = 3600L;
-        long bucket = (clock.millis() / 1000L) / hourWindow;
-        String ipKey = ipKey(Scope.REQUEST_ACCESS, clientIp, bucket);
-        String emailKey = idKey(Scope.REQUEST_ACCESS, email, bucket);
-        try {
-            if (isLimitReached(ipKey, 10) || isLimitReached(emailKey, 5)) {
-                long remaining = hourWindow - ((clock.millis() / 1000L) % hourWindow);
-                throw new RateLimitExceededException(Math.max(1, remaining));
-            }
-            incrementKeyWithWindow(ipKey, hourWindow);
-            if (emailKey != null) {
-                incrementKeyWithWindow(emailKey, hourWindow);
-            }
-        } catch (RateLimitExceededException e) {
-            throw e;
-        } catch (Exception e) {
-            log.warn("Redis unavailable during request-access rate-limit check: {}", e.getMessage());
-        }
-    }
-
-    private void incrementKeyWithWindow(String key, long seconds) {
-        Long count = redisTemplate.opsForValue().increment(key);
-        if (count != null && count == 1L) {
-            redisTemplate.expire(key, Duration.ofSeconds(seconds));
-        }
     }
 
     private String idKey(Scope scope, String identifier, long bucket) {
