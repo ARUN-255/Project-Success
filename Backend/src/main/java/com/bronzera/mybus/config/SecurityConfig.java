@@ -57,6 +57,7 @@ public class SecurityConfig {
                                     "/api/v1/auth/driver/verify-otp",
                                     "/api/v1/auth/driver/google",
                                     "/api/v1/auth/admin/login",
+                                    "/api/v1/auth/admin/request-access",
                                     "/api/v1/auth/student/lookup",
                                     "/api/v1/auth/student/send-otp",
                                     "/api/v1/auth/student/verify-otp",
@@ -65,6 +66,8 @@ public class SecurityConfig {
                                     .hasAnyRole("DRIVER", "DRIVER_PENDING")
                             .requestMatchers(HttpMethod.GET, "/api/v1/colleges/**").permitAll()
                             .requestMatchers(HttpMethod.POST, "/api/v1/colleges/**").hasRole("OWNER")
+                            .requestMatchers(HttpMethod.PATCH, "/api/v1/colleges/**").hasRole("OWNER")
+                            .requestMatchers("/api/v1/owner/**").hasRole("OWNER")
                             .requestMatchers(HttpMethod.POST, "/api/v1/admins/*/request-owner-access")
                                     .hasAnyRole("ADMIN", "OWNER")
                             .requestMatchers(HttpMethod.POST, "/api/v1/admins/*/reset-password")

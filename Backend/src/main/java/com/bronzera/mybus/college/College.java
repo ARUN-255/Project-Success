@@ -17,6 +17,12 @@ public class College {
     @Column(name = "email_domain", nullable = false, length = 120)
     private String emailDomain;
 
+    @Column(nullable = false, length = 64)
+    private String timezone = "Asia/Kolkata";
+
+    @Column(nullable = false)
+    private boolean active = true;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt = OffsetDateTime.now();
 
@@ -38,6 +44,22 @@ public class College {
 
     public void setEmailDomain(String emailDomain){
         this.emailDomain = emailDomain;
+    }
+
+    public String getTimezone(){
+        return timezone;
+    }
+
+    public void setTimezone(String timezone){
+        this.timezone = timezone;
+    }
+
+    public boolean isActive(){
+        return active;
+    }
+
+    public void setActive(boolean active){
+        this.active = active;
     }
 
     public OffsetDateTime getCreatedAt(){
