@@ -131,7 +131,28 @@ class PushNotificationIntegrationTest extends IntegrationTestBase {
                 assertThat(dt.getLanguage()).isEqualTo("en");
             });
 
-        // Move token to student2 and set Tamil language
+        // Student2 cannot silently hijack student1's registered token (409)
+        mockMvc.perform(put("/api/v1/me/device-token")
+                .header("Authorization", "Bearer " + student2Jwt)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"tok-shared\",\"platform\":\"ANDROID\",\"appVersion\":\"1.0.1\",\"language\":\"ta\"}"))
+            .andExpect(status().isConflict());
+
+        assertThat(deviceTokenRepository.findByToken("tok-shared"))
+            .isPresent()
+            .get()
+            .satisfies(dt -> {
+                assertThat(dt.getStudent().getId()).isEqualTo(student1Id);
+                assertThat(dt.getLanguage()).isEqualTo("en");
+            });
+
+        // Student1 logs out and deletes the token, then student2 can register it
+        mockMvc.perform(delete("/api/v1/me/device-token")
+                .header("Authorization", "Bearer " + student1Jwt)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"tok-shared\"}"))
+            .andExpect(status().isNoContent());
+
         mockMvc.perform(put("/api/v1/me/device-token")
                 .header("Authorization", "Bearer " + student2Jwt)
                 .contentType(MediaType.APPLICATION_JSON)

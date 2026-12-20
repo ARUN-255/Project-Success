@@ -148,6 +148,9 @@ public class PushNotificationService {
         String trimmedToken = token.trim();
         String normalizedLanguage = normalizeLanguage(language);
         DeviceToken entity = deviceTokenRepository.findByToken(trimmedToken).orElseGet(DeviceToken::new);
+        if (entity.getStudent() != null && !entity.getStudent().getId().equals(studentId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Device token is already registered to another student");
+        }
         entity.setStudent(student);
         entity.setToken(trimmedToken);
         entity.setPlatform(platform);
@@ -445,6 +448,9 @@ public class PushNotificationService {
         String trimmedToken = token.trim();
         String normalizedLanguage = normalizeLanguage(language);
         AdminDeviceToken entity = adminDeviceTokenRepository.findByToken(trimmedToken).orElseGet(AdminDeviceToken::new);
+        if (entity.getAdmin() != null && !entity.getAdmin().getId().equals(adminId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Device token is already registered to another admin");
+        }
         entity.setAdmin(admin);
         entity.setToken(trimmedToken);
         entity.setPlatform(platform);
