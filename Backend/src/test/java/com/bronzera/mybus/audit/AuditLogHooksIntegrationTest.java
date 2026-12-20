@@ -101,12 +101,13 @@ class AuditLogHooksIntegrationTest extends IntegrationTestBase {
                 .andExpect(status().isOk());
         assertThat(countAction("ROUTE_UPDATED")).isEqualTo(1);
 
+        Long stop2Id = testData.createStop(collegeId, "Central Depot", 13.0900, 80.2800);
         mockMvc.perform(put("/api/v1/routes/" + routeId + "/stops")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"tripType":"MORNING","stops":[{"stopId":%d,"time":"07:45"}]}
-                                """.formatted(stopId)))
+                                {"tripType":"MORNING","stops":[{"stopId":%d,"time":"07:45"},{"stopId":%d,"time":"08:15"}]}
+                                """.formatted(stopId, stop2Id)))
                 .andExpect(status().isOk());
         assertThat(countAction("ROUTE_STOPS_REPLACED")).isEqualTo(1);
     }
