@@ -62,9 +62,9 @@ export function Privacy() {
               <section className="space-y-2">
                 <h2 className="font-heading text-base font-bold">5. தொடர்புக்கு</h2>
                 <p>
-                  நிறுவனம்: <strong>[COMPANY_NAME]</strong><br />
-                  முகவரி: <strong>[COMPANY_ADDRESS]</strong><br />
-                  மின்னஞ்சல்: <strong>[SUPPORT_EMAIL]</strong>
+                  நிறுவனம்: <strong>Arun</strong><br />
+                  முகவரி: <strong>None</strong><br />
+                  மின்னஞ்சல்: <strong>arun2551a@gmail.com</strong>
                 </p>
               </section>
             </>
@@ -89,8 +89,7 @@ export function Privacy() {
               <section className="space-y-2">
                 <h2 className="font-heading text-base font-bold">3. How long we keep data</h2>
                 <p>
-                  Automated nightly retention jobs delete raw GPS location pings after <strong>30 days</strong>
-                  (excluding active trips) and stop-arrival records after <strong>120 days</strong>.
+                  Automated nightly retention jobs delete raw GPS location pings after <strong>30 days</strong>{' '}(excluding active trips) and stop-arrival records after <strong>120 days</strong>.
                 </p>
               </section>
               <section className="space-y-2">
@@ -104,9 +103,9 @@ export function Privacy() {
               <section className="space-y-2">
                 <h2 className="font-heading text-base font-bold">5. Contact</h2>
                 <p>
-                  Company: <strong>[COMPANY_NAME]</strong><br />
-                  Address: <strong>[COMPANY_ADDRESS]</strong><br />
-                  Support email: <strong>[SUPPORT_EMAIL]</strong>
+                  Company: <strong>Arun</strong><br />
+                  Address: <strong>None</strong><br />
+                  Support email: <strong>arun2551a@gmail.com</strong>
                 </p>
               </section>
             </>

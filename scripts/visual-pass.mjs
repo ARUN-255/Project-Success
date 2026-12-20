@@ -46,6 +46,11 @@ const TARGETS = [
     baseUrl: process.env.WEB_URL || 'http://localhost:5174',
     routes: ['/login', '/privacy', '/terms', '/home'],
   },
+  {
+    app: 'owner',
+    baseUrl: process.env.OWNER_URL || 'http://localhost:5175',
+    routes: ['/'],
+  },
 ]
 
 const browser = await chromium.launch()
@@ -57,6 +62,9 @@ try {
           viewport: { width: vp.width, height: vp.height },
           locale: locale === 'ta' ? 'ta-IN' : 'en-IN',
         })
+        await context.addInitScript((lang) => {
+          try { window.localStorage.setItem('my_college_bus_web_lang', lang) } catch {}
+        }, locale)
         const page = await context.newPage()
         for (const route of target.routes) {
           const slug = route.replace(/^\//, '').replace(/[^a-z0-9]+/gi, '-') || 'root'
