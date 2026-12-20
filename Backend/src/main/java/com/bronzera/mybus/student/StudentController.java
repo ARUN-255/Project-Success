@@ -111,6 +111,16 @@ public class StudentController {
         return updated;
     }
 
+    @PostMapping("/{id}/admin-link-email")
+    public StudentService.StudentResponse adminLinkEmail(
+        @PathVariable Long id,
+        @Valid @RequestBody AdminLinkEmailRequest request,
+        @AuthenticationPrincipal AuthUser user
+    ) {
+        studentService.assertStudentCollege(id, user);
+        return studentService.adminLinkEmail(id, request.collegeEmail());
+    }
+
     @PatchMapping("/{id}/share-location")
     public StudentService.StudentResponse setShareLocation(
         @PathVariable Long id,
@@ -149,6 +159,10 @@ public class StudentController {
         @NotNull String tripType
     ) {}
 
+    public record AdminLinkEmailRequest(
+        @NotBlank @Email @Size(max = 200) String collegeEmail
+    ) {}
+
     public record CreateStudentRequest(
         Long collegeId,
         @NotBlank @Size(max = 50) String regNo,
@@ -157,7 +171,7 @@ public class StudentController {
         @NotBlank @Size(max = 100) String department,
         @Min(1) @Max(4) int year,
         @NotNull LocalDate dob,
-        @Email @Size(max = 200) String collegeEmail
+        @NotBlank @Email @Size(max = 200) String collegeEmail
     ) {}
 
     @GetMapping("/export")

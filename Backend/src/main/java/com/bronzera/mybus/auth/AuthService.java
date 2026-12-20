@@ -303,7 +303,10 @@ public class AuthService {
 
         enforceStudentVerifyRateLimit(studentId);
         String cleanEmail = email.trim().toLowerCase();
-        if (student.getCollegeEmail() != null && !student.getCollegeEmail().equalsIgnoreCase(cleanEmail)) {
+        if (student.getCollegeEmail() == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "No official email is linked to your account. Please contact your college administrator to link your college email.");
+        }
+        if (!student.getCollegeEmail().equalsIgnoreCase(cleanEmail)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Student already verified with a different email");
         }
 
@@ -334,7 +337,10 @@ public class AuthService {
 
         enforceStudentVerifyRateLimit(studentId);
         String cleanEmail = email.trim().toLowerCase();
-        if (student.getCollegeEmail() != null && !student.getCollegeEmail().equalsIgnoreCase(cleanEmail)) {
+        if (student.getCollegeEmail() == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "No official email is linked to your account. Please contact your college administrator to link your college email.");
+        }
+        if (!student.getCollegeEmail().equalsIgnoreCase(cleanEmail)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Student already verified with a different email");
         }
 
@@ -369,7 +375,7 @@ public class AuthService {
 
         enforceStudentVerifyRateLimit(studentId);
         if (student.getCollegeEmail() == null) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Official email not on file. Please verify via email OTP first to link your college email.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "No official email is linked to your account. Please contact your college administrator to link your college email.");
         }
 
         GoogleTokenVerifier.GoogleTokenInfo info = googleTokenVerifier.verify(idToken);

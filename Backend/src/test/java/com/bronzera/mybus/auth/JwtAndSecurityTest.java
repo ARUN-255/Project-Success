@@ -135,6 +135,7 @@ class JwtAndSecurityTest extends IntegrationTestBase {
     void auth_studentGoogleLoginRejectsNonCollegeDomain() throws Exception {
         Long collegeId = testData.createCollege("Test College", "college.edu");
         Long studentId = testData.createStudent(collegeId, "REG100", true);
+        jdbcTemplate.update("UPDATE student SET college_email = ? WHERE id = ?", "reg100@college.edu", studentId);
         String lookupToken = jwtService.generateLookupToken(studentId);
 
         when(googleTokenVerifier.verify("personal-gmail-token"))

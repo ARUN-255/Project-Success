@@ -68,32 +68,33 @@ class StudentAccountClaimingSecurityTest extends IntegrationTestBase {
     }
 
     @Test
-    void unboundStudentRejectsGoogleAndBlocksSecondBindingAttempt() {
-        Long collegeId = testData.createCollege("Unbound College", "unbound.edu");
-        Long studentId = testData.createStudent(collegeId, "REG-UNB-1", false);
+    void legacyUnboundStudentCannotSelfBindViaOtpOrGoogle() {
+        Long collegeId = testData.createCollege("Legacy College", "legacy.edu");
+        Long studentId = testData.createStudent(collegeId, "REG-LEG-NULL", false);
 
         String lookupToken = jwtService.generateLookupToken(studentId);
+        insertOtp("any@legacy.edu", "111111");
+
+        ResponseStatusException sendEx = assertThrows(ResponseStatusException.class,
+                () -> authService.sendStudentOtp(lookupToken, "any@legacy.edu"));
+        assertEquals(409, sendEx.getStatusCode().value());
+
+        ResponseStatusException otpEx = assertThrows(ResponseStatusException.class,
+                () -> authService.verifyStudentOtp(lookupToken, "any@legacy.edu", "111111"));
+        assertEquals(409, otpEx.getStatusCode().value());
 
         when(googleTokenVerifier.verify(anyString()))
-                .thenReturn(new GoogleTokenVerifier.GoogleTokenInfo("first@unbound.edu", "true", "test-aud"));
+                .thenReturn(new GoogleTokenVerifier.GoogleTokenInfo("any@legacy.edu", "true", "test-aud"));
         ResponseStatusException googleEx = assertThrows(ResponseStatusException.class,
                 () -> authService.verifyStudentGoogle(lookupToken, "fake-token"));
-        assertEquals(403, googleEx.getStatusCode().value());
-
-        insertOtp("first@unbound.edu", "111111");
-        AuthService.StudentLoginResponse firstLogin = authService.verifyStudentOtp(lookupToken, "first@unbound.edu", "111111");
-        assertEquals("first@unbound.edu", firstLogin.email());
-
-        insertOtp("second@unbound.edu", "222222");
-        ResponseStatusException secondEx = assertThrows(ResponseStatusException.class,
-                () -> authService.verifyStudentOtp(lookupToken, "second@unbound.edu", "222222"));
-        assertEquals(409, secondEx.getStatusCode().value());
+        assertEquals(409, googleEx.getStatusCode().value());
     }
 
     @Test
     void verificationAttemptsAreCappedPerStudentIdAcrossDifferentEmails() {
         Long collegeId = testData.createCollege("Cap College", "cap.edu");
         Long studentId = testData.createStudent(collegeId, "REG-CAP-1", false);
+        jdbc.update("UPDATE student SET college_email = ? WHERE id = ?", "cap@cap.edu", studentId);
         String lookupToken = jwtService.generateLookupToken(studentId);
 
         for (int i = 0; i < 10; i++) {
@@ -101,13 +102,12 @@ class StudentAccountClaimingSecurityTest extends IntegrationTestBase {
             insertOtp(email, "000000");
             ResponseStatusException ex = assertThrows(ResponseStatusException.class,
                     () -> authService.verifyStudentOtp(lookupToken, email, "999999"));
-            assertEquals(400, ex.getStatusCode().value());
+            assertEquals(409, ex.getStatusCode().value());
         }
 
-        String eleventhEmail = "guess10@cap.edu";
-        insertOtp(eleventhEmail, "123456");
+        insertOtp("cap@cap.edu", "123456");
         ResponseStatusException limitEx = assertThrows(ResponseStatusException.class,
-                () -> authService.verifyStudentOtp(lookupToken, eleventhEmail, "123456"));
+                () -> authService.verifyStudentOtp(lookupToken, "cap@cap.edu", "123456"));
         assertEquals(429, limitEx.getStatusCode().value());
     }
 }

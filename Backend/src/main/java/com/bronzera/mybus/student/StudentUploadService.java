@@ -77,10 +77,12 @@ public class StudentUploadService {
             }
             try (CSVParser parser = format.parse(reader)) {
                 Map<String, Integer> headers = parser.getHeaderMap();
+                boolean hasEmailCol = headers != null && (headers.containsKey("official_email") || headers.containsKey("college_email"));
                 if (headers == null || !headers.containsKey("reg_no") || !headers.containsKey("name")
-                        || !headers.containsKey("department") || !headers.containsKey("year") || !headers.containsKey("dob")) {
+                        || !headers.containsKey("department") || !headers.containsKey("year") || !headers.containsKey("dob")
+                        || !hasEmailCol) {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                            "CSV header must include reg_no, name, address, department, year, dob");
+                            "CSV header must include reg_no, name, address, department, year, dob, official_email");
                 }
 
                 for (CSVRecord record : parser) {
@@ -131,15 +133,17 @@ public class StudentUploadService {
                         continue;
                     }
 
-                    if (officialEmail != null) {
-                        if (!officialEmail.endsWith(emailDomain)) {
-                            errors.add("Row " + rowNum + ": official_email must end with " + emailDomain);
-                            continue;
-                        }
-                        if (!seenEmails.add(officialEmail)) {
-                            errors.add("Row " + rowNum + ": duplicate official_email in CSV (" + officialEmail + ")");
-                            continue;
-                        }
+                    if (officialEmail == null) {
+                        errors.add("Row " + rowNum + ": official_email is required");
+                        continue;
+                    }
+                    if (!officialEmail.endsWith(emailDomain)) {
+                        errors.add("Row " + rowNum + ": official_email must end with " + emailDomain);
+                        continue;
+                    }
+                    if (!seenEmails.add(officialEmail)) {
+                        errors.add("Row " + rowNum + ": duplicate official_email in CSV (" + officialEmail + ")");
+                        continue;
                     }
 
                     validRows.add(new StudentRow(regNo, name, address, department, year, dob, officialEmail));

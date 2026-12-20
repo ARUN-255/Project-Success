@@ -96,16 +96,16 @@ public class StudentService{
 
         College college = collegeRepository.findById(collegeId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "College not found"));
 
-        String normalizedEmail = null;
-        if(collegeEmail != null && !collegeEmail.isBlank()){
-            normalizedEmail = collegeEmail.trim().toLowerCase();
-            String domain = "@" + college.getEmailDomain().toLowerCase();
-            if(!normalizedEmail.endsWith(domain)){
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Official email must belong to @" + college.getEmailDomain());
-            }
-            if(studentRepository.existsByCollegeEmailIgnoreCase(normalizedEmail)){
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already linked to another student");
-            }
+        if(collegeEmail == null || collegeEmail.isBlank()){
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "collegeEmail is required");
+        }
+        String normalizedEmail = collegeEmail.trim().toLowerCase();
+        String domain = "@" + college.getEmailDomain().toLowerCase();
+        if(!normalizedEmail.endsWith(domain)){
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Official email must belong to @" + college.getEmailDomain());
+        }
+        if(studentRepository.existsByCollegeEmailIgnoreCase(normalizedEmail)){
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already linked to another student");
         }
 
         Student student = new Student();
@@ -178,6 +178,27 @@ public class StudentService{
         int newVer = student.bumpTokenVersion();
         studentRepository.save(student);
         tokenVersionService.updateCache("STUDENT", studentId, newVer);
+    }
+
+    @Transactional
+    public StudentResponse adminLinkEmail(Long id, String collegeEmail) {
+        if (collegeEmail == null || collegeEmail.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "collegeEmail is required");
+        }
+        Student student = studentRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
+        String cleanEmail = collegeEmail.trim().toLowerCase();
+        String domain = "@" + student.getCollege().getEmailDomain().toLowerCase();
+        if (!cleanEmail.endsWith(domain)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Official email must belong to @" + student.getCollege().getEmailDomain());
+        }
+        studentRepository.findByCollegeEmailIgnoreCase(cleanEmail).ifPresent(existing -> {
+            if (!existing.getId().equals(student.getId())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already linked to another student");
+            }
+        });
+        student.setCollegeEmail(cleanEmail);
+        return StudentResponse.from(studentRepository.save(student));
     }
 
     @Transactional

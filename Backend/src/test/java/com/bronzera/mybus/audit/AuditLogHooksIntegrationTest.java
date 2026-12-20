@@ -34,7 +34,7 @@ class AuditLogHooksIntegrationTest extends IntegrationTestBase {
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"regNo":"AUD001","name":"Test Student","address":"Hostel","department":"CSE","year":2,"dob":"2004-05-10"}
+                                {"regNo":"AUD001","name":"Test Student","address":"Hostel","department":"CSE","year":2,"dob":"2004-05-10","collegeEmail":"audit.student@audit.edu"}
                                 """))
                 .andExpect(status().isCreated());
         assertThat(countAction("STUDENT_CREATED")).isEqualTo(1);
