@@ -4,6 +4,7 @@ import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import Input from '../components/ui/Input'
 import { useAuth } from '../context/authContextValue'
+import { getApiBaseUrl } from '../services/api'
 
 export default function LoginPage() {
   const { isAuthenticated, login, sessionNotice, clearSessionNotice } = useAuth()
@@ -15,6 +16,10 @@ export default function LoginPage() {
   const [fieldErrors, setFieldErrors] = useState({})
   const [submitError, setSubmitError] = useState(null)
   const [submitting, setSubmitting] = useState(false)
+  const [mode, setMode] = useState('login')
+  const [inviteCode, setInviteCode] = useState('')
+  const [fullName, setFullName] = useState('')
+  const [requestNotice, setRequestNotice] = useState(null)
 
   if (isAuthenticated) {
     return <Navigate to="/buses" replace />
@@ -56,6 +61,55 @@ export default function LoginPage() {
       navigate(destination, { replace: true })
     } catch (err) {
       setSubmitError(err?.message || 'Unable to sign in. Please try again.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleRequestAccess = async (event) => {
+    event.preventDefault()
+    clearSessionNotice()
+    setSubmitError(null)
+    setRequestNotice(null)
+
+    const code = inviteCode.trim().toUpperCase()
+    const trimmedName = fullName.trim()
+    const trimmedEmail = email.trim()
+    const errors = {}
+    if (code.length !== 6) errors.inviteCode = 'Enter the 6-character invite code.'
+    if (!trimmedName) errors.fullName = 'Full name is required.'
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      errors.email = 'Enter a valid email address.'
+    }
+    if (!password || password.length < 8) {
+      errors.password = 'Password must be at least 8 characters.'
+    }
+    setFieldErrors(errors)
+    if (Object.keys(errors).length > 0) return
+
+    setSubmitting(true)
+    try {
+      const response = await fetch(`${getApiBaseUrl()}/api/v1/auth/admin/request-access`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          inviteCode: code,
+          name: trimmedName,
+          email: trimmedEmail,
+          password,
+        }),
+      })
+      const data = await response.json().catch(() => null)
+      if (!response.ok) {
+        throw new Error(data?.message || `Request failed (${response.status})`)
+      }
+      setRequestNotice('Access request submitted. An owner will review and approve your account.')
+      setMode('login')
+      setInviteCode('')
+      setFullName('')
+      setPassword('')
+    } catch (err) {
+      setSubmitError(err?.message || 'Unable to submit access request.')
     } finally {
       setSubmitting(false)
     }
@@ -134,14 +188,81 @@ export default function LoginPage() {
             </div>
           ) : null}
 
+          {requestNotice ? (
+            <div
+              role="status"
+              className="p-4 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium"
+            >
+              {requestNotice}
+            </div>
+          ) : null}
+
+          <div role="tablist" aria-label="Account access mode" className="flex gap-2 p-1 rounded-lg bg-light-surface border border-light-warm-border">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'login'}
+              onClick={() => { setMode('login'); setSubmitError(null); setFieldErrors({}) }}
+              className={`flex-1 py-2 text-sm font-semibold rounded-md transition ${
+                mode === 'login' ? 'bg-light-surface-card text-light-on-surface shadow-sm' : 'text-light-on-surface-muted'
+              }`}
+            >
+              Sign in
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'request'}
+              onClick={() => { setMode('request'); setSubmitError(null); setFieldErrors({}) }}
+              className={`flex-1 py-2 text-sm font-semibold rounded-md transition ${
+                mode === 'request' ? 'bg-light-surface-card text-light-on-surface shadow-sm' : 'text-light-on-surface-muted'
+              }`}
+            >
+              Request access
+            </button>
+          </div>
+
           <header className="flex flex-col gap-1.5">
-            <h2 className="font-headline text-headline-lg text-light-on-surface">Welcome back</h2>
+            <h2 className="font-headline text-headline-lg text-light-on-surface">
+              {mode === 'login' ? 'Welcome back' : 'Request admin access'}
+            </h2>
             <p className="font-body text-body-md text-light-on-surface-muted">
-              Sign in with your college transport office admin account.
+              {mode === 'login'
+                ? 'Sign in with your college transport office admin account.'
+                : 'Enter the 6-character invite code provided by the platform owner.'}
             </p>
           </header>
 
-          <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+          <form onSubmit={mode === 'login' ? handleSubmit : handleRequestAccess} noValidate className="flex flex-col gap-4">
+            {mode === 'request' ? (
+              <>
+                <Input
+                  label="6-character invite code"
+                  name="inviteCode"
+                  type="text"
+                  maxLength={6}
+                  placeholder="ABC123"
+                  value={inviteCode}
+                  onChange={(e) => {
+                    setInviteCode(e.target.value.toUpperCase())
+                    if (fieldErrors.inviteCode) setFieldErrors((prev) => ({ ...prev, inviteCode: undefined }))
+                  }}
+                  error={fieldErrors.inviteCode}
+                />
+                <Input
+                  label="Full name"
+                  name="fullName"
+                  type="text"
+                  placeholder="Your full name"
+                  value={fullName}
+                  onChange={(e) => {
+                    setFullName(e.target.value)
+                    if (fieldErrors.fullName) setFieldErrors((prev) => ({ ...prev, fullName: undefined }))
+                  }}
+                  error={fieldErrors.fullName}
+                />
+              </>
+            ) : null}
             <Input
               label="Admin email"
               name="email"
@@ -171,7 +292,9 @@ export default function LoginPage() {
             />
 
             <Button type="submit" size="lg" loading={submitting} className="w-full mt-2">
-              {submitting ? 'Signing in...' : 'Sign in'}
+              {mode === 'login'
+                ? (submitting ? 'Signing in...' : 'Sign in')
+                : (submitting ? 'Submitting...' : 'Submit access request')}
             </Button>
           </form>
 
