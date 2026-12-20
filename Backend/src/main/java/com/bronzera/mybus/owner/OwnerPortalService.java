@@ -152,8 +152,15 @@ public class OwnerPortalService {
         College college = collegeRepository.findById(collegeId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "College not found"));
 
-        codeRow.setUsedAt(now);
-        inviteCodeRepository.save(codeRow);
+        int consumed = jdbcTemplate.update(
+                "UPDATE owner_invite_code SET used_at = ? WHERE code = ? AND used_at IS NULL AND expires_at >= ?",
+                java.sql.Timestamp.from(now.toInstant()),
+                cleanCode,
+                java.sql.Timestamp.from(now.toInstant())
+        );
+        if (consumed != 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invite code has already been used");
+        }
 
         AdminAccessRequest req = new AdminAccessRequest();
         req.setCollege(college);
