@@ -1,5 +1,7 @@
 package com.bronzera.mybus.push;
 
+import com.bronzera.mybus.admin.Admin;
+import com.bronzera.mybus.admin.AdminRepository;
 import com.bronzera.mybus.auth.RateLimitExceededException;
 import com.bronzera.mybus.location.LocationService;
 import com.bronzera.mybus.route.RouteStop;
@@ -50,6 +52,8 @@ public class PushNotificationService {
     public static final String TYPE_NOT_RUNNING = "not_running";
     public static final String TYPE_TEST = "test";
     public static final String TYPE_ANNOUNCEMENT = "announcement";
+    public static final String TYPE_ADMIN_NOT_RUNNING = "admin_not_running";
+    public static final String TYPE_ADMIN_REQUEST = "admin_request";
 
     public static final String DEFAULT_LANGUAGE = "en";
     public static final String LANG_TAMIL = "ta";
@@ -63,6 +67,8 @@ public class PushNotificationService {
     private static final int NEAR_STOP_LOOKAHEAD = 3;
 
     private final DeviceTokenRepository deviceTokenRepository;
+    private final AdminDeviceTokenRepository adminDeviceTokenRepository;
+    private final AdminRepository adminRepository;
     private final StudentRepository studentRepository;
     private final PushSender pushSender;
     private final StringRedisTemplate redisTemplate;
@@ -75,6 +81,8 @@ public class PushNotificationService {
 
     public PushNotificationService(
         DeviceTokenRepository deviceTokenRepository,
+        AdminDeviceTokenRepository adminDeviceTokenRepository,
+        AdminRepository adminRepository,
         StudentRepository studentRepository,
         PushSender pushSender,
         StringRedisTemplate redisTemplate,
@@ -85,6 +93,8 @@ public class PushNotificationService {
         @Value("${app.push.near-distance-meters:1000}") double nearDistanceMeters
     ) {
         this.deviceTokenRepository = deviceTokenRepository;
+        this.adminDeviceTokenRepository = adminDeviceTokenRepository;
+        this.adminRepository = adminRepository;
         this.studentRepository = studentRepository;
         this.pushSender = pushSender;
         this.redisTemplate = redisTemplate;
@@ -419,6 +429,171 @@ public class PushNotificationService {
         return rows.stream().map(Number::longValue).toList();
     }
 
+    @Transactional
+    public void registerOrRefreshAdminToken(
+        Long adminId,
+        String token,
+        DeviceToken.Platform platform,
+        String appVersion,
+        String language
+    ) {
+        enforceTokenRateLimit(adminId, "rl:admin_device_token:");
+
+        Admin admin = adminRepository.findById(adminId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Admin not found"));
+
+        String trimmedToken = token.trim();
+        String normalizedLanguage = normalizeLanguage(language);
+        AdminDeviceToken entity = adminDeviceTokenRepository.findByToken(trimmedToken).orElseGet(AdminDeviceToken::new);
+        entity.setAdmin(admin);
+        entity.setToken(trimmedToken);
+        entity.setPlatform(platform);
+        entity.setAppVersion(appVersion != null && !appVersion.isBlank() ? appVersion.trim() : null);
+        entity.setLanguage(normalizedLanguage);
+        entity.setLastSeenAt(OffsetDateTime.now());
+        adminDeviceTokenRepository.save(entity);
+    }
+
+    @Transactional
+    public void deleteAdminToken(Long adminId, String token) {
+        if (token == null || token.isBlank()) {
+            return;
+        }
+        adminDeviceTokenRepository.deleteByAdminIdAndToken(adminId, token.trim());
+    }
+
+    public void notifyAdminsBusNotRunning(
+        Long collegeId,
+        Long routeId,
+        LocalDate alertDate,
+        Trip.TripType tripType,
+        String routeName,
+        String busNumber
+    ) {
+        if (collegeId == null) {
+            return;
+        }
+        runAfterCommit(() -> {
+            if (!markOnce("push:admin:not_running:" + routeId + ":" + alertDate + ":" + tripType.name(), NOT_RUNNING_DEDUP_TTL)) {
+                return;
+            }
+            Map<String, List<String>> byLang = groupAdminTokensByLanguage(collegeId);
+            if (byLang.isEmpty()) {
+                return;
+            }
+            Map<String, String> data = Map.of(
+                "type", TYPE_ADMIN_NOT_RUNNING,
+                "routeId", String.valueOf(routeId),
+                "alertDate", alertDate.toString(),
+                "tripType", tripType.name()
+            );
+            String label = busNumber != null && !busNumber.isBlank() ? "Bus " + busNumber : routeName;
+            for (Map.Entry<String, List<String>> entry : byLang.entrySet()) {
+                LocalizedText text = LANG_TAMIL.equalsIgnoreCase(entry.getKey())
+                    ? new LocalizedText(
+                        "பேருந்து தொடங்கவில்லை",
+                        label + " (" + routeName + " - " + tripType.name() + ") தொடங்கவில்லை."
+                    )
+                    : new LocalizedText(
+                        "Bus not running alert",
+                        label + " (" + routeName + " - " + tripType.name() + ") has not started."
+                    );
+                PushMessage message = new PushMessage(
+                    TYPE_ADMIN_NOT_RUNNING,
+                    text.title(),
+                    text.body(),
+                    data,
+                    PushMessage.CHANNEL_BUS_UPDATES
+                );
+                dispatchAndRecordAdmin(entry.getValue(), message);
+            }
+        });
+    }
+
+    public void notifyAdminsStudentRequest(
+        Long collegeId,
+        Long requestId,
+        Long routeId,
+        Trip.TripType tripType,
+        String routeName,
+        String studentName,
+        long routeRequestCount
+    ) {
+        if (collegeId == null) {
+            return;
+        }
+        runAfterCommit(() -> {
+            if (!markOnce("push:admin:request:" + requestId, TRIP_DEDUP_TTL)) {
+                return;
+            }
+            Map<String, List<String>> byLang = groupAdminTokensByLanguage(collegeId);
+            if (byLang.isEmpty()) {
+                return;
+            }
+            Map<String, String> data = Map.of(
+                "type", TYPE_ADMIN_REQUEST,
+                "requestId", String.valueOf(requestId),
+                "routeId", String.valueOf(routeId),
+                "tripType", tripType.name(),
+                "requestCount", String.valueOf(routeRequestCount)
+            );
+            String who = (studentName != null && !studentName.isBlank()) ? studentName : "A student";
+            for (Map.Entry<String, List<String>> entry : byLang.entrySet()) {
+                LocalizedText text = LANG_TAMIL.equalsIgnoreCase(entry.getKey())
+                    ? new LocalizedText(
+                        "புதிய மாணவர் கோரிக்கை",
+                        routeName + " (" + tripType.name() + ") - " + who + " (மொத்தம் " + routeRequestCount + ")."
+                    )
+                    : new LocalizedText(
+                        "New student bus request",
+                        who + " requested " + routeName + " (" + tripType.name() + "). Total today: " + routeRequestCount + "."
+                    );
+                PushMessage message = new PushMessage(
+                    TYPE_ADMIN_REQUEST,
+                    text.title(),
+                    text.body(),
+                    data,
+                    PushMessage.CHANNEL_BUS_UPDATES
+                );
+                dispatchAndRecordAdmin(entry.getValue(), message);
+            }
+        });
+    }
+
+    private Map<String, List<String>> groupAdminTokensByLanguage(Long collegeId) {
+        List<DeviceTokenRepository.TokenLanguageProjection> rows =
+            adminDeviceTokenRepository.findActiveTokensForCollegeOrOwner(collegeId);
+        Map<String, List<String>> grouped = new LinkedHashMap<>();
+        for (DeviceTokenRepository.TokenLanguageProjection row : rows) {
+            String lang = normalizeLanguage(row.getLanguage());
+            grouped.computeIfAbsent(lang, k -> new ArrayList<>()).add(row.getToken());
+        }
+        return grouped;
+    }
+
+    private void dispatchAndRecordAdmin(List<String> tokens, PushMessage message) {
+        Timer.Sample sample = Timer.start(meterRegistry);
+        PushSender.SendResult result;
+        try {
+            result = pushSender.send(tokens, message);
+        } finally {
+            sample.stop(meterRegistry.timer("mybus.push.send", "type", message.type()));
+        }
+
+        if (result.sent() > 0) {
+            meterRegistry.counter("mybus.push.sent", "type", message.type()).increment(result.sent());
+        }
+        if (result.failed() > 0) {
+            meterRegistry.counter("mybus.push.failed", "type", message.type()).increment(result.failed());
+        }
+        if (result.invalidTokens() != null && !result.invalidTokens().isEmpty()) {
+            List<String> invalid = result.invalidTokens();
+            requiresNewTx.executeWithoutResult(status -> adminDeviceTokenRepository.deleteByTokenIn(invalid));
+            log.info("Removed {} invalid admin FCM device token(s) for type={}",
+                invalid.size(), message.type());
+        }
+    }
+
     public void sendTestPush(Long studentId) {
         enforceTestPushRateLimit(studentId);
         Map<String, List<String>> byLang = groupTokensByLanguage(List.of(studentId));
@@ -569,7 +744,11 @@ public class PushNotificationService {
     }
 
     private void enforceTokenRateLimit(Long studentId) {
-        String key = "rl:device_token:" + studentId;
+        enforceTokenRateLimit(studentId, "rl:device_token:");
+    }
+
+    private void enforceTokenRateLimit(Long userId, String keyPrefix) {
+        String key = keyPrefix + userId;
         try {
             Long count = redisTemplate.opsForValue().increment(key);
             if (count != null && count == 1L) {

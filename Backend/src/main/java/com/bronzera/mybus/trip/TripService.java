@@ -233,6 +233,10 @@ public class TripService {
             try {
                 String busNumber = route.getBus() != null ? route.getBus().getBusNumber() : "";
                 pushNotificationService.notifyBusNotRunning(routeId, alertDate, tripType, route.getName(), busNumber);
+                Long collegeId = route.getBus() != null && route.getBus().getCollege() != null
+                    ? route.getBus().getCollege().getId()
+                    : null;
+                pushNotificationService.notifyAdminsBusNotRunning(collegeId, routeId, alertDate, tripType, route.getName(), busNumber);
             } catch (Exception e) {
                 log.warn("Push notification failed on missed start route {}: {}", routeId, e.getMessage());
             }

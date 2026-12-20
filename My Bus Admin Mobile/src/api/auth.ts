@@ -14,10 +14,13 @@ export type AdminLoginResponse = {
   collegeId?: number;
 };
 
-/**
- * Stub for POST /api/v1/auth/admin/login.
- * Wire into the login screen when implementing features.
- */
+export type RequestAccessPayload = {
+  inviteCode: string;
+  email: string;
+  name: string;
+  password: string;
+};
+
 export function loginAdmin(
   payload: AdminLoginRequest
 ): Promise<AdminLoginResponse> {
@@ -25,4 +28,16 @@ export function loginAdmin(
     method: "POST",
     body: payload,
   });
+}
+
+export function requestAdminAccess(
+  payload: RequestAccessPayload
+): Promise<{ id: number; status: string }> {
+  return apiRequest<{ id: number; status: string }>(
+    "/api/v1/auth/admin/request-access",
+    {
+      method: "POST",
+      body: payload,
+    }
+  );
 }

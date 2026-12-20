@@ -1,5 +1,6 @@
 package com.bronzera.mybus.request;
 
+import com.bronzera.mybus.push.PushNotificationService;
 import com.bronzera.mybus.route.Route;
 import com.bronzera.mybus.route.RouteRepository;
 import com.bronzera.mybus.schedule.ScheduleService;
@@ -32,6 +33,7 @@ public class RequestService {
     private final RouteRepository routeRepository;
     private final TripRepository tripRepository;
     private final ScheduleService scheduleService;
+    private final PushNotificationService pushNotificationService;
     private final EntityManager entityManager;
     private final Clock clock;
 
@@ -42,6 +44,7 @@ public class RequestService {
         RouteRepository routeRepository,
         TripRepository tripRepository,
         ScheduleService scheduleService,
+        PushNotificationService pushNotificationService,
         EntityManager entityManager,
         Clock clock
     ) {
@@ -51,6 +54,7 @@ public class RequestService {
         this.routeRepository = routeRepository;
         this.tripRepository = tripRepository;
         this.scheduleService = scheduleService;
+        this.pushNotificationService = pushNotificationService;
         this.entityManager = entityManager;
         this.clock = clock;
     }
@@ -110,12 +114,33 @@ public class RequestService {
         }
 
         long count = requestRepository.countByRouteIdAndRequestDateAndTripType(routeId, today, tripType);
-        upsertBusNotRunningAlert(route, today, tripType);
+        boolean newlyCreatedAlert = upsertBusNotRunningAlert(route, today, tripType);
+        Long collegeId = route.getBus().getCollege().getId();
+        String busNumber = route.getBus().getBusNumber();
+        pushNotificationService.notifyAdminsStudentRequest(
+            collegeId,
+            saved.getId(),
+            route.getId(),
+            tripType,
+            route.getName(),
+            student.getName(),
+            count
+        );
+        if (newlyCreatedAlert) {
+            pushNotificationService.notifyAdminsBusNotRunning(
+                collegeId,
+                route.getId(),
+                today,
+                tripType,
+                route.getName(),
+                busNumber
+            );
+        }
         return RequestResponse.from(saved, count);
     }
 
-    private void upsertBusNotRunningAlert(Route route, LocalDate day, Trip.TripType tripType) {
-    entityManager.createNativeQuery(
+    private boolean upsertBusNotRunningAlert(Route route, LocalDate day, Trip.TripType tripType) {
+    int inserted = entityManager.createNativeQuery(
         "INSERT INTO alert (alert_type, route_id, alert_date, trip_type, request_count) "
       + "VALUES ('BUS_NOT_RUNNING', :rid, :day, :tt, 0) ON CONFLICT DO NOTHING")
         .setParameter("rid", route.getId())
@@ -132,6 +157,7 @@ public class RequestService {
         .setParameter("day", day)
         .setParameter("tt", tripType.name())
         .executeUpdate();
+    return inserted > 0;
 }
 
     @Transactional(readOnly = true)
