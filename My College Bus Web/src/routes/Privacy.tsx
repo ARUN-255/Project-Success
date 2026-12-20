@@ -47,8 +47,7 @@ export function Privacy() {
               <section className="space-y-2">
                 <h2 className="font-heading text-base font-bold">3. தரவு சேமிப்புக் காலம்</h2>
                 <p>
-                  தானியங்கி சுத்திகரிப்புப் பணிகள் மூலம் நேரடி இருப்பிடப் பதிவுகள் (location pings) <strong>30 நாட்களுக்குப்</strong>
-                  பிறகு நீக்கப்படுகின்றன. நிறுத்த வருகைப் பதிவுகள் (stop arrivals) <strong>120 நாட்களுக்குப்</strong> பிறகு நீக்கப்படுகின்றன.
+                  தானியங்கி சுத்திகரிப்புப் பணிகள் மூலம் நேரடி இருப்பிடப் பதிவுகள் (location pings) <strong>30 நாட்களுக்குப்</strong>{' '}பிறகு நீக்கப்படுகின்றன. நிறுத்த வருகைப் பதிவுகள் (stop arrivals) <strong>120 நாட்களுக்குப்</strong>{' '}பிறகு நீக்கப்படுகின்றன.
                 </p>
               </section>
               <section className="space-y-2">
