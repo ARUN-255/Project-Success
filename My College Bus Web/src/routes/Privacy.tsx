@@ -62,7 +62,6 @@ export function Privacy() {
                 <h2 className="font-heading text-base font-bold">5. தொடர்புக்கு</h2>
                 <p>
                   நிறுவனம்: <strong>Arun</strong><br />
-                  முகவரி: <strong>None</strong><br />
                   மின்னஞ்சல்: <strong>arun2551a@gmail.com</strong>
                 </p>
               </section>
@@ -103,7 +102,6 @@ export function Privacy() {
                 <h2 className="font-heading text-base font-bold">5. Contact</h2>
                 <p>
                   Company: <strong>Arun</strong><br />
-                  Address: <strong>None</strong><br />
                   Support email: <strong>arun2551a@gmail.com</strong>
                 </p>
               </section>
