@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
-import LiveFleetMap from '../components/LiveFleetMap'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+
+const LiveFleetMap = lazy(() => import('../components/LiveFleetMap'))
 import {
   getOwnerDashboard,
   listActiveTrips,
@@ -93,11 +94,19 @@ export default function HomePage() {
             Live Fleet Map ({activeTrips.length} running · {alerts.length} open alert{alerts.length === 1 ? '' : 's'})
           </h3>
         </div>
-        <LiveFleetMap
-          routes={mapRoutes}
-          selectedRouteId={selectedRouteId}
-          onSelectRoute={setSelectedRouteId}
-        />
+        <Suspense
+          fallback={
+            <div className="h-[360px] rounded-xl border border-slate-200 bg-white flex items-center justify-center text-sm text-slate-500">
+              Loading map...
+            </div>
+          }
+        >
+          <LiveFleetMap
+            routes={mapRoutes}
+            selectedRouteId={selectedRouteId}
+            onSelectRoute={setSelectedRouteId}
+          />
+        </Suspense>
         {alerts.length > 0 ? (
           <div className="bg-white border border-red-200 rounded-xl p-4 space-y-2">
             <h4 className="text-sm font-semibold text-red-700">Unresolved Alerts</h4>

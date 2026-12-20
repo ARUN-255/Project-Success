@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import DataTable from '../components/DataTable'
-import RouteMap from '../components/RouteMap'
+
+const RouteMap = lazy(() => import('../components/RouteMap'))
 import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
 import Input from '../components/ui/Input'
@@ -866,16 +867,24 @@ export default function RoutesPage() {
             </div>
           </div>
 
-          <RouteMap
-            stops={currentStops}
-            polyline={currentPolyline}
-            onMapClick={(lat, lng) => {
-              setAddStopModal({ lat, lng })
-              setNewStopName('')
-              setNewStopCoords(`${lat.toFixed(5)}, ${lng.toFixed(5)}`)
-            }}
-            onMoveStop={handleMoveStopMarker}
-          />
+          <Suspense
+            fallback={
+              <div className="h-[360px] rounded-xl border border-light-outline-variant bg-light-surface-card flex items-center justify-center text-body-sm text-light-on-surface-muted">
+                Loading map...
+              </div>
+            }
+          >
+            <RouteMap
+              stops={currentStops}
+              polyline={currentPolyline}
+              onMapClick={(lat, lng) => {
+                setAddStopModal({ lat, lng })
+                setNewStopName('')
+                setNewStopCoords(`${lat.toFixed(5)}, ${lng.toFixed(5)}`)
+              }}
+              onMoveStop={handleMoveStopMarker}
+            />
+          </Suspense>
         </div>
 
         <Modal open={Boolean(addStopModal)} onClose={() => setAddStopModal(null)} title="Add stop at map point">
