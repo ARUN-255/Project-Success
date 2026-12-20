@@ -1,8 +1,18 @@
-import { useEffect, useState } from 'react'
-import { getOwnerDashboard } from '../services/api'
+import { useCallback, useEffect, useState } from 'react'
+import LiveFleetMap from '../components/LiveFleetMap'
+import {
+  getOwnerDashboard,
+  listActiveTrips,
+  listAlerts,
+  resolveAlert,
+} from '../services/api'
 
 export default function HomePage() {
   const [data, setData] = useState(null)
+  const [collegeId, setCollegeId] = useState('')
+  const [activeTrips, setActiveTrips] = useState([])
+  const [alerts, setAlerts] = useState([])
+  const [selectedRouteId, setSelectedRouteId] = useState(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -13,19 +23,102 @@ export default function HomePage() {
     return () => { cancelled = true }
   }, [])
 
+  const loadFleet = useCallback(async () => {
+    const collegeIds = collegeId
+      ? [Number(collegeId)]
+      : (data?.colleges || []).map((c) => c.collegeId)
+    if (collegeIds.length === 0) return
+
+    try {
+      const tripResults = await Promise.all(
+        collegeIds.map((id) => listActiveTrips(id).catch(() => []))
+      )
+      const alertResults = await Promise.all(
+        collegeIds.map((id) => listAlerts(id).catch(() => []))
+      )
+      setActiveTrips(tripResults.flat())
+      setAlerts(alertResults.flat())
+    } catch (err) {
+      setError(err?.message || 'Failed to load live fleet.')
+    }
+  }, [collegeId, data])
+
+  useEffect(() => {
+    const timer = setTimeout(() => { void loadFleet() }, 0)
+    const interval = setInterval(() => { void loadFleet() }, 10000)
+    return () => {
+      clearTimeout(timer)
+      clearInterval(interval)
+    }
+  }, [loadFleet])
+
+  const mapRoutes = activeTrips.map((t) => ({
+    routeId: t.routeId ?? t.id,
+    routeName: t.routeName ?? `Route #${t.routeId ?? t.id}`,
+    busNumber: t.busNumber ?? null,
+    status: t.status || 'RUNNING',
+    latestPing:
+      t.lastLat != null && t.lastLon != null
+        ? { lat: t.lastLat, lon: t.lastLon }
+        : null,
+  }))
+
   return (
     <div className="p-6 space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold text-slate-900">System Dashboard</h2>
-        <p className="text-sm text-slate-500">Live aggregates across all colleges.</p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold text-slate-900">System Dashboard</h2>
+          <p className="text-sm text-slate-500">Live fleet map (10s polling) and aggregates across colleges.</p>
+        </div>
+        <select
+          aria-label="Filter live fleet by college"
+          value={collegeId}
+          onChange={(e) => { setCollegeId(e.target.value); setSelectedRouteId(null) }}
+          className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+        >
+          <option value="">All colleges</option>
+          {(data?.colleges || []).map((c) => (
+            <option key={c.collegeId} value={c.collegeId}>{c.name}</option>
+          ))}
+        </select>
       </div>
 
       {error ? (
         <div role="alert" className="p-3 rounded-lg bg-red-50 text-red-700 border border-red-200 text-sm">{error}</div>
       ) : null}
 
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-slate-900">
+            Live Fleet Map ({activeTrips.length} running · {alerts.length} open alert{alerts.length === 1 ? '' : 's'})
+          </h3>
+        </div>
+        <LiveFleetMap
+          routes={mapRoutes}
+          selectedRouteId={selectedRouteId}
+          onSelectRoute={setSelectedRouteId}
+        />
+        {alerts.length > 0 ? (
+          <div className="bg-white border border-red-200 rounded-xl p-4 space-y-2">
+            <h4 className="text-sm font-semibold text-red-700">Unresolved Alerts</h4>
+            {alerts.map((a) => (
+              <div key={a.id} className="flex items-center justify-between text-sm py-1.5 border-t border-red-100">
+                <span>{a.alertType} · Route #{a.routeId} · {a.tripType} · {a.requestCount} request(s)</span>
+                <button
+                  type="button"
+                  onClick={async () => { await resolveAlert(a.id); void loadFleet() }}
+                  className="px-2.5 py-1 rounded bg-slate-900 text-white text-xs"
+                >
+                  Resolve
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </div>
+
       {!data ? (
-        <p className="text-sm text-slate-500">Loading dashboard…</p>
+        <p className="text-sm text-slate-500">Loading aggregates…</p>
       ) : (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
