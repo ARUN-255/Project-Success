@@ -38,6 +38,14 @@ public class LoginRateLimiter {
             Long.class
     );
 
+    // Atomic clamped DECR so releasing a successful login never drives the counter below 0.
+    private static final DefaultRedisScript<Long> ATOMIC_DECR_FLOOR_ZERO = new DefaultRedisScript<>(
+            "local c = tonumber(redis.call('GET', KEYS[1]) or '0') "
+                    + "if c > 0 then return redis.call('DECR', KEYS[1]) end "
+                    + "return 0",
+            Long.class
+    );
+
     private final StringRedisTemplate redisTemplate;
     private final Clock clock;
     private final int maxIdentifierAttempts;
@@ -131,6 +139,29 @@ public class LoginRateLimiter {
             log.warn("Redis unavailable during request-access rate-limit check (failing closed): {}", e.getMessage());
             throw failClosed();
         }
+    }
+
+    /**
+     * Releases a previously reserved attempt slot on success so valid logins do not consume failure quota.
+     */
+    public void releaseAttempt(Scope scope, String clientIp, String identifier) {
+        long bucket = currentBucket();
+        try {
+            atomicDecrement(ipKey(scope, clientIp, bucket));
+            String idKey = idKey(scope, identifier, bucket);
+            if (idKey != null) {
+                atomicDecrement(idKey);
+            }
+        } catch (Exception e) {
+            log.warn("Redis unavailable during rate-limit release (ignoring after success): {}", e.getMessage());
+        }
+    }
+
+    private void atomicDecrement(String key) {
+        if (key == null) {
+            return;
+        }
+        redisTemplate.execute(ATOMIC_DECR_FLOOR_ZERO, Collections.singletonList(key));
     }
 
     private long currentBucket() {

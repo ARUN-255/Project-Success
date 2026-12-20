@@ -118,13 +118,10 @@ public class AuthController {
     private <T> T limitFailures(HttpServletRequest req, String identifier, Supplier<T> action) {
         // Tomcat RemoteIpValve (server.forward-headers-strategy=native) resolves getRemoteAddr() from Caddy's X-Forwarded-For for internal proxies only
         String ip = req.getRemoteAddr();
-        rateLimiter.checkAllowed(LoginRateLimiter.Scope.LOGIN, ip, identifier);
-        try {
-            return action.get();
-        } catch (RuntimeException ex) {
-            rateLimiter.recordAttempt(LoginRateLimiter.Scope.LOGIN, ip, identifier);
-            throw ex;
-        }
+        rateLimiter.checkAndRecord(LoginRateLimiter.Scope.LOGIN, ip, identifier);
+        T result = action.get();
+        rateLimiter.releaseAttempt(LoginRateLimiter.Scope.LOGIN, ip, identifier);
+        return result;
     }
 
     private void limitAlways(HttpServletRequest req, String identifier, Runnable action) {
