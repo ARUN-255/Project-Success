@@ -16,6 +16,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.data.domain.Page;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Max;
@@ -65,7 +66,8 @@ public class StudentController {
             request.address(),
             request.department(),
             request.year(),
-            request.dob()
+            request.dob(),
+            request.collegeEmail()
         );
         auditLogService.record(user.id(), "STUDENT_CREATED", "STUDENT", student.id(), targetCollegeId, "Created student " + student.id());
         return ResponseEntity.status(HttpStatus.CREATED).body(student);
@@ -154,7 +156,8 @@ public class StudentController {
         @Size(max = 500) String address,
         @NotBlank @Size(max = 100) String department,
         @Min(1) @Max(4) int year,
-        @NotNull LocalDate dob
+        @NotNull LocalDate dob,
+        @Email @Size(max = 200) String collegeEmail
     ) {}
 
     @GetMapping("/export")

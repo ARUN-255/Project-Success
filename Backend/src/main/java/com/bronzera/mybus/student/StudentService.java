@@ -72,6 +72,20 @@ public class StudentService{
         int year,
         LocalDate dob
     ){
+        return createStudent(collegeId, regNo, name, address, department, year, dob, null);
+    }
+
+    @Transactional
+    public StudentResponse createStudent(
+        Long collegeId,
+        String regNo,
+        String name,
+        String address,
+        String department,
+        int year,
+        LocalDate dob,
+        String collegeEmail
+    ){
         if(regNo == null || regNo.isBlank() || name == null || name.isBlank() || department == null || department.isBlank() || dob == null){
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "regNo, name, department, and dob are required");
         }
@@ -82,6 +96,18 @@ public class StudentService{
 
         College college = collegeRepository.findById(collegeId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "College not found"));
 
+        String normalizedEmail = null;
+        if(collegeEmail != null && !collegeEmail.isBlank()){
+            normalizedEmail = collegeEmail.trim().toLowerCase();
+            String domain = "@" + college.getEmailDomain().toLowerCase();
+            if(!normalizedEmail.endsWith(domain)){
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Official email must belong to @" + college.getEmailDomain());
+            }
+            if(studentRepository.existsByCollegeEmailIgnoreCase(normalizedEmail)){
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already linked to another student");
+            }
+        }
+
         Student student = new Student();
         student.setCollege(college);
         student.setRegNo(regNo.trim().toUpperCase());
@@ -90,6 +116,7 @@ public class StudentService{
         student.setDepartment(department.trim());
         student.setYear(year);
         student.setDob(dob);
+        student.setCollegeEmail(normalizedEmail);
         return StudentResponse.from(studentRepository.save(student));
     }
 

@@ -302,6 +302,7 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Student account is inactive");
         }
 
+        enforceStudentVerifyRateLimit(studentId);
         String cleanEmail = email.trim().toLowerCase();
         if (student.getCollegeEmail() != null && !student.getCollegeEmail().equalsIgnoreCase(cleanEmail)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Student already verified with a different email");
@@ -332,6 +333,7 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Student account is inactive");
         }
 
+        enforceStudentVerifyRateLimit(studentId);
         String cleanEmail = email.trim().toLowerCase();
         if (student.getCollegeEmail() != null && !student.getCollegeEmail().equalsIgnoreCase(cleanEmail)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Student already verified with a different email");
@@ -366,6 +368,11 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Student account is inactive");
         }
 
+        enforceStudentVerifyRateLimit(studentId);
+        if (student.getCollegeEmail() == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Official email not on file. Please verify via email OTP first to link your college email.");
+        }
+
         GoogleTokenVerifier.GoogleTokenInfo info = googleTokenVerifier.verify(idToken);
         String cleanEmail = info.email().trim().toLowerCase();
         String domain = student.getCollege().getEmailDomain().toLowerCase();
@@ -373,7 +380,7 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Please use your college email (@" + domain + ")");
         }
 
-        if (student.getCollegeEmail() != null && !student.getCollegeEmail().equalsIgnoreCase(cleanEmail)) {
+        if (!student.getCollegeEmail().equalsIgnoreCase(cleanEmail)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Student already verified with a different email");
         }
 
@@ -401,6 +408,27 @@ public class AuthService {
                         "DELETE FROM email_otp WHERE expires_at < :cutoff")
                 .setParameter("cutoff", OffsetDateTime.now(clock).minusDays(1))
                 .executeUpdate();
+    }
+
+    private void enforceStudentVerifyRateLimit(Long studentId) {
+        long windowSeconds = 900L;
+        int maxAttempts = 10;
+        long bucket = (clock.millis() / 1000L) / windowSeconds;
+        String key = "auth:rl:student_verify:" + studentId + ":" + bucket;
+        try {
+            Long count = redisTemplate.opsForValue().increment(key);
+            if (count != null && count == 1L) {
+                redisTemplate.expire(key, Duration.ofSeconds(windowSeconds));
+            }
+            if (count != null && count > maxAttempts) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Too many verification attempts for this student. Try again later");
+            }
+        } catch (ResponseStatusException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("Redis unavailable during per-student verify rate-limit check: {}", e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Service temporarily unavailable. Try again shortly");
+        }
     }
 
     private void checkAndRecordOtpRateLimit(String keySuffix) {

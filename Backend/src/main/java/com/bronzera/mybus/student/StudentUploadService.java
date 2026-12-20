@@ -58,6 +58,8 @@ public class StudentUploadService {
         List<String> errors = new ArrayList<>();
         List<StudentRow> validRows = new ArrayList<>();
         Set<String> seenRegNos = new HashSet<>();
+        Set<String> seenEmails = new HashSet<>();
+        String emailDomain = "@" + college.getEmailDomain().toLowerCase();
         LocalDate today = LocalDate.now(clock);
 
         CSVFormat format = CSVFormat.DEFAULT.builder()
@@ -95,6 +97,10 @@ public class StudentUploadService {
                     String department = record.get("department").trim();
                     String yearStr = record.get("year").trim();
                     String dobStr = record.get("dob").trim();
+                    String rawEmail = record.isMapped("official_email")
+                            ? record.get("official_email").trim()
+                            : (record.isMapped("college_email") ? record.get("college_email").trim() : "");
+                    String officialEmail = rawEmail.isEmpty() ? null : rawEmail.toLowerCase();
 
                     if (regNo.isEmpty() || name.isEmpty() || department.isEmpty()) {
                         errors.add("Row " + rowNum + ": reg_no, name, and department are required");
@@ -125,7 +131,18 @@ public class StudentUploadService {
                         continue;
                     }
 
-                    validRows.add(new StudentRow(regNo, name, address, department, year, dob));
+                    if (officialEmail != null) {
+                        if (!officialEmail.endsWith(emailDomain)) {
+                            errors.add("Row " + rowNum + ": official_email must end with " + emailDomain);
+                            continue;
+                        }
+                        if (!seenEmails.add(officialEmail)) {
+                            errors.add("Row " + rowNum + ": duplicate official_email in CSV (" + officialEmail + ")");
+                            continue;
+                        }
+                    }
+
+                    validRows.add(new StudentRow(regNo, name, address, department, year, dob, officialEmail));
                 }
             }
         } catch (IOException | IllegalArgumentException | UncheckedIOException e) {
@@ -145,6 +162,9 @@ public class StudentUploadService {
                 student.setDepartment(row.department());
                 student.setYear(row.year());
                 student.setDob(row.dob());
+                if (row.officialEmail() != null) {
+                    student.setCollegeEmail(row.officialEmail());
+                }
                 studentRepository.save(student);
             }
         }
@@ -152,7 +172,7 @@ public class StudentUploadService {
         return new UploadResult(validRows.size(), errors.size(), errors);
     }
 
-    private record StudentRow(String regNo, String name, String address, String department, int year, LocalDate dob) {}
+    private record StudentRow(String regNo, String name, String address, String department, int year, LocalDate dob, String officialEmail) {}
 
     public record UploadResult(int validCount, int errorCount, List<String> errors) {}
 }
