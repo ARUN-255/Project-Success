@@ -159,6 +159,10 @@ public class LocationService {
 
         double speedKmh = toKmh(speedMps);
         long nowMs = clock.millis();
+        if (clientTimeMs != null && clientTimeMs < nowMs - 15_000L) {
+            countPing(source, "stale_client_time");
+            return;
+        }
         String liveKey = "trip:" + trip.getId() + ":live";
 
         Boolean writeDb = Boolean.TRUE;
@@ -169,10 +173,6 @@ public class LocationService {
                 double prevLon = Double.parseDouble((String) current.get("lon"));
                 long prevTs = Long.parseLong((String) current.get("ts"));
 
-                if (clientTimeMs != null && clientTimeMs < nowMs - 15_000L) {
-                    countPing(source, "stale_client_time");
-                    return;
-                }
 
                 double distMeters = distanceMeters(prevLat, prevLon, lat, lon);
                 if (source == LocationPing.PingSource.STUDENT && distMeters > 300.0) {

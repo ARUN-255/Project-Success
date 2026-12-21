@@ -155,6 +155,9 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "Your account has been disabled by Admin. Contact your admin");
         }
+        if (driver.getLockedUntil() != null && driver.getLockedUntil().isAfter(OffsetDateTime.now(clock))) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Account locked. Try again later");
+        }
 
         verifyStoredOtp(cleanEmail, code);
 
@@ -184,6 +187,7 @@ public class AuthService {
                     "Your account has been disabled by Admin. Contact your admin");
         }
 
+        // Policy pending confirmation: should verified Google SSO clear a password lockout?
         driver.setFailedAttempts(0);
         driver.setLockedUntil(null);
         String cleanDeviceId = (deviceId != null && !deviceId.isBlank()) ? deviceId.trim() : null;
@@ -527,9 +531,12 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid OTP");
         }
 
-        entityManager.createNativeQuery("DELETE FROM email_otp WHERE id = :id")
+        int deleted = entityManager.createNativeQuery("DELETE FROM email_otp WHERE id = :id")
                 .setParameter("id", otpId)
                 .executeUpdate();
+        if (deleted != 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid OTP");
+        }
     }
 
     private Long extractLookupStudentId(String lookupToken) {

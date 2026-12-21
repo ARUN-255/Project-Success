@@ -16,6 +16,8 @@ import java.util.Locale;
 @Component
 public class LoginRateLimiter {
 
+    public record Reservation(Scope scope, String clientIp, String identifier, long bucket) {}
+
     public enum Scope {
         LOGIN("login"),
         OTP("otp"),
@@ -102,7 +104,7 @@ public class LoginRateLimiter {
     /**
      * Atomically increments IP and identifier counters and rejects if either exceeds its limit.
      */
-    public void checkAndRecord(Scope scope, String clientIp, String identifier) {
+    public Reservation checkAndRecord(Scope scope, String clientIp, String identifier) {
         long bucket = currentBucket();
         int ipLimit = scope == Scope.OTP ? maxIpOtpAttempts : maxIpLoginAttempts;
         try {
@@ -113,6 +115,7 @@ public class LoginRateLimiter {
                     || (idCount != null && idCount > maxIdentifierAttempts)) {
                 throw new RateLimitExceededException(remainingSeconds(windowSeconds));
             }
+            return new Reservation(scope, clientIp, identifier, bucket);
         } catch (RateLimitExceededException e) {
             throw e;
         } catch (Exception e) {
@@ -144,11 +147,14 @@ public class LoginRateLimiter {
     /**
      * Releases a previously reserved attempt slot on success so valid logins do not consume failure quota.
      */
-    public void releaseAttempt(Scope scope, String clientIp, String identifier) {
-        long bucket = currentBucket();
+    public void releaseAttempt(Reservation reservation) {
+        if (reservation == null) {
+            return;
+        }
+        long bucket = reservation.bucket();
         try {
-            atomicDecrement(ipKey(scope, clientIp, bucket));
-            String idKey = idKey(scope, identifier, bucket);
+            atomicDecrement(ipKey(reservation.scope(), reservation.clientIp(), bucket));
+            String idKey = idKey(reservation.scope(), reservation.identifier(), bucket);
             if (idKey != null) {
                 atomicDecrement(idKey);
             }
