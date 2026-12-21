@@ -25,6 +25,8 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
@@ -52,6 +54,7 @@ public class TripService {
     private final Clock clock;
     private final MeterRegistry meterRegistry;
     private final PushNotificationService pushNotificationService;
+    private final TransactionTemplate transactionTemplate;
 
     public TripService(
         TripRepository tripRepository,
@@ -63,7 +66,8 @@ public class TripService {
         AlertRepository alertRepository,
         Clock clock,
         MeterRegistry meterRegistry,
-        PushNotificationService pushNotificationService
+        PushNotificationService pushNotificationService,
+        PlatformTransactionManager transactionManager
     ) {
         this.tripRepository = tripRepository;
         this.routeRepository = routeRepository;
@@ -75,13 +79,30 @@ public class TripService {
         this.clock = clock;
         this.meterRegistry = meterRegistry;
         this.pushNotificationService = pushNotificationService;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
         Gauge.builder("mybus.trips.active", tripRepository, r -> r.countByStatus(Trip.TripStatus.RUNNING))
                 .description("Number of currently running trips")
                 .register(meterRegistry);
     }
 
-    @Transactional
     public TripResponse startTrip(Long routeId, Long driverId, String deviceId) {
+        try {
+            return transactionTemplate.execute(txStatus -> startTripInTransaction(routeId, driverId, deviceId));
+        } catch (DataIntegrityViolationException e) {
+            TripResponse conflict = transactionTemplate.execute(txStatus ->
+                    tripRepository.findByRouteIdAndStatus(routeId, Trip.TripStatus.RUNNING)
+                            .filter(t -> t.getDriver() != null && t.getDriver().getId().equals(driverId))
+                            .map(TripResponse::from)
+                            .orElse(null)
+            );
+            if (conflict != null) {
+                return conflict;
+            }
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A trip is already running on this route.");
+        }
+    }
+
+    private TripResponse startTripInTransaction(Long routeId, Long driverId, String deviceId) {
         Driver driver = driverRepository.findById(driverId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
 
@@ -118,7 +139,7 @@ public class TripService {
         }
 
         if (tripRepository.findByRouteIdAndStatus(routeId, Trip.TripStatus.RUNNING).isPresent()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "A trip is already running on this route");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A trip is already running on this route.");
         }
         if (tripRepository.findByDriverIdAndStatus(driverId, Trip.TripStatus.RUNNING).isPresent()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Driver already has another running trip");
@@ -131,20 +152,16 @@ public class TripService {
         trip.setStatus(Trip.TripStatus.RUNNING);
         trip.setStartedAt(OffsetDateTime.now(clock));
 
+        Trip saved = tripRepository.saveAndFlush(trip);
+        meterRegistry.counter("mybus.trips.started", "reason", "driver").increment();
+        alertRepository.resolveBusNotRunning(routeId, today, tripType, Alert.AlertType.BUS_NOT_RUNNING);
         try {
-            Trip saved = tripRepository.saveAndFlush(trip);
-            meterRegistry.counter("mybus.trips.started", "reason", "driver").increment();
-            alertRepository.resolveBusNotRunning(routeId, today, tripType, Alert.AlertType.BUS_NOT_RUNNING);
-            try {
-                String busNumber = route.getBus() != null ? route.getBus().getBusNumber() : "";
-                pushNotificationService.notifyTripStarted(saved.getId(), routeId, tripType, route.getName(), busNumber);
-            } catch (Exception e) {
-                log.warn("Push notification failed on trip start {}: {}", saved.getId(), e.getMessage());
-            }
-            return TripResponse.from(saved);
-        } catch (DataIntegrityViolationException e) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Trip already running");
+            String busNumber = route.getBus() != null ? route.getBus().getBusNumber() : "";
+            pushNotificationService.notifyTripStarted(saved.getId(), routeId, tripType, route.getName(), busNumber);
+        } catch (Exception e) {
+            log.warn("Push notification failed on trip start {}: {}", saved.getId(), e.getMessage());
         }
+        return TripResponse.from(saved);
     }
 
     @Transactional
