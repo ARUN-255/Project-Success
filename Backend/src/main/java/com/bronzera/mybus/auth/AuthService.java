@@ -1,5 +1,7 @@
 package com.bronzera.mybus.auth;
 
+
+import com.bronzera.mybus.config.RedisRateLimits;
 import com.bronzera.mybus.admin.Admin;
 import com.bronzera.mybus.admin.AdminRepository;
 import com.bronzera.mybus.driver.Driver;
@@ -170,7 +172,7 @@ public class AuthService {
         driverRepository.save(driver);
 
         String token = jwtService.generateToken(driver.getId(), "DRIVER", driver.getCollege().getId(), cleanDeviceId, driver.getTokenVersion());
-        return new DriverLoginResponse(token, driver.getId(), driver.getName(), false);
+        return new DriverLoginResponse(token, driver.getId(), driver.getName(), driver.isMustChangePassword());
     }
 
     @Transactional
@@ -197,7 +199,7 @@ public class AuthService {
         driverRepository.save(driver);
 
         String token = jwtService.generateToken(driver.getId(), "DRIVER", driver.getCollege().getId(), cleanDeviceId, driver.getTokenVersion());
-        return new DriverLoginResponse(token, driver.getId(), driver.getName(), false);
+        return new DriverLoginResponse(token, driver.getId(), driver.getName(), driver.isMustChangePassword());
     }
 
     @Transactional(noRollbackFor = ResponseStatusException.class)
@@ -425,10 +427,7 @@ public class AuthService {
         long bucket = (clock.millis() / 1000L) / windowSeconds;
         String key = "auth:rl:student_verify:" + studentId + ":" + bucket;
         try {
-            Long count = redisTemplate.opsForValue().increment(key);
-            if (count != null && count == 1L) {
-                redisTemplate.expire(key, Duration.ofSeconds(windowSeconds));
-            }
+            Long count = RedisRateLimits.incrementWithExpiry(redisTemplate, key, Duration.ofSeconds(windowSeconds));
             if (count != null && count > maxAttempts) {
                 throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Too many verification attempts for this student. Try again later");
             }
@@ -449,10 +448,7 @@ public class AuthService {
             }
 
             String hourlyKey = "otp:hourly:" + keySuffix;
-            Long count = redisTemplate.opsForValue().increment(hourlyKey);
-            if (count != null && count == 1L) {
-                redisTemplate.expire(hourlyKey, Duration.ofHours(1));
-            }
+            Long count = RedisRateLimits.incrementWithExpiry(redisTemplate, hourlyKey, Duration.ofHours(1));
             if (count != null && count > 5L) {
                 throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Hourly OTP limit reached. Try again later");
             }

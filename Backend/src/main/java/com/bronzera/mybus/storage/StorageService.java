@@ -1,5 +1,7 @@
 package com.bronzera.mybus.storage;
 
+
+import com.bronzera.mybus.config.RedisRateLimits;
 import jakarta.annotation.PreDestroy;
 
 import org.slf4j.Logger;
@@ -106,17 +108,15 @@ public class StorageService {
     private void checkUploadRateLimit(Long userId) {
         String key = "upload:rate:" + userId;
         try {
-            Long count = redisTemplate.opsForValue().increment(key);
-            if (count != null && count == 1L) {
-                redisTemplate.expire(key, Duration.ofHours(1));
-            }
+            Long count = RedisRateLimits.incrementWithExpiry(redisTemplate, key, Duration.ofHours(1));
             if (count != null && count > MAX_UPLOADS_PER_HOUR) {
                 throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Too many upload requests");
             }
         } catch (ResponseStatusException e) {
             throw e;
         } catch (Exception e) {
-            log.warn("Redis rate limit skipped for upload: {}", e.getMessage());
+            log.warn("Redis unavailable during upload rate-limit check (failing closed): {}", e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Service temporarily unavailable. Try again shortly");
         }
     }
 

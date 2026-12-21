@@ -1,5 +1,7 @@
 package com.bronzera.mybus.bugreport;
 
+
+import com.bronzera.mybus.config.RedisRateLimits;
 import com.bronzera.mybus.storage.StorageService;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -59,11 +61,7 @@ public class BugReportService{
         try {
 
         String key = "bugreport:rate:" + (reporterId != null ? reporterId : "anon");
-        Long n = redisTemplate.opsForValue().increment(key);
-        
-            if (n != null && n == 1L) {
-            redisTemplate.expire(key, Duration.ofHours(1));
-        }
+        Long n = RedisRateLimits.incrementWithExpiry(redisTemplate, key, Duration.ofHours(1));
 
         if (n != null && n > 10L) {
             rateLimited = true;

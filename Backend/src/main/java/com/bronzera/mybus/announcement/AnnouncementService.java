@@ -1,5 +1,7 @@
 package com.bronzera.mybus.announcement;
 
+
+import com.bronzera.mybus.config.RedisRateLimits;
 import com.bronzera.mybus.admin.Admin;
 import com.bronzera.mybus.admin.AdminRepository;
 import com.bronzera.mybus.auth.AuthUser;
@@ -249,10 +251,7 @@ public class AnnouncementService {
     private void enforceRateLimit(Long adminId) {
         String key = "announcement:rate:" + adminId;
         try {
-            Long count = redisTemplate.opsForValue().increment(key);
-            if (count != null && count == 1L) {
-                redisTemplate.expire(key, Duration.ofHours(1));
-            }
+            Long count = RedisRateLimits.incrementWithExpiry(redisTemplate, key, Duration.ofHours(1));
             if (count != null && count > RATE_LIMIT_PER_HOUR) {
                 throw new ResponseStatusException(
                         HttpStatus.TOO_MANY_REQUESTS,
@@ -262,7 +261,8 @@ public class AnnouncementService {
         } catch (ResponseStatusException e) {
             throw e;
         } catch (Exception e) {
-            log.warn("Redis rate limit skipped for announcement create: {}", e.getMessage());
+            log.warn("Redis unavailable during announcement rate-limit check (failing closed): {}", e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Service temporarily unavailable. Try again shortly");
         }
     }
 

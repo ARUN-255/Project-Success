@@ -1,5 +1,7 @@
 package com.bronzera.mybus.push;
 
+
+import com.bronzera.mybus.config.RedisRateLimits;
 import com.bronzera.mybus.admin.Admin;
 import com.bronzera.mybus.admin.AdminRepository;
 import com.bronzera.mybus.auth.RateLimitExceededException;
@@ -625,17 +627,15 @@ public class PushNotificationService {
     private void enforceTestPushRateLimit(Long studentId) {
         try {
             String key = "push:test:rate:" + studentId;
-            Long count = redisTemplate.opsForValue().increment(key);
-            if (count != null && count == 1L) {
-                redisTemplate.expire(key, Duration.ofHours(1));
-            }
+            Long count = RedisRateLimits.incrementWithExpiry(redisTemplate, key, Duration.ofHours(1));
             if (count != null && count > 3L) {
                 throw new RateLimitExceededException(3600L);
             }
         } catch (RateLimitExceededException e) {
             throw e;
         } catch (Exception e) {
-            log.warn("Redis rate limit skipped for test push: {}", e.getMessage());
+            log.warn("Redis unavailable during test push rate-limit check (failing closed): {}", e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Service temporarily unavailable. Try again shortly");
         }
     }
 
@@ -757,10 +757,7 @@ public class PushNotificationService {
     private void enforceTokenRateLimit(Long userId, String keyPrefix) {
         String key = keyPrefix + userId;
         try {
-            Long count = redisTemplate.opsForValue().increment(key);
-            if (count != null && count == 1L) {
-                redisTemplate.expire(key, TOKEN_RATE_WINDOW);
-            }
+            Long count = RedisRateLimits.incrementWithExpiry(redisTemplate, key, TOKEN_RATE_WINDOW);
             if (count != null && count > TOKEN_RATE_LIMIT_PER_MINUTE) {
                 throw new RateLimitExceededException(TOKEN_RATE_WINDOW.toSeconds());
             }

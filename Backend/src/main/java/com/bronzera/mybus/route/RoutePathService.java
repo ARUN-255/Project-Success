@@ -1,5 +1,7 @@
 package com.bronzera.mybus.route;
 
+
+import com.bronzera.mybus.config.RedisRateLimits;
 import com.bronzera.mybus.auth.AuthUser;
 import com.bronzera.mybus.trip.Trip;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -222,10 +224,7 @@ public class RoutePathService {
     private void enforceRateLimit(Long userId) {
         String key = "path:gen:rate:" + userId;
         try {
-            Long count = redisTemplate.opsForValue().increment(key);
-            if (count != null && count == 1L) {
-                redisTemplate.expire(key, Duration.ofHours(1));
-            }
+            Long count = RedisRateLimits.incrementWithExpiry(redisTemplate, key, Duration.ofHours(1));
             if (count != null && count > MAX_GENERATE_PER_HOUR) {
                 throw new ResponseStatusException(
                     HttpStatus.TOO_MANY_REQUESTS,
@@ -235,7 +234,8 @@ public class RoutePathService {
         } catch (ResponseStatusException e) {
             throw e;
         } catch (Exception e) {
-            log.debug("Redis rate limit check skipped: {}", e.getMessage());
+            log.warn("Redis unavailable during path generation rate-limit check (failing closed): {}", e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Service temporarily unavailable. Try again shortly");
         }
     }
 
