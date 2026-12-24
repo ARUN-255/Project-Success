@@ -40,7 +40,7 @@ public class ScheduleController {
         @AuthenticationPrincipal AuthUser user,
         @Valid @RequestBody UpsertSchedulesRequest request){
             List<ScheduleResponse> saved = scheduleService.bulkUpsertSchedules(request.routeId(), request.days(), user).stream().map(ScheduleResponse::from).toList();
-            auditLogService.record(user.id(), "SCHEDULE_UPSERTED", "ROUTE", request.routeId(), user.collegeId(), "Upserted " + saved.size() + " schedule day(s) for route " + request.routeId());
+            auditLogService.record(user.id(), "SCHEDULE_UPSERTED", "ROUTE", request.routeId(), scheduleService.resolveCollegeIdForRoute(request.routeId()), "Upserted " + saved.size() + " schedule day(s) for route " + request.routeId());
             return saved;
     }
 
@@ -50,9 +50,13 @@ public class ScheduleController {
         @RequestParam(required = false) Long collegeId,
         @Valid @RequestBody BulkUpsertSchedulesRequest request
     ) {
-        Long targetCollegeId = user.resolveCollege(collegeId);
+        boolean hasExplicitRoutes = request.routeIds() != null && !request.routeIds().isEmpty();
+        Long targetCollegeId = hasExplicitRoutes ? collegeId : user.resolveCollege(collegeId);
         ScheduleService.BulkScheduleResult result = scheduleService.bulkUpsertAcrossRoutes(request.routeIds(), targetCollegeId, request.days(), user);
-        auditLogService.record(user.id(), "SCHEDULE_BULK_UPSERTED", "SCHEDULE", null, targetCollegeId, "Bulk upserted " + result.totalUpserts() + " schedule row(s) across " + result.routesWritten() + " route(s)");
+        Long auditCollegeId = (targetCollegeId != null)
+                ? targetCollegeId
+                : (hasExplicitRoutes ? scheduleService.resolveCollegeIdForRoute(request.routeIds().get(0)) : user.collegeId());
+        auditLogService.record(user.id(), "SCHEDULE_BULK_UPSERTED", "SCHEDULE", null, auditCollegeId, "Bulk upserted " + result.totalUpserts() + " schedule row(s) across " + result.routesWritten() + " route(s)");
         return result;
     }
 

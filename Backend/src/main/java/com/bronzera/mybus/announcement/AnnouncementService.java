@@ -341,4 +341,11 @@ public class AnnouncementService {
             );
         }
     }
+
+    @Transactional(readOnly = true)
+    public Long resolveCollegeId(Long id) {
+        return announcementRepository.findById(id)
+                .map(a -> a.getCollege().getId())
+                .orElse(null);
+    }
 }

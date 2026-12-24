@@ -527,4 +527,17 @@ public class RouteService {
         List<RouteStop> stops,
         int affectedStudents
     ) {}
+
+    @Transactional(readOnly = true)
+    public Long resolveRouteCollegeId(Long routeId) {
+        return routeRepository.findById(routeId)
+                .map(r -> r.getBus().getCollege().getId())
+                .orElse(null);
+    }
+
+    @Transactional(readOnly = true)
+    public Long resolveStopCollegeId(Long stopId) {
+        Stop stop = entityManager.find(Stop.class, stopId);
+        return stop != null ? stop.getCollege().getId() : null;
+    }
 }

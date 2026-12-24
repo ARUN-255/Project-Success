@@ -168,4 +168,11 @@ public class ScheduleService {
         int daysWritten,
         int totalUpserts
     ) {}
+
+    @Transactional(readOnly = true)
+    public Long resolveCollegeIdForRoute(Long routeId) {
+        return routeRepository.findById(routeId)
+                .map(r -> r.getBus().getCollege().getId())
+                .orElse(null);
+    }
 }

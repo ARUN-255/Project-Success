@@ -110,7 +110,7 @@ public class RouteController {
         if (regeneratePath) {
             routePathService.generateForAdmin(routeId, request.tripType().name(), user);
         }
-        auditLogService.record(user.id(), "ROUTE_STOPS_REPLACED", "ROUTE", result.routeId(), user.collegeId(), "Replaced " + result.stops().size() + " stops for " + result.tripType());
+        auditLogService.record(user.id(), "ROUTE_STOPS_REPLACED", "ROUTE", result.routeId(), routeService.resolveRouteCollegeId(result.routeId()), "Replaced " + result.stops().size() + " stops for " + result.tripType());
         return new ReplaceStopsResponse(
             result.routeId(),
             result.tripType(),
@@ -181,8 +181,9 @@ public class RouteController {
         @PathVariable Long stopId,
         @AuthenticationPrincipal AuthUser user
     ) {
+        Long stopCollegeId = routeService.resolveStopCollegeId(stopId);
         routeService.deleteStop(stopId, user);
-        auditLogService.record(user.id(), "STOP_DELETED", "STOP", stopId, user.collegeId(), "Deleted stop " + stopId);
+        auditLogService.record(user.id(), "STOP_DELETED", "STOP", stopId, stopCollegeId, "Deleted stop " + stopId);
     }
 
     public record CreateStopRequest(

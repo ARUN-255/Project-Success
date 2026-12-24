@@ -118,7 +118,9 @@ public class StudentController {
         @AuthenticationPrincipal AuthUser user
     ) {
         studentService.assertStudentCollege(id, user);
-        return studentService.adminLinkEmail(id, request.collegeEmail());
+        StudentService.StudentResponse updated = studentService.adminLinkEmail(id, request.collegeEmail());
+        auditLogService.record(user.id(), "STUDENT_EMAIL_LINKED", "STUDENT", updated.id(), updated.collegeId(), "Linked official email for student " + updated.id());
+        return updated;
     }
 
     @PatchMapping("/{id}/share-location")

@@ -70,8 +70,9 @@ public class AnnouncementController {
             @PathVariable Long id,
             @AuthenticationPrincipal AuthUser user
     ) {
+        Long announcementCollegeId = announcementService.resolveCollegeId(id);
         announcementService.delete(id, user);
-        auditLogService.record(user.id(), "ANNOUNCEMENT_DELETED", "ANNOUNCEMENT", id, user.collegeId(), "Deleted announcement " + id);
+        auditLogService.record(user.id(), "ANNOUNCEMENT_DELETED", "ANNOUNCEMENT", id, announcementCollegeId, "Deleted announcement " + id);
     }
 
     @GetMapping("/api/v1/me/announcements")
