@@ -56,5 +56,8 @@
     "lint": "expo lint",
     "test": "vitest run"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "domutils": ">=4.1.2"
+  }
 }
