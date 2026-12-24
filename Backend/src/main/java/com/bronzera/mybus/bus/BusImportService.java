@@ -1,5 +1,9 @@
 package com.bronzera.mybus.bus;
 
+
+
+import org.springframework.dao.DataIntegrityViolationException;
+import com.bronzera.mybus.config.RedisRateLimits;
 import com.bronzera.mybus.college.College;
 import com.bronzera.mybus.college.CollegeRepository;
 
@@ -136,7 +140,11 @@ public class BusImportService {
                 bus.setBusNumber(row.busNumber());
                 bus.setRegistrationNumber(row.registrationNumber());
                 bus.setBusType(row.busType());
-                busRepository.save(bus);
+                try {
+                    busRepository.saveAndFlush(bus);
+                } catch (DataIntegrityViolationException e) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Duplicate bus number: " + row.busNumber());
+                }
             }
         }
 
@@ -147,10 +155,7 @@ public class BusImportService {
         if (adminId == null) return;
         String key = "import:bus:rate:" + adminId;
         try {
-            Long count = redisTemplate.opsForValue().increment(key);
-            if (count != null && count == 1L) {
-                redisTemplate.expire(key, Duration.ofHours(1));
-            }
+            Long count = RedisRateLimits.incrementWithExpiry(redisTemplate, key, Duration.ofHours(1));
             if (count != null && count > MAX_IMPORTS_PER_HOUR) {
                 throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Too many CSV import requests");
             }

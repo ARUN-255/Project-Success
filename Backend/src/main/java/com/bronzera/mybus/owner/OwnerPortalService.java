@@ -1,5 +1,7 @@
 package com.bronzera.mybus.owner;
 
+
+import org.springframework.dao.DataIntegrityViolationException;
 import com.bronzera.mybus.admin.Admin;
 import com.bronzera.mybus.admin.AdminRepository;
 import com.bronzera.mybus.audit.AdminAuditLogService;
@@ -115,7 +117,12 @@ public class OwnerPortalService {
         } while (inviteCodeRepository.existsByCode(code));
 
         OffsetDateTime expiresAt = OffsetDateTime.now(clock).plusDays(days);
-        OwnerInviteCode saved = inviteCodeRepository.save(new OwnerInviteCode(code, ownerAdminId, expiresAt));
+        OwnerInviteCode saved;
+        try {
+            saved = inviteCodeRepository.saveAndFlush(new OwnerInviteCode(code, ownerAdminId, expiresAt));
+        } catch (DataIntegrityViolationException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Invite code conflict. Please try again");
+        }
         auditLogService.record(ownerAdminId, "INVITE_CODE_CREATED", "INVITE_CODE", saved.getId(), null,
                 "Generated 6-character admin invite code (expires in " + days + " day(s))");
         return InviteCodeResponse.from(saved);
@@ -202,7 +209,12 @@ public class OwnerPortalService {
         admin.setPasswordHash(req.getPasswordHash());
         admin.setOwner(false);
         admin.setActive(true);
-        Admin created = adminRepository.save(admin);
+        Admin created;
+        try {
+            created = adminRepository.saveAndFlush(admin);
+        } catch (DataIntegrityViolationException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "An admin account with this email already exists");
+        }
 
         req.setStatus(AdminAccessRequest.Status.APPROVED);
         req.setReviewedByAdminId(ownerAdminId);

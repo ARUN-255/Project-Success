@@ -1,5 +1,7 @@
 package com.bronzera.mybus.student;
 
+
+import org.springframework.dao.DataIntegrityViolationException;
 import com.bronzera.mybus.auth.TokenVersionService;
 import com.bronzera.mybus.college.College;
 import com.bronzera.mybus.college.CollegeRepository;
@@ -117,7 +119,11 @@ public class StudentService{
         student.setYear(year);
         student.setDob(dob);
         student.setCollegeEmail(normalizedEmail);
-        return StudentResponse.from(studentRepository.save(student));
+        try {
+            return StudentResponse.from(studentRepository.saveAndFlush(student));
+        } catch (DataIntegrityViolationException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A student with this registration number or official email already exists");
+        }
     }
 
     @Transactional
@@ -198,7 +204,11 @@ public class StudentService{
             }
         });
         student.setCollegeEmail(cleanEmail);
-        return StudentResponse.from(studentRepository.save(student));
+        try {
+            return StudentResponse.from(studentRepository.saveAndFlush(student));
+        } catch (DataIntegrityViolationException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This official email is already linked to another student");
+        }
     }
 
     @Transactional
