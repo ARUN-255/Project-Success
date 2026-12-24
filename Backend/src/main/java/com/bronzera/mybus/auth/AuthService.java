@@ -189,9 +189,9 @@ public class AuthService {
                     "Your account has been disabled by Admin. Contact your admin");
         }
 
-        // Policy pending confirmation: should verified Google SSO clear a password lockout?
-        driver.setFailedAttempts(0);
-        driver.setLockedUntil(null);
+        if (driver.getLockedUntil() != null && driver.getLockedUntil().isAfter(OffsetDateTime.now(clock))) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Account locked. Try again later");
+        }
         String cleanDeviceId = (deviceId != null && !deviceId.isBlank()) ? deviceId.trim() : null;
         if (cleanDeviceId != null) {
             driver.setActiveDeviceId(cleanDeviceId);
