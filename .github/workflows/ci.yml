@@ -14,6 +14,7 @@ jobs:
       admin_app: ${{ steps.filter.outputs.admin_app }}
       admin_mobile: ${{ steps.filter.outputs.admin_mobile }}
       student_web: ${{ steps.filter.outputs.student_web }}
+      owner_app: ${{ steps.filter.outputs.owner_app }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -37,6 +38,9 @@ jobs:
               - '.github/workflows/ci.yml'
             student_web:
               - 'My College Bus Web/**'
+              - '.github/workflows/ci.yml'
+            owner_app:
+              - 'Bronzera Admin Control/**'
               - '.github/workflows/ci.yml'
 
   backend:
@@ -85,6 +89,9 @@ jobs:
         working-directory: My College Bus
         continue-on-error: true
         run: npx expo lint
+      - name: Production bundle (expo export)
+        working-directory: My College Bus
+        run: npx expo export --platform android --output-dir dist
 
   driver-app:
     needs: changes
@@ -107,6 +114,9 @@ jobs:
         working-directory: My Bus Tracker
         continue-on-error: true
         run: npx expo lint
+      - name: Production bundle (expo export)
+        working-directory: My Bus Tracker
+        run: npx expo export --platform android --output-dir dist
 
   admin-app:
     needs: changes
@@ -152,6 +162,9 @@ jobs:
       - name: Expo lint
         working-directory: My Bus Admin Mobile
         run: npx expo lint
+      - name: Production bundle (expo export)
+        working-directory: My Bus Admin Mobile
+        run: npx expo export --platform android --output-dir dist
 
   student-web:
     needs: changes
@@ -235,3 +248,24 @@ jobs:
           severity: HIGH,CRITICAL
           exit-code: '1'
           ignore-unfixed: true
+
+  owner-app:
+    needs: changes
+    if: ${{ needs.changes.outputs.owner_app == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 'lts/*'
+          cache: 'npm'
+          cache-dependency-path: Bronzera Admin Control/package-lock.json
+      - name: Install dependencies
+        working-directory: Bronzera Admin Control
+        run: npm ci
+      - name: Lint
+        working-directory: Bronzera Admin Control
+        run: npm run lint
+      - name: Build
+        working-directory: Bronzera Admin Control
+        run: npm run build
