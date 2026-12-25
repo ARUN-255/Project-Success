@@ -304,13 +304,15 @@ export default function RoutesPage() {
       }
       if (editingRoute.isDraft) {
         const fmt = (t) => `${String(Math.floor(t / 60) % 24).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`
+        const orderedStops = activeTrip === 'EVENING' ? [...resolvedStops].reverse() : resolvedStops
+        const lastIdx = orderedStops.length - 1
         const createdRoute = await createRoute({
           busId: Number(editingRoute.busId),
           name: editingRoute.name,
-          stops: resolvedStops.map((rs, idx) => ({
+          stops: orderedStops.map((rs, idx) => ({
             stopId: Number(rs.stopId),
             morningTime: activeTrip === 'MORNING' ? rs.time : fmt(7 * 60 + 30 + idx * 10),
-            eveningTime: activeTrip === 'EVENING' ? rs.time : fmt(16 * 60 + 30 + idx * 10),
+            eveningTime: activeTrip === 'EVENING' ? rs.time : fmt(16 * 60 + 30 + (lastIdx - idx) * 10),
           })),
         })
         setRoutes((prev) => [...prev, createdRoute])
