@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import Button from '../components/ui/Button'
-import Card from '../components/ui/Card'
 import Input from '../components/ui/Input'
 import { useAuth } from '../context/authContextValue'
 import { getApiBaseUrl } from '../services/api'
@@ -9,23 +8,23 @@ import { getApiBaseUrl } from '../services/api'
 const PORTAL_FEATURES = [
   {
     title: 'Fleet Control',
-    desc: 'Manage buses, drivers & schedules',
+    desc: 'Buses, drivers & schedules',
     badge: 'My College Bus',
   },
   {
     title: 'Live GPS',
-    desc: 'Real-time route map & trip status',
+    desc: 'Real-time map & trip status',
     badge: 'My Bus Tracker',
   },
   {
     title: 'Instant Alerts',
-    desc: 'Broadcast notices & resolve delays',
+    desc: 'Notices & incident triage',
     badge: 'Announcements',
   },
   {
     title: 'CSV Imports',
-    desc: 'Bulk upload drivers & students fast',
-    badge: 'Directory Sync',
+    desc: 'Bulk upload rosters in seconds',
+    badge: 'Directory',
   },
 ]
 
@@ -143,45 +142,43 @@ export default function LoginPage() {
     : sessionNotice
 
   return (
-    <div className="min-h-screen flex flex-col bg-white text-slate-900">
-      <nav className="sticky top-0 z-20 h-16 px-6 lg:px-10 bg-white/95 backdrop-blur border-b border-emerald-100 flex items-center justify-between">
+    <div className="min-h-screen flex flex-col bg-[#080C10] text-slate-100">
+      <nav className="sticky top-0 z-20 h-16 px-6 lg:px-10 bg-[#0D1318]/95 backdrop-blur border-b border-[#1E2832] flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0">
-            <svg viewBox="0 0 48 48" className="w-7 h-7" fill="none" aria-hidden="true">
-              <path d="M24 5c-3.3 0-6 2.6-6 5.8 0 4.1 6 9.7 6 9.7s6-5.6 6-9.7C30 7.6 27.3 5 24 5Zm0 8a2.2 2.2 0 1 1 0-4.4 2.2 2.2 0 0 1 0 4.4Z" fill="#10B981" />
-              <rect x="10" y="21" width="28" height="17" rx="5" fill="#10B981" />
-              <rect x="14" y="24.5" width="20" height="7" rx="2" fill="#FFFFFF" />
-              <circle cx="15.5" cy="34.5" r="1.6" fill="#FFFFFF" />
-              <circle cx="32.5" cy="34.5" r="1.6" fill="#FFFFFF" />
-              <rect x="13" y="38" width="4.5" height="3.5" rx="1.5" fill="#059669" />
-              <rect x="30.5" y="38" width="4.5" height="3.5" rx="1.5" fill="#059669" />
+          <div className="w-9 h-9 rounded-lg bg-[#22C55E] flex items-center justify-center shrink-0 shadow-[0_0_20px_rgba(34,197,94,0.28)]">
+            <svg viewBox="0 0 48 48" className="w-6 h-6" fill="none" aria-hidden="true">
+              <path d="M24 6c-3 0-5.4 2.4-5.4 5.2 0 3.8 5.4 8.8 5.4 8.8s5.4-5 5.4-8.8C29.4 8.4 27 6 24 6Zm0 7.2a2 2 0 1 1 0-4 2 2 0 0 1 0 4Z" fill="#052010" />
+              <rect x="11" y="21" width="26" height="16" rx="4.5" fill="#052010" />
+              <rect x="15" y="24.5" width="18" height="6.5" rx="1.8" fill="#22C55E" />
+              <circle cx="16" cy="34" r="1.5" fill="#22C55E" />
+              <circle cx="32" cy="34" r="1.5" fill="#22C55E" />
             </svg>
           </div>
           <div className="leading-tight">
-            <span className="font-headline text-base font-bold text-slate-900 block">My Bus Admin</span>
-            <span className="text-[11px] font-medium text-emerald-700 block">Transport Office Portal</span>
+            <span className="font-headline text-base font-bold text-white block">My Bus Admin</span>
+            <span className="font-body text-[11px] font-medium text-[#22C55E] block">Transport Office Portal</span>
           </div>
         </div>
 
-        <div className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
-          <span className="hover:text-emerald-700 transition-colors cursor-default">Live GPS</span>
-          <span className="hover:text-emerald-700 transition-colors cursor-default">Routes</span>
-          <span className="hover:text-emerald-700 transition-colors cursor-default">Alerts</span>
-          <span className="hover:text-emerald-700 transition-colors cursor-default">CSV Import</span>
+        <div className="hidden md:flex items-center gap-6 font-body text-sm font-medium text-slate-400">
+          <span className="hover:text-white transition-colors cursor-default">Live GPS</span>
+          <span className="hover:text-white transition-colors cursor-default">Routes</span>
+          <span className="hover:text-white transition-colors cursor-default">Alerts</span>
+          <span className="hover:text-white transition-colors cursor-default">CSV Import</span>
         </div>
 
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => { setMode('request'); setSubmitError(null); setFieldErrors({}) }}
-            className="hidden sm:inline-flex px-3.5 py-1.5 rounded-lg text-sm font-medium text-slate-700 hover:text-emerald-700 hover:bg-emerald-50 transition"
+            className="hidden sm:inline-flex px-3.5 py-1.5 rounded-lg text-sm font-medium text-slate-300 hover:text-white hover:bg-[#172028] transition"
           >
             Request access
           </button>
           <button
             type="button"
             onClick={() => { setMode('login'); setSubmitError(null); setFieldErrors({}) }}
-            className="px-4 py-1.5 rounded-lg text-sm font-semibold bg-emerald-500 hover:bg-emerald-600 text-white shadow-sm transition"
+            className="px-4 py-1.5 rounded-lg text-sm font-semibold bg-[#22C55E] hover:bg-[#16A34A] text-[#052010] transition"
           >
             Log in
           </button>
@@ -189,52 +186,56 @@ export default function LoginPage() {
       </nav>
 
       <div className="flex-1 grid grid-cols-1 md:grid-cols-2">
-        <section className="bg-gradient-to-br from-[#22C55E] via-[#10B981] to-[#059669] p-6 sm:p-8 lg:p-10 flex flex-col justify-center text-white">
-          <div className="w-full max-w-xl mx-auto flex flex-col gap-5">
-            <div className="flex flex-col gap-2.5">
-              <span className="inline-flex w-fit items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 border border-white/30 text-xs font-semibold tracking-wide">
-                <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
-                Real-Time Campus Fleet Platform
+        <section className="relative overflow-hidden bg-[#0E151B] border-b md:border-b-0 md:border-r border-[#1E2832] p-6 sm:p-8 lg:p-12 flex flex-col justify-center">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-24 -left-24 w-72 h-72 rounded-full bg-[#22C55E]/10 blur-3xl"
+          />
+          <div className="relative w-full max-w-xl mx-auto flex flex-col gap-6">
+            <div className="flex flex-col gap-3">
+              <span className="inline-flex w-fit items-center gap-2 text-xs font-semibold uppercase tracking-widest text-[#22C55E]">
+                <span className="w-2 h-2 rounded-full bg-[#22C55E] animate-pulse" />
+                Fleet Console · Live
               </span>
-              <h1 className="font-display text-3xl lg:text-4xl font-bold leading-tight text-white">
-                Run your college buses with confidence
+              <h1 className="font-display text-3xl lg:text-5xl font-bold leading-tight text-white">
+                Run your college buses with confidence.
               </h1>
-              <p className="text-sm lg:text-base text-white/90 leading-relaxed">
-                Track every bus live, manage morning & evening routes, send instant alerts, and sync students & drivers from one clean workspace.
+              <p className="font-body text-sm lg:text-base text-slate-400 leading-relaxed max-w-lg">
+                Real-time fleet telemetry, route scheduling, student rosters, and incident triage in one console.
               </p>
             </div>
 
-            <div className="rounded-2xl overflow-hidden border border-white/30 bg-white shadow-xl transition-transform duration-300 hover:scale-[1.01]">
-              <div className="flex items-center justify-between px-4 py-2 border-b border-slate-100 bg-slate-50">
+            <div className="rounded-2xl overflow-hidden border border-[#23303B] bg-[#11181F] shadow-[0_18px_40px_rgba(0,0,0,0.4)] transition-all duration-300 hover:border-[#22C55E]/50">
+              <div className="flex items-center justify-between px-4 py-2.5 border-b border-[#1E2832] bg-[#0D1318]">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-slate-800">Live Route Tracker</span>
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-semibold">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="font-headline text-xs font-semibold text-white">Live Route Tracker</span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#22C55E]/15 text-[#4ADE80] text-[10px] font-semibold">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#22C55E] animate-pulse" />
                     On Time
                   </span>
                 </div>
-                <span className="text-[10px] font-medium text-slate-400">Live GPS</span>
+                <span className="font-body text-[10px] font-medium text-slate-500">Live GPS</span>
               </div>
-              <svg viewBox="0 0 460 175" className="w-full h-auto block bg-[#F3FAF6]" aria-hidden="true">
-                <path d="M0 38 H460 M0 88 H460 M0 138 H460 M68 0 V175 M172 0 V175 M282 0 V175 M386 0 V175" stroke="#DCEFE4" strokeWidth="5" />
-                <path d="M24 0 L132 175 M230 0 L345 175 M0 120 L460 36" stroke="#E6F4EC" strokeWidth="4" />
-                <path d="M62 58 C128 138, 198 128, 248 90 C300 52, 360 76, 404 128" stroke="#10B981" strokeWidth="10" strokeOpacity="0.2" strokeLinecap="round" fill="none" />
-                <path d="M62 58 C128 138, 198 128, 248 90 C300 52, 360 76, 404 128" stroke="#10B981" strokeWidth="4.5" strokeLinecap="round" fill="none" />
-                <circle cx="62" cy="58" r="6" fill="#10B981" stroke="#FFFFFF" strokeWidth="2.5" />
-                <circle cx="248" cy="90" r="6" fill="#10B981" stroke="#FFFFFF" strokeWidth="2.5" />
-                <circle cx="404" cy="128" r="6" fill="#10B981" stroke="#FFFFFF" strokeWidth="2.5" />
-                <circle cx="166" cy="118" r="24" fill="#10B981" fillOpacity="0.16" />
-                <circle cx="166" cy="118" r="15" fill="#10B981" fillOpacity="0.28" />
-                <rect x="148" y="106" width="36" height="22" rx="11" fill="#059669" stroke="#FFFFFF" strokeWidth="2" />
-                <rect x="156" y="111" width="20" height="8" rx="2" fill="#FFFFFF" />
-                <circle cx="160" cy="122.5" r="1.4" fill="#FFFFFF" />
-                <circle cx="172" cy="122.5" r="1.4" fill="#FFFFFF" />
-                <rect x="28" y="28" width="90" height="22" rx="6" fill="#FFFFFF" stroke="#D1FAE5" />
-                <text x="73" y="42.5" textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#065F46">Stop 01 · North</text>
-                <rect x="206" y="60" width="84" height="22" rx="6" fill="#FFFFFF" stroke="#D1FAE5" />
-                <text x="248" y="74.5" textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#065F46">Stop 02 · Gate</text>
-                <rect x="348" y="140" width="94" height="22" rx="6" fill="#FFFFFF" stroke="#D1FAE5" />
-                <text x="395" y="154.5" textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#065F46">Stop 03 · Campus</text>
+              <svg viewBox="0 0 460 170" className="w-full h-auto block bg-[#0B1116]" aria-hidden="true">
+                <path d="M0 36 H460 M0 86 H460 M0 136 H460 M68 0 V170 M172 0 V170 M282 0 V170 M386 0 V170" stroke="#18222B" strokeWidth="5" />
+                <path d="M24 0 L132 170 M230 0 L345 170 M0 118 L460 34" stroke="#141E26" strokeWidth="4" />
+                <path d="M62 56 C128 134, 198 124, 248 88 C300 50, 360 74, 404 126" stroke="#22C55E" strokeWidth="11" strokeOpacity="0.18" strokeLinecap="round" fill="none" />
+                <path d="M62 56 C128 134, 198 124, 248 88 C300 50, 360 74, 404 126" stroke="#22C55E" strokeWidth="4" strokeLinecap="round" fill="none" />
+                <circle cx="62" cy="56" r="5.5" fill="#22C55E" stroke="#0B1116" strokeWidth="2.5" />
+                <circle cx="248" cy="88" r="5.5" fill="#22C55E" stroke="#0B1116" strokeWidth="2.5" />
+                <circle cx="404" cy="126" r="5.5" fill="#22C55E" stroke="#0B1116" strokeWidth="2.5" />
+                <circle cx="166" cy="116" r="24" fill="#22C55E" fillOpacity="0.14" />
+                <circle cx="166" cy="116" r="14" fill="#22C55E" fillOpacity="0.28" />
+                <rect x="148" y="104" width="36" height="22" rx="11" fill="#22C55E" stroke="#0B1116" strokeWidth="2" />
+                <rect x="156" y="109" width="20" height="8" rx="2" fill="#052010" />
+                <circle cx="160" cy="120.5" r="1.4" fill="#052010" />
+                <circle cx="172" cy="120.5" r="1.4" fill="#052010" />
+                <rect x="28" y="26" width="90" height="22" rx="6" fill="#131C24" stroke="#23303B" />
+                <text x="73" y="40.5" textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#E2E8F0">Stop 01 · North</text>
+                <rect x="206" y="58" width="84" height="22" rx="6" fill="#131C24" stroke="#23303B" />
+                <text x="248" y="72.5" textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#E2E8F0">Stop 02 · Gate</text>
+                <rect x="348" y="138" width="94" height="22" rx="6" fill="#131C24" stroke="#23303B" />
+                <text x="395" y="152.5" textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#E2E8F0">Stop 03 · Campus</text>
               </svg>
             </div>
 
@@ -242,34 +243,34 @@ export default function LoginPage() {
               {PORTAL_FEATURES.map((item) => (
                 <div
                   key={item.title}
-                  className="p-4 rounded-xl bg-white/15 border border-white/25 backdrop-blur-sm transition-all duration-200 hover:bg-white/25 hover:-translate-y-0.5 hover:shadow-lg"
+                  className="p-4 rounded-xl bg-[#131B22] border border-[#222D37] transition-all duration-200 hover:border-[#22C55E]/50 hover:-translate-y-0.5 hover:bg-[#17212A]"
                 >
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="font-headline text-base font-semibold text-white">{item.title}</span>
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/20 text-white whitespace-nowrap">
+                    <span className="font-headline text-sm font-semibold text-white">{item.title}</span>
+                    <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-[#22C55E]/15 text-[#4ADE80] whitespace-nowrap">
                       {item.badge}
                     </span>
                   </div>
-                  <p className="text-xs text-white/85 leading-snug">{item.desc}</p>
+                  <p className="font-body text-xs text-slate-400">{item.desc}</p>
                 </div>
               ))}
             </div>
           </div>
         </section>
 
-        <main className="p-6 sm:p-8 lg:p-12 flex flex-col items-center justify-center bg-gradient-to-b from-white to-emerald-50/40">
-          <Card elevated padding="p-8" className="w-full max-w-md flex flex-col gap-5 border border-emerald-100">
+        <main className="p-6 sm:p-8 lg:p-12 flex flex-col items-center justify-center bg-[#080C10]">
+          <div className="w-full max-w-md rounded-2xl bg-[#11171D] border border-[#222D37] p-8 shadow-[0_24px_50px_rgba(0,0,0,0.45)] flex flex-col gap-5">
             {banner ? (
               <div
                 role="alert"
-                className="p-4 rounded-lg bg-error-container border border-error flex items-start gap-3"
+                className="p-4 rounded-lg bg-red-950/60 border border-red-500/50 flex items-start gap-3"
               >
-                <span className="material-symbols-outlined text-[22px] text-error shrink-0 mt-0.5" aria-hidden="true">
+                <span className="material-symbols-outlined text-[22px] text-red-400 shrink-0 mt-0.5" aria-hidden="true">
                   error
                 </span>
                 <div className="flex flex-col gap-0.5">
-                  <span className="font-label text-label-lg text-on-error-container">{banner.title}</span>
-                  <span className="font-body text-body-md text-on-error-container">{banner.message}</span>
+                  <span className="font-label text-label-lg text-red-200">{banner.title}</span>
+                  <span className="font-body text-body-md text-red-300">{banner.message}</span>
                 </div>
               </div>
             ) : null}
@@ -277,13 +278,13 @@ export default function LoginPage() {
             {requestNotice ? (
               <div
                 role="status"
-                className="p-4 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium"
+                className="p-4 rounded-lg bg-[#22C55E]/15 border border-[#22C55E]/40 text-[#86EFAC] text-sm font-medium"
               >
                 {requestNotice}
               </div>
             ) : null}
 
-            <div role="tablist" aria-label="Authentication mode" className="flex gap-2 p-1 rounded-lg bg-emerald-50 border border-emerald-200">
+            <div role="tablist" aria-label="Authentication mode" className="flex gap-2 p-1 rounded-lg bg-[#0B1015] border border-[#1F2933]">
               <button
                 type="button"
                 role="tab"
@@ -291,8 +292,8 @@ export default function LoginPage() {
                 onClick={() => { setMode('login'); setSubmitError(null); setFieldErrors({}) }}
                 className={`flex-1 py-2 text-sm font-semibold rounded-md transition ${
                   mode === 'login'
-                    ? 'bg-emerald-500 text-white shadow-sm'
-                    : 'text-slate-600 hover:text-emerald-700'
+                    ? 'bg-[#22C55E] text-[#052010] shadow-sm'
+                    : 'text-slate-400 hover:text-white'
                 }`}
               >
                 Sign in
@@ -304,8 +305,8 @@ export default function LoginPage() {
                 onClick={() => { setMode('request'); setSubmitError(null); setFieldErrors({}) }}
                 className={`flex-1 py-2 text-sm font-semibold rounded-md transition ${
                   mode === 'request'
-                    ? 'bg-emerald-500 text-white shadow-sm'
-                    : 'text-slate-600 hover:text-emerald-700'
+                    ? 'bg-[#22C55E] text-[#052010] shadow-sm'
+                    : 'text-slate-400 hover:text-white'
                 }`}
               >
                 Request access
@@ -313,17 +314,21 @@ export default function LoginPage() {
             </div>
 
             <header className="flex flex-col gap-1">
-              <h2 className="font-headline text-2xl font-bold text-slate-900">
+              <h2 className="font-headline text-2xl font-bold text-white">
                 {mode === 'login' ? 'Welcome back' : 'Request admin access'}
               </h2>
-              <p className="font-body text-sm text-slate-500">
+              <p className="font-body text-sm text-slate-400">
                 {mode === 'login'
-                  ? 'Sign in with your college transport office admin account.'
+                  ? 'Authenticate with your college transport office admin account.'
                   : 'Enter the 6-character invite code provided by the platform owner.'}
               </p>
             </header>
 
-            <form onSubmit={mode === 'login' ? handleSubmit : handleRequestAccess} noValidate className="flex flex-col gap-4">
+            <form
+              onSubmit={mode === 'login' ? handleSubmit : handleRequestAccess}
+              noValidate
+              className="flex flex-col gap-4 [&_label]:!text-slate-300 [&_input]:!bg-[#0B1015] [&_input]:!text-white [&_input]:!border-[#26323D] [&_input::placeholder]:!text-slate-500 [&_input:focus]:!border-[#22C55E]"
+            >
               {mode === 'request' ? (
                 <>
                   <Input
@@ -386,7 +391,7 @@ export default function LoginPage() {
                 type="submit"
                 size="lg"
                 loading={submitting}
-                className="w-full mt-1 !bg-none !bg-emerald-500 hover:!bg-emerald-600 !text-white !border-0 !shadow-sm focus:!ring-emerald-400/40"
+                className="w-full mt-1 !bg-none !bg-[#22C55E] hover:!bg-[#16A34A] !text-[#052010] !font-semibold !border-0 !shadow-[0_0_24px_rgba(34,197,94,0.22)] focus:!ring-[#22C55E]/40"
               >
                 {mode === 'login'
                   ? (submitting ? 'Signing in...' : 'Sign in')
@@ -394,10 +399,10 @@ export default function LoginPage() {
               </Button>
             </form>
 
-            <p className="text-xs text-slate-500 text-center">
+            <p className="font-body text-xs text-slate-500 text-center">
               Admin sessions remain active for 12 hours before requiring re-authentication.
             </p>
-          </Card>
+          </div>
         </main>
       </div>
     </div>
