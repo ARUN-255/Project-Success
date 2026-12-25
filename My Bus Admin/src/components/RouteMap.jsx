@@ -228,24 +228,51 @@ export default function RouteMap({
 
     setSearching(true)
     try {
-      const url = `https://api.maptiler.com/geocoding/${encodeURIComponent(query)}.json?key=${encodeURIComponent(mapKey)}&proximity=${DEFAULT_CENTER[0]},${DEFAULT_CENTER[1]}&limit=5`
-      const res = await fetch(url)
-      if (!res.ok) throw new Error(`Search failed (${res.status})`)
-      const data = await res.json()
-      const features = Array.isArray(data?.features) ? data.features : []
-      if (features.length === 0) {
+      // 1. Primary: OpenStreetMap Nominatim scoped to India (great for colleges & local landmarks)
+      let results = []
+      try {
+        const nomUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&addressdetails=1&countrycodes=in&limit=5`
+        const nomRes = await fetch(nomUrl, { headers: { Accept: 'application/json' } })
+        if (nomRes.ok) {
+          const nomData = await nomRes.json()
+          if (Array.isArray(nomData)) {
+            results = nomData
+              .map((item) => ({
+                id: `nom-${item.place_id}`,
+                label: item.display_name || 'Location',
+                lat: Number(item.lat),
+                lng: Number(item.lon),
+              }))
+              .filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lng))
+          }
+        }
+      } catch {
+        // Fall through to MapTiler fallback.
+      }
+
+      // 2. Fallback: MapTiler Geocoding strictly scoped to India + Chennai/Tiruvallur proximity
+      if (results.length === 0 && mapKey) {
+        const mtUrl = `https://api.maptiler.com/geocoding/${encodeURIComponent(query)}.json?key=${encodeURIComponent(mapKey)}&country=in&autocomplete=true&proximity=${DEFAULT_CENTER[0]},${DEFAULT_CENTER[1]}&limit=5`
+        const res = await fetch(mtUrl)
+        if (!res.ok) throw new Error(`Search failed (${res.status})`)
+        const data = await res.json()
+        const features = Array.isArray(data?.features) ? data.features : []
+        results = features
+          .map((f) => ({
+            id: f.id,
+            label: f.place_name || f.text || 'Location',
+            lat: Number(f.center?.[1]),
+            lng: Number(f.center?.[0]),
+          }))
+          .filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lng))
+      }
+
+      if (results.length === 0) {
         setSearchResults([])
-        setSearchError('No matching locations found. Try a broader name or paste lat, lng.')
+        setSearchError('No matching locations in India found. Try a shorter name or paste lat, lng.')
         return
       }
-      setSearchResults(
-        features.map((f) => ({
-          id: f.id,
-          label: f.place_name || f.text || 'Location',
-          lat: Number(f.center?.[1]),
-          lng: Number(f.center?.[0]),
-        })).filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lng))
-      )
+      setSearchResults(results)
     } catch (err) {
       setSearchError(err?.message || 'Could not search location.')
     } finally {
