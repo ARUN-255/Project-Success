@@ -61,10 +61,8 @@ export default function RoutesPage() {
   const [newRouteOpen, setNewRouteOpen] = useState(false)
   const [newRouteName, setNewRouteName] = useState('')
   const [newRouteBusId, setNewRouteBusId] = useState('')
-  const [newRouteStop1, setNewRouteStop1] = useState('')
-  const [newRouteStop2, setNewRouteStop2] = useState('')
   const [newRouteError, setNewRouteError] = useState('')
-  const [newRouteSubmitting, setNewRouteSubmitting] = useState(false)
+  const newRouteSubmitting = false
 
   // Editor state
   const [editingRoute, setEditingRoute] = useState(null)
@@ -303,6 +301,25 @@ export default function RoutesPage() {
       if (createdCollegeStops.length > 0) {
         setCollegeStops((prev) => [...prev, ...createdCollegeStops])
       }
+      if (editingRoute.isDraft) {
+        const fmt = (t) => `${String(Math.floor(t / 60) % 24).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`
+        const createdRoute = await createRoute({
+          busId: Number(editingRoute.busId),
+          name: editingRoute.name,
+          stops: resolvedStops.map((rs, idx) => ({
+            stopId: Number(rs.stopId),
+            morningTime: activeTrip === 'MORNING' ? rs.time : fmt(7 * 60 + 30 + idx * 10),
+            eveningTime: activeTrip === 'EVENING' ? rs.time : fmt(16 * 60 + 30 + idx * 10),
+          })),
+        })
+        setRoutes((prev) => [...prev, createdRoute])
+        setEditingRoute(createdRoute)
+        setDirtyTrips((prev) => ({ ...prev, [activeTrip]: false }))
+        setCopyReverseNotice('')
+        setJustSavedTrip(true)
+        toast.success(`Route "${createdRoute.name}" created with ${resolvedStops.length} stop(s).`)
+        return
+      }
       const result = await replaceRouteStops(editingRoute.id, {
         tripType: activeTrip,
         stops: resolvedStops,
@@ -531,37 +548,32 @@ export default function RoutesPage() {
 
   const handleCreateRoute = async (event) => {
     event.preventDefault()
-    if (!newRouteName.trim() || !newRouteBusId || !newRouteStop1 || !newRouteStop2) {
-      setNewRouteError('Enter a name, choose a bus, and select 2 initial stops.')
+    if (!newRouteName.trim() || !newRouteBusId) {
+      setNewRouteError('Enter a route name and choose a bus.')
       return
     }
-    if (newRouteStop1 === newRouteStop2) {
-      setNewRouteError('Choose two different initial stops.')
-      return
+    const selectedBus = buses.find((b) => String(b.id) === String(newRouteBusId))
+    const draftRoute = {
+      id: null,
+      isDraft: true,
+      name: newRouteName.trim(),
+      busId: Number(newRouteBusId),
+      busNumber: selectedBus?.busNumber || '',
+      active: true,
     }
-    setNewRouteSubmitting(true)
+    setNewRouteOpen(false)
+    setNewRouteName('')
+    setNewRouteBusId('')
     setNewRouteError('')
-    try {
-      const created = await createRoute({
-        busId: Number(newRouteBusId),
-        name: newRouteName.trim(),
-        stops: [
-          { stopId: Number(newRouteStop1), morningTime: '07:30', eveningTime: '16:30' },
-          { stopId: Number(newRouteStop2), morningTime: '08:00', eveningTime: '17:00' },
-        ],
-      })
-      setRoutes((prev) => [...prev, created])
-      setNewRouteOpen(false)
-      setNewRouteName('')
-      setNewRouteBusId('')
-      setNewRouteStop1('')
-      setNewRouteStop2('')
-      toast.success(`Route "${created.name}" created.`)
-    } catch (err) {
-      setNewRouteError(err?.message || 'Failed to create route.')
-    } finally {
-      setNewRouteSubmitting(false)
-    }
+    setEditingRoute(draftRoute)
+    setActiveTrip('MORNING')
+    setEditorStops({ MORNING: [], EVENING: [] })
+    setEditorPaths({ MORNING: '', EVENING: '' })
+    setEditorBannerError('')
+    setJustSavedTrip(false)
+    setCopyReverseNotice('')
+    setDirtyTrips({ MORNING: false, EVENING: false })
+    setEditorLoading(false)
   }
 
   const filteredCollegeStops = useMemo(() => {
@@ -1087,44 +1099,9 @@ export default function RoutesPage() {
               ))}
             </select>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="new-route-stop1" className="font-label text-label-md text-light-on-surface">
-                First stop
-              </label>
-              <select
-                id="new-route-stop1"
-                value={newRouteStop1}
-                onChange={(e) => setNewRouteStop1(e.target.value)}
-                className="px-3 py-2.5 rounded-lg bg-light-surface border border-light-outline-variant text-body-sm"
-              >
-                <option value="">Select stop...</option>
-                {collegeStops.map((s) => (
-                  <option key={s.id} value={String(s.id)}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="new-route-stop2" className="font-label text-label-md text-light-on-surface">
-                Second stop
-              </label>
-              <select
-                id="new-route-stop2"
-                value={newRouteStop2}
-                onChange={(e) => setNewRouteStop2(e.target.value)}
-                className="px-3 py-2.5 rounded-lg bg-light-surface border border-light-outline-variant text-body-sm"
-              >
-                <option value="">Select stop...</option>
-                {collegeStops.map((s) => (
-                  <option key={s.id} value={String(s.id)}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+          <p className="text-body-sm text-light-on-surface-muted">
+            Next, you'll click directly on the map to pick your stops.
+          </p>
           {newRouteError ? (
             <p role="alert" className="text-body-sm text-error">
               {newRouteError}
@@ -1135,7 +1112,7 @@ export default function RoutesPage() {
               Cancel
             </Button>
             <Button type="submit" variant="primary" loading={newRouteSubmitting}>
-              {newRouteSubmitting ? 'Creating...' : 'Create route'}
+              {newRouteSubmitting ? 'Opening map...' : 'Pick stops on map'}
             </Button>
           </footer>
         </form>
