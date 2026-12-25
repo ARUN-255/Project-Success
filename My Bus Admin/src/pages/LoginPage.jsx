@@ -123,14 +123,16 @@ export default function LoginPage() {
     <div className="min-h-screen grid grid-cols-1 md:grid-cols-2 bg-white text-slate-900">
       <section className="bg-gradient-to-br from-[#00A8FF] via-[#0095E8] to-[#007ACC] p-8 lg:p-12 flex flex-col justify-between text-white">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-lg bg-light-surface-card shadow-[0_8px_20px_-4px_rgba(27,20,80,0.16)] flex items-center justify-center">
-            <span
-              className="material-symbols-outlined text-[28px] text-[#0095E8]"
-              style={{ fontVariationSettings: "'FILL' 1" }}
-              aria-hidden="true"
-            >
-              directions_bus
-            </span>
+          <div className="w-12 h-12 rounded-xl bg-white shadow-md flex items-center justify-center shrink-0">
+            <svg viewBox="0 0 48 48" className="w-9 h-9" fill="none" aria-hidden="true">
+              <path d="M24 5c-3.3 0-6 2.6-6 5.8 0 4.1 6 9.7 6 9.7s6-5.6 6-9.7C30 7.6 27.3 5 24 5Zm0 8a2.2 2.2 0 1 1 0-4.4 2.2 2.2 0 0 1 0 4.4Z" fill="#00A8FF" />
+              <rect x="10" y="21" width="28" height="17" rx="5" fill="#00A8FF" />
+              <rect x="14" y="24.5" width="20" height="7" rx="2" fill="#FFFFFF" />
+              <circle cx="15.5" cy="34.5" r="1.6" fill="#FFFFFF" />
+              <circle cx="32.5" cy="34.5" r="1.6" fill="#FFFFFF" />
+              <rect x="13" y="38" width="4.5" height="3.5" rx="1.5" fill="#008EE0" />
+              <rect x="30.5" y="38" width="4.5" height="3.5" rx="1.5" fill="#008EE0" />
+            </svg>
           </div>
           <div>
             <span className="font-headline text-headline-md text-white block leading-none">
@@ -150,7 +152,41 @@ export default function LoginPage() {
             Manage your college bus fleet, monitor routes, and support campus transport operations from one calm workspace.
           </p>
 
-          <div className="grid grid-cols-2 gap-4 pt-2">
+          <div className="rounded-2xl overflow-hidden border border-white/25 bg-white shadow-xl">
+            <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100 bg-slate-50/80">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-slate-800">Live Route Tracker</span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-semibold">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  On Time
+                </span>
+              </div>
+              <span className="text-[10px] font-medium text-slate-400">Live GPS</span>
+            </div>
+            <svg viewBox="0 0 420 190" className="w-full h-auto block bg-[#F4F7FA]" aria-hidden="true">
+              <path d="M0 42 H420 M0 96 H420 M0 150 H420 M64 0 V190 M158 0 V190 M254 0 V190 M348 0 V190" stroke="#E2E8F0" strokeWidth="5" />
+              <path d="M22 0 L120 190 M210 0 L320 190 M0 130 L420 40" stroke="#E9EEF4" strokeWidth="4" />
+              <path d="M58 64 C118 148, 178 138, 224 98 C272 58, 326 84, 366 138" stroke="#00A8FF" strokeWidth="10" strokeOpacity="0.2" strokeLinecap="round" fill="none" />
+              <path d="M58 64 C118 148, 178 138, 224 98 C272 58, 326 84, 366 138" stroke="#00A8FF" strokeWidth="4.5" strokeLinecap="round" fill="none" />
+              <circle cx="58" cy="64" r="6" fill="#00A8FF" stroke="#FFFFFF" strokeWidth="2.5" />
+              <circle cx="224" cy="98" r="6" fill="#00A8FF" stroke="#FFFFFF" strokeWidth="2.5" />
+              <circle cx="366" cy="138" r="6" fill="#00A8FF" stroke="#FFFFFF" strokeWidth="2.5" />
+              <circle cx="152" cy="128" r="24" fill="#00A8FF" fillOpacity="0.14" />
+              <circle cx="152" cy="128" r="15" fill="#00A8FF" fillOpacity="0.25" />
+              <rect x="134" y="116" width="36" height="22" rx="11" fill="#00A8FF" stroke="#FFFFFF" strokeWidth="2" />
+              <rect x="142" y="121" width="20" height="8" rx="2" fill="#FFFFFF" />
+              <circle cx="146" cy="132.5" r="1.4" fill="#FFFFFF" />
+              <circle cx="158" cy="132.5" r="1.4" fill="#FFFFFF" />
+              <rect x="30" y="34" width="84" height="22" rx="6" fill="#FFFFFF" stroke="#E2E8F0" />
+              <text x="72" y="48.5" textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#1E293B">Stop 01 · North</text>
+              <rect x="184" y="68" width="82" height="22" rx="6" fill="#FFFFFF" stroke="#E2E8F0" />
+              <text x="225" y="82.5" textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#1E293B">Stop 02 · Gate</text>
+              <rect x="312" y="150" width="90" height="22" rx="6" fill="#FFFFFF" stroke="#E2E8F0" />
+              <text x="357" y="164.5" textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#1E293B">Stop 03 · Campus</text>
+            </svg>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4 pt-1">
             <div className="p-4 rounded-xl bg-white/15 border border-white/25 backdrop-blur-sm">
               <span className="font-headline text-headline-md text-white block">Fleet Control</span>
               <span className="font-body text-body-md text-white/85">
@@ -166,9 +202,7 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <p className="font-label text-label-md text-white/80">
-          Bronzera Labs · College Transport Operations
-        </p>
+        <div aria-hidden="true" />
       </section>
 
       <main className="p-8 lg:p-12 flex flex-col items-center justify-center bg-white">
@@ -291,7 +325,7 @@ export default function LoginPage() {
               error={fieldErrors.password}
             />
 
-            <Button type="submit" size="lg" loading={submitting} className="w-full mt-2 !bg-[#00A8FF] hover:!bg-[#008EE0] !text-white !border-0 focus:!ring-[#00A8FF]/40">
+            <Button type="submit" size="lg" loading={submitting} className="w-full mt-2 !bg-none !bg-[#00A8FF] hover:!bg-[#008EE0] !text-white !border-0 !shadow-none focus:!ring-[#00A8FF]/40">
               {mode === 'login'
                 ? (submitting ? 'Signing in...' : 'Sign in')
                 : (submitting ? 'Submitting...' : 'Submit access request')}
