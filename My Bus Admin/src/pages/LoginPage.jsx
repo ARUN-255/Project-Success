@@ -120,12 +120,12 @@ export default function LoginPage() {
     : sessionNotice
 
   return (
-    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-light-surface text-light-on-surface">
-      <section className="lg:col-span-5 bg-gradient-to-br from-sunrise-orange via-sunrise-amber to-sunrise-gold p-8 lg:p-12 flex flex-col justify-between text-light-on-surface">
+    <div className="min-h-screen grid grid-cols-1 md:grid-cols-2 bg-white text-slate-900">
+      <section className="bg-gradient-to-br from-[#00A8FF] via-[#0095E8] to-[#007ACC] p-8 lg:p-12 flex flex-col justify-between text-white">
         <div className="flex items-center gap-3">
           <div className="w-12 h-12 rounded-lg bg-light-surface-card shadow-[0_8px_20px_-4px_rgba(27,20,80,0.16)] flex items-center justify-center">
             <span
-              className="material-symbols-outlined text-[28px] text-sunrise-orange"
+              className="material-symbols-outlined text-[28px] text-[#0095E8]"
               style={{ fontVariationSettings: "'FILL' 1" }}
               aria-hidden="true"
             >
@@ -133,45 +133,45 @@ export default function LoginPage() {
             </span>
           </div>
           <div>
-            <span className="font-headline text-headline-md text-light-on-surface block leading-none">
+            <span className="font-headline text-headline-md text-white block leading-none">
               My Bus Admin
             </span>
-            <span className="font-label text-label-md text-light-on-primary-container">
+            <span className="font-label text-label-md text-white/85">
               Transport Office Portal
             </span>
           </div>
         </div>
 
         <div className="my-10 max-w-md flex flex-col gap-6">
-          <h1 className="font-display text-display-lg text-light-on-surface">
+          <h1 className="font-display text-display-lg text-white">
             Run your college buses with confidence
           </h1>
-          <p className="font-body text-body-lg text-light-on-primary-container">
+          <p className="font-body text-body-lg text-white/90">
             Manage your college bus fleet, monitor routes, and support campus transport operations from one calm workspace.
           </p>
 
           <div className="grid grid-cols-2 gap-4 pt-2">
-            <div className="p-4 rounded-xl bg-light-surface-card border border-light-warm-border shadow-[0_8px_24px_-4px_rgba(27,20,80,0.08)]">
-              <span className="font-headline text-headline-md text-light-on-surface block">Fleet Control</span>
-              <span className="font-body text-body-md text-light-on-surface-muted">
+            <div className="p-4 rounded-xl bg-white/15 border border-white/25 backdrop-blur-sm">
+              <span className="font-headline text-headline-md text-white block">Fleet Control</span>
+              <span className="font-body text-body-md text-white/85">
                 Synced with My College Bus
               </span>
             </div>
-            <div className="p-4 rounded-xl bg-light-surface-card border border-light-warm-border shadow-[0_8px_24px_-4px_rgba(27,20,80,0.08)]">
-              <span className="font-headline text-headline-md text-light-on-surface block">Live GPS</span>
-              <span className="font-body text-body-md text-light-on-surface-muted">
+            <div className="p-4 rounded-xl bg-white/15 border border-white/25 backdrop-blur-sm">
+              <span className="font-headline text-headline-md text-white block">Live GPS</span>
+              <span className="font-body text-body-md text-white/85">
                 Powered by My Bus Tracker
               </span>
             </div>
           </div>
         </div>
 
-        <p className="font-label text-label-md text-light-on-primary-container">
+        <p className="font-label text-label-md text-white/80">
           Bronzera Labs · College Transport Operations
         </p>
       </section>
 
-      <main className="lg:col-span-7 p-8 lg:p-12 flex flex-col items-center justify-center bg-light-surface">
+      <main className="p-8 lg:p-12 flex flex-col items-center justify-center bg-white">
         <Card elevated padding="p-8" className="w-full max-w-lg flex flex-col gap-6">
           {banner ? (
             <div
@@ -204,7 +204,7 @@ export default function LoginPage() {
               aria-selected={mode === 'login'}
               onClick={() => { setMode('login'); setSubmitError(null); setFieldErrors({}) }}
               className={`flex-1 py-2 text-sm font-semibold rounded-md transition ${
-                mode === 'login' ? 'bg-light-surface-card text-light-on-surface shadow-sm' : 'text-light-on-surface-muted'
+                mode === 'login' ? 'bg-[#00A8FF] text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               Sign in
@@ -215,7 +215,7 @@ export default function LoginPage() {
               aria-selected={mode === 'request'}
               onClick={() => { setMode('request'); setSubmitError(null); setFieldErrors({}) }}
               className={`flex-1 py-2 text-sm font-semibold rounded-md transition ${
-                mode === 'request' ? 'bg-light-surface-card text-light-on-surface shadow-sm' : 'text-light-on-surface-muted'
+                mode === 'request' ? 'bg-[#00A8FF] text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               Request access
@@ -291,7 +291,7 @@ export default function LoginPage() {
               error={fieldErrors.password}
             />
 
-            <Button type="submit" size="lg" loading={submitting} className="w-full mt-2">
+            <Button type="submit" size="lg" loading={submitting} className="w-full mt-2 !bg-[#00A8FF] hover:!bg-[#008EE0] !text-white !border-0 focus:!ring-[#00A8FF]/40">
               {mode === 'login'
                 ? (submitting ? 'Signing in...' : 'Sign in')
                 : (submitting ? 'Submitting...' : 'Submit access request')}
