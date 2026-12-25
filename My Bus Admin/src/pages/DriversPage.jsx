@@ -376,7 +376,14 @@ export default function DriversPage() {
           <Button
             variant="secondary"
             icon="download"
-            onClick={() => exportDriversCsv({ collegeId: isOwnerWithoutCollege ? selectedCollegeId : undefined })}
+            onClick={async () => {
+              try {
+                await exportDriversCsv({ collegeId: isOwnerWithoutCollege ? selectedCollegeId : undefined })
+                toast.success('Exported drivers.csv')
+              } catch (err) {
+                toast.error(err?.message || 'Failed to export drivers CSV.')
+              }
+            }}
           >
             Export CSV
           </Button>

@@ -665,7 +665,7 @@ async function downloadCsv(path, filename) {
   document.body.appendChild(link)
   link.click()
   link.remove()
-  URL.revokeObjectURL(url)
+  setTimeout(() => URL.revokeObjectURL(url), 1500)
 }
 
 export async function exportTripsCsv({ collegeId, routeId, from, to } = {}) {

@@ -485,7 +485,14 @@ export default function StudentsPage() {
           <Button
             variant="secondary"
             icon="download"
-            onClick={() => exportStudentsCsv({ collegeId: isOwnerWithoutCollege ? selectedCollegeId : undefined, department: departmentFilter || undefined, q: debouncedQuery || undefined })}
+            onClick={async () => {
+              try {
+                await exportStudentsCsv({ collegeId: isOwnerWithoutCollege ? selectedCollegeId : undefined, department: departmentFilter || undefined, q: debouncedQuery || undefined })
+                toast.success('Exported students.csv')
+              } catch (err) {
+                toast.error(err?.message || 'Failed to export students CSV.')
+              }
+            }}
           >
             Export CSV
           </Button>
