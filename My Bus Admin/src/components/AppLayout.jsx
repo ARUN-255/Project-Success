@@ -1,14 +1,11 @@
-import { Link, Outlet, useLocation } from 'react-router-dom'
+import { Link, Outlet } from 'react-router-dom'
 import { useAuth } from '../context/authContextValue'
 import Sidebar from './Sidebar'
 
 export default function AppLayout() {
   const { session, logout } = useAuth()
-  const location = useLocation()
-  const isDarkPage = location.pathname === '/dashboard'
-
   return (
-    <div className={`min-h-screen flex ${isDarkPage ? 'bg-[#080C10] text-slate-100' : 'bg-light-surface text-light-on-surface'}`}>
+    <div className={`min-h-screen flex bg-[#080C10] text-slate-100`}>
       <Sidebar />
 
       <div className="flex-1 flex flex-col min-w-0">

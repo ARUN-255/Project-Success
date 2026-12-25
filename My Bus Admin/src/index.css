@@ -5,10 +5,22 @@
 @layer base {
   html,
   body {
-    background-color: #faf8ff;
-    color: #1b1450;
+    background-color: #080c10;
+    color: #f1f5f9;
     font-family: 'Plus Jakarta Sans', sans-serif;
+    color-scheme: dark;
   }
+
+  select option {
+    background-color: #11171d;
+    color: #f1f5f9;
+  }
+}
+
+button.from-sunrise-orange,
+button.bg-gradient-to-r.from-sunrise-orange {
+  color: #052010 !important;
+  font-weight: 600;
 }
 
 .material-symbols-outlined {
