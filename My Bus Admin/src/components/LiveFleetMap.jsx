@@ -22,6 +22,7 @@ export default function LiveFleetMap({ routes = [], selectedRouteId = null, onSe
   const markersRef = useRef([])
   const onSelectRouteRef = useRef(onSelectRoute)
   const [tileError, setTileError] = useState(false)
+  const [mapError, setMapError] = useState('')
 
   useEffect(() => {
     onSelectRouteRef.current = onSelectRoute
@@ -31,19 +32,27 @@ export default function LiveFleetMap({ routes = [], selectedRouteId = null, onSe
     if (!mapKey || !containerRef.current) return undefined
 
     const styleUrl = `https://api.maptiler.com/maps/streets-v2/style.json?key=${encodeURIComponent(mapKey)}`
-    const map = new maplibregl.Map({
-      container: containerRef.current,
-      style: styleUrl,
-      center: DEFAULT_CENTER,
-      zoom: 11,
-    })
-    map.addControl(new maplibregl.NavigationControl(), 'top-right')
-    map.on('error', (event) => {
-      const status = event?.error?.status
-      if (status === 401 || status === 403 || status === 404) {
-        setTileError(true)
-      }
-    })
+    let map
+    try {
+      map = new maplibregl.Map({
+        container: containerRef.current,
+        style: styleUrl,
+        center: DEFAULT_CENTER,
+        zoom: 11,
+      })
+      map.addControl(new maplibregl.NavigationControl(), 'top-right')
+      map.on('error', (event) => {
+        const status = event?.error?.status
+        if (status === 401 || status === 403 || status === 404) {
+          setTileError(true)
+        }
+      })
+    } catch (err) {
+      console.error('Failed to initialize LiveFleetMap:', err)
+      const msg = err?.message || 'Map failed to load. Try refreshing.'
+      queueMicrotask(() => setMapError(msg))
+      return undefined
+    }
 
     mapRef.current = map
     return () => {
@@ -101,6 +110,19 @@ export default function LiveFleetMap({ routes = [], selectedRouteId = null, onSe
       map.fitBounds(bounds, { padding: 48, maxZoom: 14, duration: 300 })
     }
   }, [routes, selectedRouteId])
+
+  if (mapError) {
+    return (
+      <div
+        role="alert"
+        aria-label="Live fleet map error"
+        className="w-full h-[360px] rounded-xl border border-dashed border-slate-300 bg-white flex flex-col items-center justify-center p-6 text-center gap-2"
+      >
+        <p className="font-semibold text-slate-800">Map failed to load. Try refreshing.</p>
+        <p className="text-sm text-slate-500 max-w-md">{mapError}</p>
+      </div>
+    )
+  }
 
   if (!mapKey) {
     return (

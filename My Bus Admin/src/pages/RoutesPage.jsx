@@ -4,6 +4,8 @@ import DataTable from '../components/DataTable'
 const RouteMap = lazy(() => import('../components/RouteMap'))
 import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
+import ConfirmDialog from '../components/ui/ConfirmDialog'
+import ErrorBoundary from '../components/ui/ErrorBoundary'
 import Input from '../components/ui/Input'
 import Modal from '../components/ui/Modal'
 import { useToast } from '../components/ui/toastContextValue'
@@ -66,6 +68,7 @@ export default function RoutesPage() {
 
   // Editor state
   const [editingRoute, setEditingRoute] = useState(null)
+  const [confirmRoute, setConfirmRoute] = useState(null)
   const [activeTrip, setActiveTrip] = useState('MORNING')
   const [editorStops, setEditorStops] = useState({ MORNING: [], EVENING: [] })
   const [editorPaths, setEditorPaths] = useState({ MORNING: '', EVENING: '' })
@@ -635,7 +638,7 @@ export default function RoutesPage() {
           </button>
           <button
             type="button"
-            onClick={() => handleToggleRouteActive(r)}
+            onClick={() => (r.active ? setConfirmRoute(r) : handleToggleRouteActive(r))}
             className="font-label text-label-md text-light-on-surface-muted hover:text-light-on-surface hover:underline"
           >
             {r.active ? 'Deactivate' : 'Activate'}
@@ -867,14 +870,15 @@ export default function RoutesPage() {
             </div>
           </div>
 
-          <Suspense
-            fallback={
-              <div className="h-[360px] rounded-xl border border-light-outline-variant bg-light-surface-card flex items-center justify-center text-body-sm text-light-on-surface-muted">
-                Loading map...
-              </div>
-            }
-          >
-            <RouteMap
+          <ErrorBoundary>
+            <Suspense
+              fallback={
+                <div className="h-[360px] rounded-xl border border-light-outline-variant bg-light-surface-card flex items-center justify-center text-body-sm text-light-on-surface-muted">
+                  Loading map...
+                </div>
+              }
+            >
+              <RouteMap
               stops={currentStops}
               polyline={currentPolyline}
               onMapClick={(lat, lng) => {
@@ -883,8 +887,9 @@ export default function RoutesPage() {
                 setNewStopCoords(`${lat.toFixed(5)}, ${lng.toFixed(5)}`)
               }}
               onMoveStop={handleMoveStopMarker}
-            />
-          </Suspense>
+              />
+            </Suspense>
+          </ErrorBoundary>
         </div>
 
         <Modal open={Boolean(addStopModal)} onClose={() => setAddStopModal(null)} title="Add stop at map point">
@@ -1042,6 +1047,20 @@ export default function RoutesPage() {
         emptyDescription="Create a route and assign its morning and evening stops."
       />
 
+      <ConfirmDialog
+        open={Boolean(confirmRoute)}
+        title={confirmRoute ? `Deactivate ${confirmRoute.name}?` : ''}
+        message="This route will be marked inactive and hidden from active schedules. You can reactivate it anytime."
+        confirmLabel="Deactivate route"
+        variant="danger"
+        onCancel={() => setConfirmRoute(null)}
+        onConfirm={() => {
+          const target = confirmRoute
+          setConfirmRoute(null)
+          if (target) handleToggleRouteActive(target)
+        }}
+      />
+
       <Modal open={newRouteOpen} onClose={() => setNewRouteOpen(false)} title="New route">
         <form onSubmit={handleCreateRoute} className="flex flex-col gap-4">
           <Input
@@ -1061,7 +1080,7 @@ export default function RoutesPage() {
               className="px-4 py-2.5 rounded-lg bg-light-surface border border-light-outline-variant text-body-md"
             >
               <option value="">Select a bus...</option>
-              {buses.map((b) => (
+              {buses.filter((b) => b.active !== false).map((b) => (
                 <option key={b.id} value={String(b.id)}>
                   {b.busNumber} ({b.registrationNumber})
                 </option>
@@ -1145,7 +1164,7 @@ export default function RoutesPage() {
               className="px-4 py-2.5 rounded-lg bg-light-surface border border-light-outline-variant text-body-md"
             >
               <option value="">Select a bus...</option>
-              {buses.map((b) => (
+              {buses.filter((b) => b.active !== false).map((b) => (
                 <option key={b.id} value={String(b.id)}>
                   {b.busNumber} ({b.registrationNumber})
                 </option>

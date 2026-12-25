@@ -22,14 +22,15 @@ import {
 const PAGE_SIZE = 20
 
 const SAMPLE_CSV_CONTENT = [
-  'reg_no,name,department,year,dob,address',
-  'CS2024001,Asha Nair,CSE,2,2005-04-18,12 Anna Nagar Chennai',
-  'EC2024014,Karthik Raj,ECE,1,2006-09-02,45 Velachery Main Rd',
+  'reg_no,name,college_email,department,year,dob,address',
+  'CS2024001,Asha Nair,asha.nair@college.edu,CSE,2,2005-04-18,12 Anna Nagar Chennai',
+  'EC2024014,Karthik Raj,karthik.raj@college.edu,ECE,1,2006-09-02,45 Velachery Main Rd',
 ].join('\n')
 
 const INITIAL_FORM = {
   regNo: '',
   name: '',
+  collegeEmail: '',
   department: '',
   year: '1',
   dob: '',
@@ -191,6 +192,12 @@ export default function StudentsPage() {
     if (!Number.isInteger(yearNum) || yearNum < 1 || yearNum > 4) {
       errors.year = 'Year must be between 1 and 4.'
     }
+    const email = (form.collegeEmail || '').trim()
+    if (!email) {
+      errors.collegeEmail = 'College email is required.'
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      errors.collegeEmail = 'Enter a valid college email address.'
+    }
     if (!form.dob) {
       errors.dob = 'Date of birth is required.'
     }
@@ -212,6 +219,7 @@ export default function StudentsPage() {
         collegeId: isOwnerWithoutCollege ? form.collegeId || selectedCollegeId : undefined,
         regNo: form.regNo,
         name: form.name,
+        collegeEmail: form.collegeEmail,
         department: form.department,
         year: form.year,
         dob: form.dob,
@@ -651,6 +659,20 @@ export default function StudentsPage() {
             error={formErrors.name}
           />
 
+          <Input
+            label="College email"
+            name="collegeEmail"
+            type="email"
+            placeholder="asha.nair@college.edu"
+            maxLength={200}
+            value={form.collegeEmail}
+            onChange={(e) => {
+              setForm((prev) => ({ ...prev, collegeEmail: e.target.value }))
+              if (formErrors.collegeEmail) setFormErrors((prev) => ({ ...prev, collegeEmail: undefined }))
+            }}
+            error={formErrors.collegeEmail}
+          />
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Input
               label="Year (1–4)"
@@ -702,7 +724,7 @@ export default function StudentsPage() {
         <form onSubmit={handleCsvSubmit} className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-light-surface border border-light-outline-variant">
             <div className="text-body-sm text-light-on-surface-muted">
-              Required headers: <code>reg_no, name, department, year, dob</code> (optional: <code>address</code>)
+              Required headers: <code>reg_no, name, college_email, department, year, dob</code> (optional: <code>address</code>)
             </div>
             <Button type="button" variant="secondary" icon="download" onClick={handleDownloadSampleCsv}>
               Download sample

@@ -291,10 +291,11 @@ export async function listStudents({ collegeId, department, q, page = 0, size = 
   return apiRequest(`/api/v1/students?${params.toString()}`)
 }
 
-export async function createStudent({ collegeId, regNo, name, address, department, year, dob }) {
+export async function createStudent({ collegeId, regNo, name, collegeEmail, address, department, year, dob }) {
   const payload = {
     regNo: regNo.trim(),
     name: name.trim(),
+    collegeEmail: (collegeEmail || '').trim(),
     department: department.trim(),
     year: Number(year),
     dob: dob.trim(),

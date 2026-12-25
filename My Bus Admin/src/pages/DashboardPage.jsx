@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 
 const LiveFleetMap = lazy(() => import('../components/LiveFleetMap'))
 import Button from '../components/ui/Button'
+import ErrorBoundary from '../components/ui/ErrorBoundary'
 import { useToast } from '../components/ui/toastContextValue'
 import { useAuth } from '../context/authContextValue'
 import { getLiveDashboard, listAlerts, listColleges, resolveAlert } from '../services/api'
@@ -267,19 +268,21 @@ export default function DashboardPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2">
-          <Suspense
-            fallback={
-              <div className="h-[360px] rounded-xl border border-light-outline-variant bg-light-surface-card flex items-center justify-center text-body-sm text-light-on-surface-muted">
-                Loading map...
-              </div>
-            }
-          >
-            <LiveFleetMap
-              routes={routes}
-              selectedRouteId={selectedRouteId}
-              onSelectRoute={setSelectedRouteId}
-            />
-          </Suspense>
+          <ErrorBoundary>
+            <Suspense
+              fallback={
+                <div className="h-[360px] rounded-xl border border-light-outline-variant bg-light-surface-card flex items-center justify-center text-body-sm text-light-on-surface-muted">
+                  Loading map...
+                </div>
+              }
+            >
+              <LiveFleetMap
+                routes={routes}
+                selectedRouteId={selectedRouteId}
+                onSelectRoute={setSelectedRouteId}
+              />
+            </Suspense>
+          </ErrorBoundary>
         </div>
 
         <section className="rounded-xl border border-light-outline-variant bg-light-surface-card p-4 space-y-3">

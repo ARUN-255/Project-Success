@@ -54,7 +54,7 @@ describe('RunDatesPage', () => {
     expect(dayBtn).toHaveAttribute('aria-label', `${key}: Running`)
 
     await user.click(dayBtn)
-    expect(dayBtn).toHaveAttribute('aria-label', `${key}: Off`)
+    expect(dayBtn).toHaveAttribute('aria-label', `${key}: Unset`)
 
     await user.click(screen.getByRole('button', { name: /save schedule/i }))
 

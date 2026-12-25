@@ -53,6 +53,7 @@ export default function RouteMap({
   const onMapClickRef = useRef(onMapClick)
   const onMoveStopRef = useRef(onMoveStop)
   const [tileError, setTileError] = useState(false)
+  const [mapError, setMapError] = useState('')
 
   useEffect(() => {
     onMapClickRef.current = onMapClick
@@ -66,12 +67,20 @@ export default function RouteMap({
     if (!mapKey || !containerRef.current) return undefined
 
     const styleUrl = `https://api.maptiler.com/maps/streets-v2/style.json?key=${encodeURIComponent(mapKey)}`
-    const map = new maplibregl.Map({
-      container: containerRef.current,
-      style: styleUrl,
-      center: DEFAULT_CENTER,
-      zoom: 11,
-    })
+    let map
+    try {
+      map = new maplibregl.Map({
+        container: containerRef.current,
+        style: styleUrl,
+        center: DEFAULT_CENTER,
+        zoom: 11,
+      })
+    } catch (err) {
+      console.error('Failed to initialize RouteMap:', err)
+      const msg = err?.message || 'Map failed to load. Try refreshing.'
+      queueMicrotask(() => setMapError(msg))
+      return undefined
+    }
 
     map.addControl(new maplibregl.NavigationControl(), 'top-right')
 
@@ -161,6 +170,19 @@ export default function RouteMap({
       map.fitBounds(bounds, { padding: 48, maxZoom: 15, duration: 300 })
     }
   }, [stops, polyline])
+
+  if (mapError) {
+    return (
+      <div
+        role="alert"
+        aria-label="Route map error"
+        className="w-full h-[360px] rounded-xl border border-dashed border-slate-300 bg-white flex flex-col items-center justify-center p-6 text-center gap-2"
+      >
+        <p className="font-semibold text-slate-800">Map failed to load. Try refreshing.</p>
+        <p className="text-sm text-slate-500 max-w-md">{mapError}</p>
+      </div>
+    )
+  }
 
   if (!mapKey) {
     return (

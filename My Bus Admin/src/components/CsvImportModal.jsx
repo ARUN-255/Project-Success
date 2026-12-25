@@ -8,6 +8,7 @@ export default function CsvImportModal({
   title,
   templateFilename,
   templateContent,
+  requiredHeaders,
   previewColumns,
   onUpload,
   onImported,
@@ -77,7 +78,12 @@ export default function CsvImportModal({
   return (
     <Modal open={open} onClose={handleClose} title={title}>
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+                  {requiredHeaders ? (
+            <p className="text-body-sm text-light-on-surface-muted">
+              Required headers: <code>{requiredHeaders}</code>
+            </p>
+          ) : null}
+<div className="flex flex-wrap items-center justify-between gap-2">
           <input
             type="file"
             accept=".csv,text/csv"

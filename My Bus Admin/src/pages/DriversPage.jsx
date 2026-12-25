@@ -662,6 +662,7 @@ export default function DriversPage() {
         open={csvOpen}
         onClose={() => setCsvOpen(false)}
         title="Import drivers CSV"
+        requiredHeaders="email, name (optional: login_id, password, dob)"
         templateFilename="drivers-sample.csv"
         templateContent={['email,name,login_id,password,dob', 'driver1@college.edu,Ramesh,DRV101,Pass1234,1990-05-12', 'driver2@college.edu,Suresh,,,1988-11-03'].join('\n')}
         previewColumns={[

@@ -225,10 +225,22 @@ export default function RunDatesPage() {
   const handleDayClick = (dateStr) => {
     setSelectedDateStr(dateStr)
     const current = daysMap[dateStr]
-    const nextRunning = current ? !current.running : true
+    if (current && current.running) {
+      setDaysMap((prev) => {
+        const next = { ...prev }
+        delete next[dateStr]
+        return next
+      })
+      setDirtyDates((prev) => {
+        const next = new Set(prev)
+        next.add(dateStr)
+        return next
+      })
+      return
+    }
     updateDay(dateStr, {
-      running: nextRunning,
-      note: nextRunning ? '' : (current?.note || ''),
+      running: true,
+      note: '',
       ...defaults,
     })
   }
@@ -338,7 +350,7 @@ export default function RunDatesPage() {
     const sortedDates = Array.from(dirtyDates).sort()
     const payloadDays = sortedDates.map((dateStr) => {
       const entry = daysMap[dateStr]
-      if (entry.running) {
+      if (entry?.running) {
         return {
           runDate: dateStr,
           morningStart: entry.morningStart || defaults.morningStart,
@@ -351,7 +363,7 @@ export default function RunDatesPage() {
       return {
         runDate: dateStr,
         running: false,
-        note: entry.note?.trim() ? entry.note.trim() : null,
+        note: entry?.note?.trim() ? entry.note.trim() : null,
       }
     })
 
