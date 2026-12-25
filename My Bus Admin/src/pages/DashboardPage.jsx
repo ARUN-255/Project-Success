@@ -1,21 +1,21 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-
-const LiveFleetMap = lazy(() => import('../components/LiveFleetMap'))
-import Button from '../components/ui/Button'
+import { Link } from 'react-router-dom'
 import ErrorBoundary from '../components/ui/ErrorBoundary'
 import { useToast } from '../components/ui/toastContextValue'
 import { useAuth } from '../context/authContextValue'
 import { getLiveDashboard, listAlerts, listColleges, resolveAlert } from '../services/api'
 
+const LiveFleetMap = lazy(() => import('../components/LiveFleetMap'))
+
 const POLL_BASE_MS = 10000
 const POLL_MAX_MS = 60000
 
 const STATUS_META = {
-  RUNNING: { label: 'Running', chipClass: 'bg-success/15 text-success border-success/40' },
-  SIGNAL_LOST: { label: 'Signal lost', chipClass: 'bg-warning/15 text-warning border-warning/40' },
-  NOT_STARTED_LATE: { label: 'Not started late', chipClass: 'bg-error/15 text-error border-error/40' },
-  SCHEDULED: { label: 'Scheduled', chipClass: 'bg-light-surface-container text-light-on-surface-muted border-light-outline-variant' },
-  NOT_RUNNING_TODAY: { label: 'Not running today', chipClass: 'bg-light-surface-container/60 text-light-on-surface-muted border-light-outline-variant/60' },
+  RUNNING: { label: 'Running', chipClass: 'bg-[#22C55E]/15 text-[#4ADE80] border-[#22C55E]/35' },
+  SIGNAL_LOST: { label: 'Signal lost', chipClass: 'bg-amber-500/15 text-amber-300 border-amber-500/35' },
+  NOT_STARTED_LATE: { label: 'Not started late', chipClass: 'bg-red-500/15 text-red-300 border-red-500/35' },
+  SCHEDULED: { label: 'Scheduled', chipClass: 'bg-slate-500/15 text-slate-300 border-slate-500/30' },
+  NOT_RUNNING_TODAY: { label: 'Not running today', chipClass: 'bg-slate-700/30 text-slate-400 border-slate-700' },
 }
 
 const ALERT_TYPE_LABELS = {
@@ -209,69 +209,136 @@ export default function DashboardPage() {
     return map
   }, [routes])
 
+  const kpiCards = [
+    {
+      label: 'Running',
+      value: summary.running,
+      tag: 'LIVE',
+      tagClass: 'bg-[#22C55E]/15 text-[#4ADE80] border-[#22C55E]/30',
+      valueClass: 'text-[#4ADE80]',
+    },
+    {
+      label: 'Signal lost',
+      value: summary.signalLost,
+      tag: 'WARN',
+      tagClass: 'bg-red-500/15 text-red-300 border-red-500/30',
+      valueClass: 'text-red-400',
+    },
+    {
+      label: 'Not started late',
+      value: summary.notStartedLate,
+      tag: 'LATE',
+      tagClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+      valueClass: 'text-amber-300',
+    },
+    {
+      label: 'Not running today',
+      value: summary.notRunningToday,
+      tag: 'IDLE',
+      tagClass: 'bg-slate-700/40 text-slate-300 border-slate-600/50',
+      valueClass: 'text-white',
+    },
+    {
+      label: 'Open alerts',
+      value: summary.openAlerts,
+      tag: 'ACK',
+      tagClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+      valueClass: 'text-amber-300',
+    },
+  ]
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 text-slate-100">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="font-headline text-headline-lg text-light-on-surface">Dashboard</h1>
-          <p className="font-body text-body-sm text-light-on-surface-muted mt-1">
-            {lastUpdatedAt ? `Last updated ${secondsAgo} s ago` : 'Live fleet overview'}
+          <h1 className="font-headline text-2xl font-bold text-white">Fleet operations console</h1>
+          <p className="font-body text-sm text-slate-400 mt-1">
+            {lastUpdatedAt
+              ? `Real-time telemetry · ${routes.length} routes · Last updated ${secondsAgo} s ago`
+              : 'Live fleet overview'}
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {isOwnerWithoutCollege ? (
             <select
               aria-label="Select college"
               value={selectedCollegeId}
               onChange={(e) => setSelectedCollegeId(e.target.value)}
-              className="rounded-lg border border-light-outline-variant bg-light-surface-card px-3 py-2 text-body-sm text-light-on-surface"
+              className="rounded-lg border border-[#23303B] bg-[#131B22] px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-[#22C55E]"
             >
               {colleges.map((c) => (
                 <option key={c.id} value={c.id}>{c.name}</option>
               ))}
             </select>
           ) : null}
-          <Button variant="secondary" onClick={fetchSnapshot}>
+          <button
+            type="button"
+            onClick={fetchSnapshot}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#131B22] hover:bg-[#1A242D] border border-[#23303B] text-sm font-medium text-slate-200 transition"
+          >
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">sync</span>
             Refresh now
-          </Button>
+          </button>
+          <Link
+            to="/announcements"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#22C55E] hover:bg-[#16A34A] text-sm font-semibold text-[#052010] shadow-[0_0_20px_rgba(34,197,94,0.2)] transition"
+          >
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">campaign</span>
+            Broadcast alert
+          </Link>
         </div>
       </div>
 
       {error ? (
-        <div role="alert" className="rounded-lg border border-error/40 bg-error/10 px-4 py-3 text-body-sm text-error">
+        <div role="alert" className="rounded-lg border border-red-500/40 bg-red-950/60 px-4 py-3 text-sm text-red-200">
           {error}
         </div>
       ) : null}
 
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-        <div className="rounded-xl border border-light-outline-variant bg-light-surface-card p-4">
-          <p className="text-label-sm text-light-on-surface-muted">Running</p>
-          <p className="mt-1 font-headline text-headline-lg text-success">{summary.running}</p>
-        </div>
-        <div className="rounded-xl border border-light-outline-variant bg-light-surface-card p-4">
-          <p className="text-label-sm text-light-on-surface-muted">Signal lost</p>
-          <p className="mt-1 font-headline text-headline-lg text-warning">{summary.signalLost}</p>
-        </div>
-        <div className="rounded-xl border border-light-outline-variant bg-light-surface-card p-4">
-          <p className="text-label-sm text-light-on-surface-muted">Not started late</p>
-          <p className="mt-1 font-headline text-headline-lg text-error">{summary.notStartedLate}</p>
-        </div>
-        <div className="rounded-xl border border-light-outline-variant bg-light-surface-card p-4">
-          <p className="text-label-sm text-light-on-surface-muted">Not running today</p>
-          <p className="mt-1 font-headline text-headline-lg text-light-on-surface">{summary.notRunningToday}</p>
-        </div>
-        <div className="rounded-xl border border-light-outline-variant bg-light-surface-card p-4">
-          <p className="text-label-sm text-light-on-surface-muted">Open alerts</p>
-          <p className="mt-1 font-headline text-headline-lg text-error">{summary.openAlerts}</p>
-        </div>
+        {kpiCards.map((kpi) => (
+          <div
+            key={kpi.label}
+            className="rounded-xl border border-[#222D37] bg-[#11171D] p-4 flex flex-col justify-between gap-2 transition hover:border-[#2E3C49]"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-body text-xs font-medium text-slate-400">{kpi.label}</p>
+              <span className={`px-1.5 py-0.5 rounded border text-[9px] font-bold tracking-wider ${kpi.tagClass}`}>
+                {kpi.tag}
+              </span>
+            </div>
+            <p className={`font-headline text-3xl font-bold leading-none ${kpi.valueClass}`}>{kpi.value}</p>
+          </div>
+        ))}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2">
+        <div className="lg:col-span-2 rounded-xl border border-[#222D37] bg-[#11171D] p-4 flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            <div className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-[#22C55E] animate-pulse" />
+              <h2 className="font-headline text-sm font-semibold text-white">Live fleet map</h2>
+            </div>
+            <div className="flex items-center gap-4 text-[11px] font-medium text-slate-400">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-[#22C55E]" />
+                Running
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-amber-400" />
+                Signal lost
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-slate-500" />
+                Not started
+              </span>
+            </div>
+          </div>
+
           <ErrorBoundary>
             <Suspense
               fallback={
-                <div className="h-[360px] rounded-xl border border-light-outline-variant bg-light-surface-card flex items-center justify-center text-body-sm text-light-on-surface-muted">
+                <div className="h-[360px] rounded-xl border border-[#222D37] bg-[#0B1116] flex items-center justify-center text-sm text-slate-400">
                   Loading map...
                 </div>
               }
@@ -285,54 +352,70 @@ export default function DashboardPage() {
           </ErrorBoundary>
         </div>
 
-        <section className="rounded-xl border border-light-outline-variant bg-light-surface-card p-4 space-y-3">
-          <h2 className="font-headline text-headline-sm text-light-on-surface">
-            Unresolved alerts ({alerts.length})
-          </h2>
+        <section className="rounded-xl border border-[#222D37] bg-[#11171D] p-4 flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-headline text-sm font-semibold text-white">
+              Unresolved alerts ({alerts.length})
+            </h2>
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              Active
+            </span>
+          </div>
+
           {alerts.length === 0 ? (
-            <p className="text-body-sm text-light-on-surface-muted">No unresolved alerts.</p>
+            <div className="flex-1 flex items-center justify-center rounded-lg border border-dashed border-[#222D37] p-6">
+              <p className="text-sm text-slate-400">No unresolved alerts.</p>
+            </div>
           ) : (
-            <div className="space-y-2 max-h-[300px] overflow-y-auto">
+            <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
               {alerts.map((alert) => (
                 <div
                   key={alert.id}
-                  className="rounded-lg border border-light-outline-variant p-3 flex items-center justify-between gap-2"
+                  className="rounded-lg border border-[#222D37] bg-[#0D1318] p-3 flex items-center justify-between gap-2 hover:border-[#2E3C49] transition"
                 >
-                  <div>
-                    <p className="text-body-sm font-medium text-light-on-surface">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-white truncate">
                       {ALERT_TYPE_LABELS[alert.alertType] || alert.alertType}
                     </p>
-                    <p className="text-label-sm text-light-on-surface-muted">
+                    <p className="text-[11px] text-slate-400 truncate mt-0.5">
                       {routeNameById[alert.routeId] || `Route #${alert.routeId}`} · {alert.tripType || '—'}
                     </p>
                   </div>
-                  <Button
-                    variant="secondary"
-                    loading={resolvingId === alert.id}
+                  <button
+                    type="button"
+                    disabled={resolvingId === alert.id}
                     onClick={() => handleResolveAlert(alert.id)}
+                    className="px-2.5 py-1 rounded-md bg-[#162029] hover:bg-[#22C55E] hover:text-[#052010] border border-[#263440] text-[11px] font-semibold text-[#4ADE80] disabled:opacity-50 transition shrink-0"
                   >
-                    Resolve
-                  </Button>
+                    {resolvingId === alert.id ? '...' : 'Resolve'}
+                  </button>
                 </div>
               ))}
             </div>
           )}
+
+          <Link
+            to="/requests"
+            className="mt-auto w-full text-center py-2 rounded-lg bg-[#131B22] hover:bg-[#1A242D] border border-[#222D37] text-xs font-medium text-slate-300 transition"
+          >
+            Open all alerts
+          </Link>
         </section>
       </div>
 
-      <section className="rounded-xl border border-light-outline-variant bg-light-surface-card p-4 space-y-4">
+      <section className="rounded-xl border border-[#222D37] bg-[#11171D] p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <h2 className="font-headline text-headline-sm text-light-on-surface">Fleet status</h2>
+          <h2 className="font-headline text-sm font-semibold text-white">Fleet status</h2>
           <div className="flex flex-wrap gap-2">
             {['ALL', 'RUNNING', 'SIGNAL_LOST', 'NOT_STARTED_LATE', 'SCHEDULED', 'NOT_RUNNING_TODAY'].map((st) => (
               <button
                 key={st}
                 type="button"
                 onClick={() => setStatusFilter(st)}
-                className={`px-3 py-1 rounded-full text-label-sm font-medium border transition ${
+                className={`px-3 py-1 rounded-full text-xs font-semibold border transition ${
                   statusFilter === st
-                    ? 'bg-primary text-white border-primary'
-                    : 'bg-light-surface-card text-light-on-surface-muted border-light-outline-variant hover:text-light-on-surface'
+                    ? 'bg-[#22C55E] text-[#052010] border-[#22C55E]'
+                    : 'bg-[#0D1318] text-slate-400 border-[#222D37] hover:text-white hover:border-[#30404E]'
                 }`}
               >
                 {st === 'ALL' ? 'All' : STATUS_META[st]?.label || st}
@@ -342,31 +425,31 @@ export default function DashboardPage() {
         </div>
 
         {loading && routes.length === 0 ? (
-          <p className="text-body-sm text-light-on-surface-muted py-6 text-center">Loading fleet status...</p>
+          <p className="text-sm text-slate-400 py-6 text-center">Loading fleet status...</p>
         ) : filteredAndSortedRoutes.length === 0 ? (
-          <p className="text-body-sm text-light-on-surface-muted py-6 text-center">No active routes match this filter.</p>
+          <p className="text-sm text-slate-400 py-6 text-center">No active routes match this filter.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-light-outline-variant text-label-sm text-light-on-surface-muted">
-                  <th className="py-2 pr-4">
-                    <button type="button" onClick={() => toggleSort('routeName')}>Route</button>
+                <tr className="border-b border-[#1E2832] text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="py-2.5 pr-4">
+                    <button type="button" className="hover:text-white transition" onClick={() => toggleSort('routeName')}>Route</button>
                   </th>
-                  <th className="py-2 pr-4">
-                    <button type="button" onClick={() => toggleSort('busNumber')}>Bus</button>
+                  <th className="py-2.5 pr-4">
+                    <button type="button" className="hover:text-white transition" onClick={() => toggleSort('busNumber')}>Bus</button>
                   </th>
-                  <th className="py-2 pr-4">Driver</th>
-                  <th className="py-2 pr-4">
-                    <button type="button" onClick={() => toggleSort('status')}>Status</button>
+                  <th className="py-2.5 pr-4">Driver</th>
+                  <th className="py-2.5 pr-4">
+                    <button type="button" className="hover:text-white transition" onClick={() => toggleSort('status')}>Status</button>
                   </th>
-                  <th className="py-2 pr-4">
-                    <button type="button" onClick={() => toggleSort('speed')}>Speed</button>
+                  <th className="py-2.5 pr-4">
+                    <button type="button" className="hover:text-white transition" onClick={() => toggleSort('speed')}>Speed</button>
                   </th>
-                  <th className="py-2">Last seen</th>
+                  <th className="py-2.5">Last seen</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-light-outline-variant/60 text-body-sm">
+              <tbody className="divide-y divide-[#1A232C] text-sm">
                 {filteredAndSortedRoutes.map((item) => {
                   const meta = STATUS_META[item.status] || STATUS_META.SCHEDULED
                   const isSelected = String(item.routeId) === String(selectedRouteId)
@@ -376,21 +459,21 @@ export default function DashboardPage() {
                       data-testid={`fleet-row-${item.routeId}`}
                       onClick={() => setSelectedRouteId(item.routeId)}
                       className={`cursor-pointer transition ${
-                        isSelected ? 'bg-primary/10' : 'hover:bg-light-surface-container/40'
+                        isSelected ? 'bg-[#22C55E]/10' : 'hover:bg-[#151E26]'
                       }`}
                     >
-                      <td className="py-3 pr-4 font-medium text-light-on-surface">{item.routeName}</td>
-                      <td className="py-3 pr-4 text-light-on-surface-muted">{item.busNumber || '—'}</td>
-                      <td className="py-3 pr-4 text-light-on-surface-muted">{item.activeTrip?.driverName || '—'}</td>
+                      <td className="py-3 pr-4 font-medium text-white">{item.routeName}</td>
+                      <td className="py-3 pr-4 text-slate-300">{item.busNumber || '—'}</td>
+                      <td className="py-3 pr-4 text-slate-400">{item.activeTrip?.driverName || '—'}</td>
                       <td className="py-3 pr-4">
-                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-label-sm font-medium border ${meta.chipClass}`}>
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${meta.chipClass}`}>
                           {meta.label}
                         </span>
                       </td>
-                      <td className="py-3 pr-4 text-light-on-surface-muted">
+                      <td className="py-3 pr-4 text-slate-300">
                         {item.latestPing?.speedKmh != null ? `${Math.round(item.latestPing.speedKmh)} km/h` : '—'}
                       </td>
-                      <td className="py-3 text-light-on-surface-muted">
+                      <td className="py-3 text-slate-400">
                         {item.latestPing ? `last seen ${item.latestPing.ageSeconds} s ago` : '—'}
                       </td>
                     </tr>

@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router-dom'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -25,7 +26,7 @@ function renderDashboard(session = { role: 'ADMIN', collegeId: 3, email: 'admin@
   return render(
     <AuthContext.Provider value={{ session }}>
       <ToastProvider>
-        <DashboardPage />
+        <MemoryRouter><DashboardPage /></MemoryRouter>
       </ToastProvider>
     </AuthContext.Provider>
   )
