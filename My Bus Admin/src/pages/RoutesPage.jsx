@@ -41,6 +41,28 @@ function normalizeStopsForEditor(rawStops, tripType) {
   }))
 }
 
+const ROUTE_DRAFT_SESSION_KEY = 'mybus_route_editor_draft_v1'
+
+function readRouteDraft() {
+  try {
+    const raw = window.sessionStorage.getItem(ROUTE_DRAFT_SESSION_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (!parsed || !parsed.editingRoute) return null
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+function clearRouteDraft() {
+  try {
+    window.sessionStorage.removeItem(ROUTE_DRAFT_SESSION_KEY)
+  } catch {
+    // Ignore storage access errors (e.g. restricted browser contexts)
+  }
+}
+
 export default function RoutesPage() {
   const { session } = useAuth()
   const toast = useToast()
@@ -66,12 +88,13 @@ export default function RoutesPage() {
   const newRouteSubmitting = false
 
   // Editor state
-  const [editingRoute, setEditingRoute] = useState(null)
+  const [initialDraft] = useState(() => readRouteDraft())
+  const [editingRoute, setEditingRoute] = useState(() => initialDraft?.editingRoute || null)
   const [confirmRoute, setConfirmRoute] = useState(null)
-  const [activeTrip, setActiveTrip] = useState('MORNING')
-  const [editorStops, setEditorStops] = useState({ MORNING: [], EVENING: [] })
-  const [editorPaths, setEditorPaths] = useState({ MORNING: '', EVENING: '' })
-  const [dirtyTrips, setDirtyTrips] = useState({ MORNING: false, EVENING: false })
+  const [activeTrip, setActiveTrip] = useState(() => initialDraft?.activeTrip || 'MORNING')
+  const [editorStops, setEditorStops] = useState(() => initialDraft?.editorStops || { MORNING: [], EVENING: [] })
+  const [editorPaths, setEditorPaths] = useState(() => initialDraft?.editorPaths || { MORNING: '', EVENING: '' })
+  const [dirtyTrips, setDirtyTrips] = useState(() => initialDraft?.dirtyTrips || { MORNING: false, EVENING: false })
   const [editorLoading, setEditorLoading] = useState(false)
   const [savingTrip, setSavingTrip] = useState(false)
   const [generatingPath, setGeneratingPath] = useState(false)
@@ -99,15 +122,25 @@ export default function RoutesPage() {
   const hasUnsavedChanges = dirtyTrips.MORNING || dirtyTrips.EVENING
 
   useEffect(() => {
-    const handleBeforeUnload = (event) => {
-      if (hasUnsavedChanges) {
-        event.preventDefault()
-        event.returnValue = ''
-      }
+    if (!editingRoute || (!hasUnsavedChanges && !editingRoute.isDraft)) {
+      clearRouteDraft()
+      return
     }
-    window.addEventListener('beforeunload', handleBeforeUnload)
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload)
-  }, [hasUnsavedChanges])
+    try {
+      window.sessionStorage.setItem(
+        ROUTE_DRAFT_SESSION_KEY,
+        JSON.stringify({
+          editingRoute,
+          activeTrip,
+          editorStops,
+          editorPaths,
+          dirtyTrips,
+        })
+      )
+    } catch {
+      // Ignore storage quota / privacy errors
+    }
+  }, [editingRoute, activeTrip, editorStops, editorPaths, dirtyTrips, hasUnsavedChanges])
 
   useEffect(() => {
     if (!isOwnerWithoutCollege) return undefined
@@ -239,6 +272,7 @@ export default function RoutesPage() {
     if (hasUnsavedChanges && !window.confirm('You have unsaved changes. Leave the editor anyway?')) {
       return
     }
+    clearRouteDraft()
     setEditingRoute(null)
     setDirtyTrips({ MORNING: false, EVENING: false })
     setEditorBannerError('')
