@@ -10,13 +10,40 @@ const DEFAULT_CENTER = [80.2707, 13.0827] // Chennai [lng, lat]
 const ROUTE_SOURCE_ID = 'route-road-path'
 
 function parseCoordinates(input) {
-  const match = input.trim().match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/)
-  if (!match) return null
-  const lat = Number(match[1])
-  const lng = Number(match[2])
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null
-  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null
-  return { lat, lng }
+  const raw = input.trim()
+
+  // 1. DMS format copied from Google Maps: 13°11'40.6"N 79°38'47.2"E
+  const dmsRegex = /^(\d+(?:\.\d+)?)\s*[°º]\s*(\d+(?:\.\d+)?)\s*['’′]\s*(\d+(?:\.\d+)?)\s*["”″]?\s*([NSns])\s*[,\s]+(\d+(?:\.\d+)?)\s*[°º]\s*(\d+(?:\.\d+)?)\s*['’′]\s*(\d+(?:\.\d+)?)\s*["”″]?\s*([EWew])$/
+  const dms = raw.match(dmsRegex)
+  if (dms) {
+    let lat = Number(dms[1]) + Number(dms[2]) / 60 + Number(dms[3]) / 3600
+    let lng = Number(dms[5]) + Number(dms[6]) / 60 + Number(dms[7]) / 3600
+    if (dms[4].toUpperCase() === 'S') lat = -lat
+    if (dms[8].toUpperCase() === 'W') lng = -lng
+    if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) return { lat, lng }
+  }
+
+  // 2. Decimal with cardinal letters: 13.1946 N, 79.6464 E
+  const card = raw.match(/^(\d+(?:\.\d+)?)\s*°?\s*([NSns])\s*[,\s]+(\d+(?:\.\d+)?)\s*°?\s*([EWew])$/)
+  if (card) {
+    let lat = Number(card[1])
+    let lng = Number(card[3])
+    if (card[2].toUpperCase() === 'S') lat = -lat
+    if (card[4].toUpperCase() === 'W') lng = -lng
+    if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) return { lat, lng }
+  }
+
+  // 3. Plain decimal: 13.1946, 79.6464 or 13.1946 79.6464
+  const dec = raw.match(/^(-?\d+(?:\.\d+)?)\s*[,\s]+(-?\d+(?:\.\d+)?)$/)
+  if (dec) {
+    const lat = Number(dec[1])
+    const lng = Number(dec[2])
+    if (Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+      return { lat, lng }
+    }
+  }
+
+  return null
 }
 
 function ensureRouteLayer(map, coords) {
@@ -331,7 +358,7 @@ export default function RouteMap({
           <button
             type="submit"
             disabled={searching}
-            className="px-4 py-2 rounded-lg bg-[#22C55E] hover:bg-[#16A34A] text-sm font-semibold text-[#052010] disabled:opacity-60 transition shrink-0"
+            className="w-[108px] py-2 rounded-lg bg-[#22C55E] hover:bg-[#16A34A] text-sm font-semibold text-[#052010] disabled:opacity-60 transition shrink-0 text-center"
           >
             {searching ? 'Searching...' : 'Search'}
           </button>
