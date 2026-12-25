@@ -363,6 +363,10 @@ export default function RoutesPage() {
 
   const handleGeneratePath = async () => {
     if (!editingRoute) return
+    if (editingRoute.isDraft || !editingRoute.id) {
+      toast.error('Save this trip first, then click Generate road path.')
+      return
+    }
     setGeneratingPath(true)
     try {
       const res = await generateRoutePath(editingRoute.id, activeTrip)
