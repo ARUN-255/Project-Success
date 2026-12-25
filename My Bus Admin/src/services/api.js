@@ -678,18 +678,82 @@ export async function exportTripsCsv({ collegeId, routeId, from, to } = {}) {
   return downloadCsv(`/api/v1/trips/history/export${qs ? `?${qs}` : ''}`, 'trips-history.csv')
 }
 
+function escapeCsvCell(value) {
+  if (value === undefined || value === null) return ''
+  const str = String(value)
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`
+  }
+  return str
+}
+
+function triggerCsvDownload(filename, headers, rows) {
+  const csv = [
+    headers.map(escapeCsvCell).join(','),
+    ...rows.map((r) => r.map(escapeCsvCell).join(',')),
+  ].join('\n')
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1500)
+}
+
 export async function exportStudentsCsv({ collegeId, department, q } = {}) {
-  const params = new URLSearchParams()
-  if (collegeId !== undefined && collegeId !== null && collegeId !== '') params.set('collegeId', String(collegeId))
-  if (department) params.set('department', department)
-  if (q) params.set('q', q)
-  const qs = params.toString()
-  return downloadCsv(`/api/v1/students/export${qs ? `?${qs}` : ''}`, 'students.csv')
+  const allRows = []
+  let page = 0
+  let hasMore = true
+  while (hasMore) {
+    const res = await listStudents({ collegeId, department, q, page, size: 200 })
+    const content = Array.isArray(res) ? res : (res?.content || [])
+    allRows.push(...content)
+    if (Array.isArray(res) || content.length < 200 || (typeof res?.totalPages === 'number' && page + 1 >= res.totalPages)) {
+      hasMore = false
+    } else {
+      page += 1
+    }
+  }
+  const headers = ['id', 'college_id', 'reg_no', 'name', 'department', 'year', 'college_email', 'share_location_allowed', 'active']
+  const rows = allRows.map((row) => [
+    row.id,
+    row.collegeId,
+    row.regNo,
+    row.name,
+    row.department,
+    row.year,
+    row.collegeEmail,
+    row.shareLocationAllowed,
+    row.active,
+  ])
+  triggerCsvDownload('students.csv', headers, rows)
 }
 
 export async function exportDriversCsv({ collegeId } = {}) {
-  const params = new URLSearchParams()
-  if (collegeId !== undefined && collegeId !== null && collegeId !== '') params.set('collegeId', String(collegeId))
-  const qs = params.toString()
-  return downloadCsv(`/api/v1/drivers/export${qs ? `?${qs}` : ''}`, 'drivers.csv')
+  const allRows = []
+  let page = 0
+  let hasMore = true
+  while (hasMore) {
+    const res = await listDrivers({ collegeId, page, size: 200 })
+    const content = Array.isArray(res) ? res : (res?.content || [])
+    allRows.push(...content)
+    if (Array.isArray(res) || content.length < 200 || (typeof res?.totalPages === 'number' && page + 1 >= res.totalPages)) {
+      hasMore = false
+    } else {
+      page += 1
+    }
+  }
+  const headers = ['id', 'college_id', 'name', 'email', 'login_id', 'active']
+  const rows = allRows.map((row) => [
+    row.id,
+    row.collegeId,
+    row.name,
+    row.email,
+    row.loginId,
+    row.active,
+  ])
+  triggerCsvDownload('drivers.csv', headers, rows)
 }
