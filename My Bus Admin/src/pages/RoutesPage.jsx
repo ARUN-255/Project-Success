@@ -6,6 +6,7 @@ import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
 import ErrorBoundary from '../components/ui/ErrorBoundary'
+import TimePicker12h from '../components/ui/TimePicker12h'
 import Input from '../components/ui/Input'
 import Modal from '../components/ui/Modal'
 import { useToast } from '../components/ui/toastContextValue'
@@ -799,17 +800,15 @@ export default function RoutesPage() {
                           </p>
                         ) : null}
                       </div>
-                      <input
-                        aria-label={`Time for ${stop.stopName}`}
-                        type="time"
+                      <TimePicker12h
+                        ariaLabel={`Time for ${stop.stopName}`}
                         value={stop.time}
-                        onChange={(e) => {
-                          const nextVal = e.target.value
+                        defaultPeriod={activeTrip === 'EVENING' ? 'PM' : 'AM'}
+                        onChange={(nextVal) => {
                           updateCurrentTripStops((list) =>
                             list.map((item, i) => (i === idx ? { ...item, time: nextVal } : item))
                           )
                         }}
-                        className="px-2 py-1 rounded border border-light-outline-variant bg-light-surface-card text-body-sm tabular-nums"
                       />
                       <button
                         type="button"
