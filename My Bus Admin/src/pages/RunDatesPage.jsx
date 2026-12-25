@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Button from '../components/ui/Button'
 import Input from '../components/ui/Input'
+import TimePicker12h from '../components/ui/TimePicker12h'
 import { useToast } from '../components/ui/toastContextValue'
 import { useAuth } from '../context/authContextValue'
 import { bulkSaveSchedules, getSchedules, listColleges, listRoutes } from '../services/api'
@@ -496,30 +497,42 @@ export default function RunDatesPage() {
           <section className="rounded-xl border border-light-outline-variant bg-light-surface-card p-4 space-y-3">
             <h2 className="font-headline text-headline-sm text-light-on-surface">Default windows</h2>
             <div className="grid grid-cols-2 gap-3">
-              <Input
-                label="Morning start"
-                type="time"
-                value={defaults.morningStart}
-                onChange={(e) => setDefaults((d) => ({ ...d, morningStart: e.target.value }))}
-              />
-              <Input
-                label="Morning end"
-                type="time"
-                value={defaults.morningEnd}
-                onChange={(e) => setDefaults((d) => ({ ...d, morningEnd: e.target.value }))}
-              />
-              <Input
-                label="Evening start"
-                type="time"
-                value={defaults.eveningStart}
-                onChange={(e) => setDefaults((d) => ({ ...d, eveningStart: e.target.value }))}
-              />
-              <Input
-                label="Evening end"
-                type="time"
-                value={defaults.eveningEnd}
-                onChange={(e) => setDefaults((d) => ({ ...d, eveningEnd: e.target.value }))}
-              />
+              <div className="flex flex-col gap-1">
+                <span className="font-body text-body-sm text-light-on-surface-muted">Morning start</span>
+                <TimePicker12h
+                  ariaLabel="Morning start"
+                  value={defaults.morningStart}
+                  defaultPeriod="AM"
+                  onChange={(nextVal) => setDefaults((d) => ({ ...d, morningStart: nextVal }))}
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="font-body text-body-sm text-light-on-surface-muted">Morning end</span>
+                <TimePicker12h
+                  ariaLabel="Morning end"
+                  value={defaults.morningEnd}
+                  defaultPeriod="AM"
+                  onChange={(nextVal) => setDefaults((d) => ({ ...d, morningEnd: nextVal }))}
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="font-body text-body-sm text-light-on-surface-muted">Evening start</span>
+                <TimePicker12h
+                  ariaLabel="Evening start"
+                  value={defaults.eveningStart}
+                  defaultPeriod="PM"
+                  onChange={(nextVal) => setDefaults((d) => ({ ...d, eveningStart: nextVal }))}
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="font-body text-body-sm text-light-on-surface-muted">Evening end</span>
+                <TimePicker12h
+                  ariaLabel="Evening end"
+                  value={defaults.eveningEnd}
+                  defaultPeriod="PM"
+                  onChange={(nextVal) => setDefaults((d) => ({ ...d, eveningEnd: nextVal }))}
+                />
+              </div>
             </div>
           </section>
 
