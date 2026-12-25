@@ -11,7 +11,7 @@ const NAV_ITEMS = [
   { to: '/announcements', label: 'Announcements', icon: 'campaign' },
   { to: '/trips', label: 'Trip log', icon: 'route' },
   { to: '/run-dates', label: 'Run dates', icon: 'calendar_month' },
-  { to: '/report-bug', label: 'Bug reports', icon: 'bug_report' },
+  { to: '/report-bug', label: 'Bug reports', icon: 'bug_report', ownerOnly: true },
 ]
 
 export default function Sidebar() {
@@ -47,7 +47,7 @@ export default function Sidebar() {
         </div>
 
         <nav aria-label="Main navigation" className="flex flex-col gap-1">
-          {NAV_ITEMS.map((item) => (
+          {NAV_ITEMS.filter((item) => !item.ownerOnly || session?.role === 'OWNER').map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
