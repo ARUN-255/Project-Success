@@ -72,7 +72,7 @@ function ensureRouteLayer(map, coords) {
     type: 'line',
     source: ROUTE_SOURCE_ID,
     layout: { 'line-join': 'round', 'line-cap': 'round' },
-    paint: { 'line-color': '#22C55E', 'line-width': 4.5 },
+    paint: { 'line-color': '#2563eb', 'line-width': 4.5 },
   })
 }
 
