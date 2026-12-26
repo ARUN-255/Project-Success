@@ -116,10 +116,10 @@ export default function LiveFleetMap({ routes = [], selectedRouteId = null, onSe
       <div
         role="alert"
         aria-label="Live fleet map error"
-        className="w-full h-[360px] rounded-xl border border-dashed border-slate-300 bg-white flex flex-col items-center justify-center p-6 text-center gap-2"
+        className="w-full h-[360px] rounded-xl border border-dashed border-light-outline-variant bg-light-surface-card flex flex-col items-center justify-center p-6 text-center gap-2"
       >
-        <p className="font-semibold text-slate-800">Map failed to load. Try refreshing.</p>
-        <p className="text-sm text-slate-500 max-w-md">{mapError}</p>
+        <p className="font-headline text-headline-sm text-light-on-surface">Map failed to load. Try refreshing.</p>
+        <p className="font-body text-body-sm text-light-on-surface-muted max-w-md">{mapError}</p>
       </div>
     )
   }

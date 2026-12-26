@@ -116,10 +116,10 @@ export default function LiveFleetMap({ routes = [], selectedRouteId = null, onSe
       <div
         role="alert"
         aria-label="Live fleet map error"
-        className="w-full h-[360px] rounded-xl border border-dashed border-slate-300 bg-white flex flex-col items-center justify-center p-6 text-center gap-2"
+        className="w-full h-[360px] rounded-xl border border-dashed border-[#222D37] bg-[#11171D] flex flex-col items-center justify-center p-6 text-center gap-2"
       >
-        <p className="font-semibold text-slate-800">Map failed to load. Try refreshing.</p>
-        <p className="text-sm text-slate-500 max-w-md">{mapError}</p>
+        <p className="font-semibold text-slate-100">Map failed to load. Try refreshing.</p>
+        <p className="text-sm text-slate-400 max-w-md">{mapError}</p>
       </div>
     )
   }
@@ -129,10 +129,10 @@ export default function LiveFleetMap({ routes = [], selectedRouteId = null, onSe
       <div
         role="region"
         aria-label="Live fleet map unavailable"
-        className="w-full h-[360px] rounded-xl border border-dashed border-slate-200 bg-white flex flex-col items-center justify-center p-6 text-center gap-2"
+        className="w-full h-[360px] rounded-xl border border-dashed border-[#222D37] bg-[#11171D] flex flex-col items-center justify-center p-6 text-center gap-2"
       >
-        <p className="font-semibold text-base text-slate-900">Map key not configured</p>
-        <p className="text-sm text-slate-500 max-w-md">
+        <p className="font-semibold text-base text-slate-100">Map key not configured</p>
+        <p className="text-sm text-slate-400 max-w-md">
           Set <code>VITE_MAP_KEY</code> in <code>Bronzera Admin Control/.env</code> to see live bus markers.
         </p>
       </div>
@@ -145,7 +145,7 @@ export default function LiveFleetMap({ routes = [], selectedRouteId = null, onSe
       {tileError ? (
         <div
           role="status"
-          className="absolute top-3 left-3 right-12 px-3 py-2 rounded-lg bg-white/95 border border-red-200 text-red-700 text-sm shadow"
+          className="absolute top-3 left-3 right-12 px-3 py-2 rounded-lg bg-[#11171D]/95 border border-red-500/40 text-red-400 text-sm shadow"
         >
           Map tiles failed to load (check <code>VITE_MAP_KEY</code>).
         </div>
