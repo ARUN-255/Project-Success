@@ -7,7 +7,7 @@ import { getApiBaseUrl } from '../services/api'
 
 const PORTAL_FEATURES = [
   {
-    title: 'Fleet Control',
+    title: 'Bus Control',
     desc: 'Buses, drivers & schedules',
     badge: 'My College Bus',
   },
@@ -208,7 +208,7 @@ export default function LoginPage() {
             <div className="rounded-2xl overflow-hidden border border-[#23303B] bg-[#11181F] shadow-[0_18px_40px_rgba(0,0,0,0.4)] transition-all duration-300 hover:border-[#22C55E]/50">
               <div className="flex items-center justify-between px-4 py-2.5 border-b border-[#1E2832] bg-[#0D1318]">
                 <div className="flex items-center gap-2">
-                  <span className="font-headline text-xs font-semibold text-white">Live Route Tracker</span>
+                  <span className="font-headline text-xs font-semibold text-white">My College Bus</span>
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#22C55E]/15 text-[#4ADE80] text-[10px] font-semibold">
                     <span className="w-1.5 h-1.5 rounded-full bg-[#22C55E] animate-pulse" />
                     On Time
@@ -216,26 +216,138 @@ export default function LoginPage() {
                 </div>
                 <span className="font-body text-[10px] font-medium text-slate-500">Live GPS</span>
               </div>
-              <svg viewBox="0 0 460 170" className="w-full h-auto block bg-[#0B1116]" aria-hidden="true">
-                <path d="M0 36 H460 M0 86 H460 M0 136 H460 M68 0 V170 M172 0 V170 M282 0 V170 M386 0 V170" stroke="#18222B" strokeWidth="5" />
-                <path d="M24 0 L132 170 M230 0 L345 170 M0 118 L460 34" stroke="#141E26" strokeWidth="4" />
-                <path d="M62 56 C128 134, 198 124, 248 88 C300 50, 360 74, 404 126" stroke="#22C55E" strokeWidth="11" strokeOpacity="0.18" strokeLinecap="round" fill="none" />
-                <path d="M62 56 C128 134, 198 124, 248 88 C300 50, 360 74, 404 126" stroke="#22C55E" strokeWidth="4" strokeLinecap="round" fill="none" />
-                <circle cx="62" cy="56" r="5.5" fill="#22C55E" stroke="#0B1116" strokeWidth="2.5" />
+              <svg viewBox="0 0 460 184" className="w-full h-auto block bg-[#0B1116]" aria-hidden="true">
+                <defs>
+                  <radialGradient id="busHeadlight" cx="0%" cy="50%" r="100%">
+                    <stop offset="0%" stopColor="#FEF08A" stopOpacity="0.42" />
+                    <stop offset="100%" stopColor="#FEF08A" stopOpacity="0" />
+                  </radialGradient>
+                </defs>
+
+                {/* Terrain: water body & campus green zone */}
+                <path d="M0 150 Q48 134 92 160 T166 184 L0 184 Z" fill="#0E1E2C" />
+                <path d="M352 96 Q396 86 436 108 Q452 126 460 152 L460 184 L344 184 Q336 138 352 96 Z" fill="#0E2019" />
+
+                {/* Subtle building footprints */}
+                <g fill="#121C25" stroke="#18242F" strokeWidth="0.6">
+                  <rect x="16" y="66" width="22" height="14" rx="2" />
+                  <rect x="44" y="72" width="16" height="10" rx="2" />
+                  <rect x="92" y="20" width="26" height="14" rx="2" />
+                  <rect x="124" y="24" width="18" height="12" rx="2" />
+                  <rect x="118" y="54" width="28" height="16" rx="2" />
+                  <rect x="152" y="58" width="16" height="14" rx="2" />
+                  <rect x="104" y="138" width="26" height="16" rx="2" />
+                  <rect x="136" y="146" width="20" height="12" rx="2" />
+                  <rect x="196" y="138" width="24" height="18" rx="2" />
+                  <rect x="228" y="132" width="18" height="14" rx="2" />
+                  <rect x="268" y="18" width="28" height="16" rx="2" />
+                  <rect x="304" y="22" width="20" height="12" rx="2" />
+                  <rect x="280" y="114" width="26" height="14" rx="2" />
+                  <rect x="312" y="106" width="18" height="22" rx="2" />
+                  <rect x="366" y="24" width="24" height="14" rx="2" />
+                  <rect x="398" y="34" width="28" height="16" rx="2" />
+                  <rect x="418" y="62" width="24" height="18" rx="2" />
+                </g>
+
+                {/* Secondary local streets */}
+                <path
+                  d="M0 44 L96 18 L184 50 L294 24 L460 66 M0 112 L106 96 M192 184 L236 108 L338 144 M330 0 L372 184 M82 0 L68 184"
+                  stroke="#17232E"
+                  strokeWidth="3.5"
+                  strokeLinecap="round"
+                  fill="none"
+                />
+
+                {/* Arterial highway with casing + subtle center dash */}
+                <path
+                  d="M0 90 Q110 78 214 96 T460 58"
+                  stroke="#090E13"
+                  strokeWidth="12"
+                  fill="none"
+                />
+                <path
+                  d="M0 90 Q110 78 214 96 T460 58"
+                  stroke="#202D3A"
+                  strokeWidth="8"
+                  fill="none"
+                />
+                <path
+                  d="M0 90 Q110 78 214 96 T460 58"
+                  stroke="#334659"
+                  strokeWidth="1"
+                  strokeDasharray="6 6"
+                  fill="none"
+                />
+
+                {/* Blue route line with casing (matches RouteMap.jsx) */}
+                <path
+                  d="M64 58 C122 142, 194 128, 248 88 C304 46, 360 80, 404 134"
+                  stroke="#2563EB"
+                  strokeWidth="12"
+                  strokeOpacity="0.22"
+                  strokeLinecap="round"
+                  fill="none"
+                />
+                <path
+                  d="M64 58 C122 142, 194 128, 248 88 C304 46, 360 80, 404 134"
+                  stroke="#DBEAFE"
+                  strokeWidth="6.5"
+                  strokeOpacity="0.85"
+                  strokeLinecap="round"
+                  fill="none"
+                />
+                <path
+                  d="M64 58 C122 142, 194 128, 248 88 C304 46, 360 80, 404 134"
+                  stroke="#2563EB"
+                  strokeWidth="4"
+                  strokeLinecap="round"
+                  fill="none"
+                />
+
+                {/* Stop markers */}
+                <circle cx="64" cy="58" r="5.5" fill="#22C55E" stroke="#0B1116" strokeWidth="2.5" />
                 <circle cx="248" cy="88" r="5.5" fill="#22C55E" stroke="#0B1116" strokeWidth="2.5" />
-                <circle cx="404" cy="126" r="5.5" fill="#22C55E" stroke="#0B1116" strokeWidth="2.5" />
-                <circle cx="166" cy="116" r="24" fill="#22C55E" fillOpacity="0.14" />
-                <circle cx="166" cy="116" r="14" fill="#22C55E" fillOpacity="0.28" />
-                <rect x="148" y="104" width="36" height="22" rx="11" fill="#22C55E" stroke="#0B1116" strokeWidth="2" />
-                <rect x="156" y="109" width="20" height="8" rx="2" fill="#052010" />
-                <circle cx="160" cy="120.5" r="1.4" fill="#052010" />
-                <circle cx="172" cy="120.5" r="1.4" fill="#052010" />
-                <rect x="28" y="26" width="90" height="22" rx="6" fill="#131C24" stroke="#23303B" />
-                <text x="73" y="40.5" textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#E2E8F0">Stop 01 · North</text>
-                <rect x="206" y="58" width="84" height="22" rx="6" fill="#131C24" stroke="#23303B" />
-                <text x="248" y="72.5" textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#E2E8F0">Stop 02 · Gate</text>
-                <rect x="348" y="138" width="94" height="22" rx="6" fill="#131C24" stroke="#23303B" />
-                <text x="395" y="152.5" textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#E2E8F0">Stop 03 · Campus</text>
+                <circle cx="404" cy="134" r="6" fill="#22C55E" stroke="#0B1116" strokeWidth="2.5" />
+
+                {/* Realistic yellow top-down college bus aligned on the route curve */}
+                <g transform="translate(169, 119.6) rotate(-2.9)">
+                  {/* Soft yellow live halo */}
+                  <circle cx="0" cy="0" r="22" fill="#FACC15" fillOpacity="0.14" />
+                  <circle cx="0" cy="0" r="14" fill="#FACC15" fillOpacity="0.22" />
+                  {/* Subtle headlight beam */}
+                  <polygon points="18,-6 36,-13 36,13 18,6" fill="url(#busHeadlight)" />
+                  {/* Side mirrors */}
+                  <rect x="9" y="-11.5" width="3" height="2.5" rx="0.8" fill="#CA8A04" />
+                  <rect x="9" y="9" width="3" height="2.5" rx="0.8" fill="#CA8A04" />
+                  {/* Yellow bus body */}
+                  <rect x="-18" y="-9.5" width="36" height="19" rx="4.5" fill="#FACC15" stroke="#92400E" strokeWidth="1.4" />
+                  {/* Roof panel sheen */}
+                  <rect x="-15" y="-7.2" width="22" height="14.4" rx="2.5" fill="#FDE047" stroke="#EAB308" strokeWidth="0.7" />
+                  {/* Two roof AC / vent hatches */}
+                  <rect x="-11.5" y="-4.5" width="6.5" height="9" rx="1.4" fill="#FEF9C3" stroke="#CA8A04" strokeWidth="0.8" />
+                  <rect x="-2.5" y="-4.5" width="6.5" height="9" rx="1.4" fill="#FEF9C3" stroke="#CA8A04" strokeWidth="0.8" />
+                  {/* Front windshield */}
+                  <path d="M10.5 -7.2 Q15 -7.2 15.6 -3.5 L15.6 3.5 Q15 7.2 10.5 7.2 Z" fill="#1E293B" />
+                  {/* Rear window strip */}
+                  <rect x="-16.4" y="-5.8" width="2.2" height="11.6" rx="1" fill="#1E293B" fillOpacity="0.85" />
+                  {/* Headlights */}
+                  <circle cx="17.2" cy="-5.2" r="1.2" fill="#FEF9C3" />
+                  <circle cx="17.2" cy="5.2" r="1.2" fill="#FEF9C3" />
+                </g>
+
+                {/* Subtle road label */}
+                <rect x="336" y="70" width="28" height="12" rx="3" fill="#131C24" stroke="#23303B" strokeWidth="0.7" />
+                <text x="350" y="78.8" textAnchor="middle" fontSize="6.5" fontWeight="600" fill="#94A3B8">SH 50</text>
+
+                {/* Stop label pills */}
+                <rect x="20" y="25" width="84" height="22" rx="6" fill="#131C24" fillOpacity="0.95" stroke="#23303B" />
+                <text x="62" y="39.5" textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#E2E8F0">Tiruvallur</text>
+
+                <rect x="188" y="53" width="120" height="22" rx="6" fill="#131C24" fillOpacity="0.95" stroke="#23303B" />
+                <text x="248" y="67.5" textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#E2E8F0">Kanagamachathiram</text>
+
+                <rect x="356" y="148" width="90" height="22" rx="6" fill="#131C24" fillOpacity="0.95" stroke="#23303B" />
+                <text x="401" y="162.5" textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#E2E8F0">GRT College</text>
               </svg>
             </div>
 
