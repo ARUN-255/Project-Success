@@ -5,6 +5,29 @@ import Input from '../components/ui/Input'
 import { useAuth } from '../context/authContextValue'
 import { getApiBaseUrl } from '../services/api'
 
+const NAV_FEATURES = [
+  {
+    label: 'Live GPS',
+    title: 'Real-time Fleet Tracking',
+    detail: 'Monitor active buses on the map, spot signal drops early, and track live stop-by-stop progress across every trip.',
+  },
+  {
+    label: 'Routes',
+    title: 'Route & Stop Editor',
+    detail: 'Plot morning and evening stops directly on the map, search Indian locations or DMS coordinates, and draw road paths.',
+  },
+  {
+    label: 'Alerts',
+    title: 'Incident Triage & Notices',
+    detail: 'Review late-start and offline bus alerts, handle student requests, and broadcast schedule announcements instantly.',
+  },
+  {
+    label: 'CSV Import',
+    title: 'Bulk Roster Management',
+    detail: 'Upload and dry-run validate student or driver CSV sheets in seconds, and export clean rosters anytime.',
+  },
+]
+
 const PORTAL_FEATURES = [
   {
     title: 'Bus Control',
@@ -143,42 +166,48 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#080C10] text-slate-100">
-      <nav className="sticky top-0 z-20 h-16 px-6 lg:px-10 bg-[#0D1318]/95 backdrop-blur border-b border-[#1E2832] flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-[#22C55E] flex items-center justify-center shrink-0 shadow-[0_0_20px_rgba(34,197,94,0.28)]">
-            <svg viewBox="0 0 48 48" className="w-6 h-6" fill="none" aria-hidden="true">
-              <path d="M24 6c-3 0-5.4 2.4-5.4 5.2 0 3.8 5.4 8.8 5.4 8.8s5.4-5 5.4-8.8C29.4 8.4 27 6 24 6Zm0 7.2a2 2 0 1 1 0-4 2 2 0 0 1 0 4Z" fill="#052010" />
-              <rect x="11" y="21" width="26" height="16" rx="4.5" fill="#052010" />
-              <rect x="15" y="24.5" width="18" height="6.5" rx="1.8" fill="#22C55E" />
-              <circle cx="16" cy="34" r="1.5" fill="#22C55E" />
-              <circle cx="32" cy="34" r="1.5" fill="#22C55E" />
-            </svg>
-          </div>
-          <div className="leading-tight">
-            <span className="font-headline text-base font-bold text-white block">My Bus Admin</span>
-            <span className="font-body text-[11px] font-medium text-[#22C55E] block">Transport Office Portal</span>
-          </div>
+      <nav className="sticky top-0 z-30 h-16 px-6 lg:px-10 bg-[#0B1015]/95 backdrop-blur border-b border-[#1E2832] flex items-center justify-between">
+        <span className="font-headline text-xl sm:text-2xl font-bold tracking-tight text-white select-none">
+          My Bus Admin
+        </span>
+
+        <div className="hidden md:flex items-center gap-7 font-body text-sm font-medium">
+          {NAV_FEATURES.map((feat) => (
+            <div key={feat.label} className="relative group py-2">
+              <span
+                tabIndex={0}
+                className="text-slate-300 group-hover:text-[#FACC15] group-focus-within:text-[#FACC15] transition-colors cursor-pointer outline-none"
+              >
+                {feat.label}
+              </span>
+              <div
+                role="tooltip"
+                className="pointer-events-none opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:translate-y-0 transition-all duration-150 absolute left-1/2 -translate-x-1/2 top-full mt-2 w-64 p-3.5 bg-[#0F161D] border border-[#FACC15]/45 shadow-[0_14px_34px_rgba(0,0,0,0.65)] z-40"
+              >
+                <div className="w-6 h-0.5 bg-[#FACC15] mb-2" />
+                <p className="font-headline text-xs font-bold text-[#FACC15] uppercase tracking-wider mb-1">
+                  {feat.title}
+                </p>
+                <p className="font-body text-xs text-slate-300 leading-relaxed">
+                  {feat.detail}
+                </p>
+              </div>
+            </div>
+          ))}
         </div>
 
-        <div className="hidden md:flex items-center gap-6 font-body text-sm font-medium text-slate-400">
-          <span className="hover:text-white transition-colors cursor-default">Live GPS</span>
-          <span className="hover:text-white transition-colors cursor-default">Routes</span>
-          <span className="hover:text-white transition-colors cursor-default">Alerts</span>
-          <span className="hover:text-white transition-colors cursor-default">CSV Import</span>
-        </div>
-
-        <div className="flex items-center gap-2">
+        <div className="inline-flex items-stretch border border-[#2B3846]">
           <button
             type="button"
             onClick={() => { setMode('request'); setSubmitError(null); setFieldErrors({}) }}
-            className="hidden sm:inline-flex px-3.5 py-1.5 rounded-lg text-sm font-medium text-slate-300 hover:text-white hover:bg-[#172028] transition"
+            className="hidden sm:inline-flex items-center px-4 py-2 rounded-none text-sm font-semibold bg-white text-[#080C10] shadow-[0_0_18px_rgba(255,255,255,0.42)] hover:bg-slate-100 transition"
           >
             Request access
           </button>
           <button
             type="button"
             onClick={() => { setMode('login'); setSubmitError(null); setFieldErrors({}) }}
-            className="px-4 py-1.5 rounded-lg text-sm font-semibold bg-[#22C55E] hover:bg-[#16A34A] text-[#052010] transition"
+            className="inline-flex items-center px-5 py-2 rounded-none text-sm font-semibold bg-[#22C55E] hover:bg-[#16A34A] text-[#052010] border-l border-[#080C10]/20 transition"
           >
             Log in
           </button>
@@ -205,7 +234,7 @@ export default function LoginPage() {
               </p>
             </div>
 
-            <div className="rounded-2xl overflow-hidden border border-[#23303B] bg-[#11181F] shadow-[0_18px_40px_rgba(0,0,0,0.4)] transition-all duration-300 hover:border-[#22C55E]/50">
+            <div className="rounded-[2px] overflow-hidden border border-[#23303B] bg-[#11181F] shadow-[0_18px_40px_rgba(0,0,0,0.4)] transition-all duration-200 hover:border-[#FACC15]/45">
               <div className="flex items-center justify-between px-4 py-2.5 border-b border-[#1E2832] bg-[#0D1318]">
                 <div className="flex items-center gap-2">
                   <span className="font-headline text-xs font-semibold text-white">My College Bus</span>
@@ -357,19 +386,22 @@ export default function LoginPage() {
               </svg>
             </div>
 
-            <div className="grid grid-cols-2 gap-3.5">
-              {PORTAL_FEATURES.map((item) => (
+            <div className="grid grid-cols-2 gap-3">
+              {PORTAL_FEATURES.map((item, idx) => (
                 <div
                   key={item.title}
-                  className="p-4 rounded-xl bg-[#131B22] border border-[#222D37] transition-all duration-200 hover:border-[#22C55E]/50 hover:-translate-y-0.5 hover:bg-[#17212A]"
+                  className="group p-4 rounded-[2px] bg-[#11181F] border border-[#222D37] border-l-2 border-l-[#22C55E]/40 transition-all duration-150 hover:border-[#2F3F4E] hover:border-l-[#FACC15] hover:bg-[#151E27]"
                 >
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="font-headline text-sm font-semibold text-white">{item.title}</span>
-                    <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-[#22C55E]/15 text-[#4ADE80] whitespace-nowrap">
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <span className="font-mono text-[10px] font-semibold tracking-widest text-slate-500 group-hover:text-[#FACC15] transition-colors">
+                      0{idx + 1}
+                    </span>
+                    <span className="text-[9.5px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded-[1px] bg-[#1A242E] text-slate-300 border border-[#283542] whitespace-nowrap">
                       {item.badge}
                     </span>
                   </div>
-                  <p className="font-body text-xs text-slate-400">{item.desc}</p>
+                  <span className="font-headline text-sm font-bold text-white block mb-0.5">{item.title}</span>
+                  <p className="font-body text-xs text-slate-400 leading-snug">{item.desc}</p>
                 </div>
               ))}
             </div>
@@ -377,7 +409,7 @@ export default function LoginPage() {
         </section>
 
         <main className="p-6 sm:p-8 lg:p-12 flex flex-col items-center justify-center bg-[#080C10]">
-          <div className="w-full max-w-md rounded-2xl bg-[#11171D] border border-[#222D37] p-8 shadow-[0_24px_50px_rgba(0,0,0,0.45)] flex flex-col gap-5">
+          <div className="w-full max-w-md rounded-none bg-[#10161C] border border-[#24303B] border-t-2 border-t-[#22C55E] p-8 shadow-[0_24px_50px_rgba(0,0,0,0.5)] flex flex-col gap-5">
             {banner ? (
               <div
                 role="alert"
@@ -402,15 +434,15 @@ export default function LoginPage() {
               </div>
             ) : null}
 
-            <div role="tablist" aria-label="Authentication mode" className="flex gap-2 p-1 rounded-lg bg-[#0B1015] border border-[#1F2933]">
+            <div role="tablist" aria-label="Authentication mode" className="flex rounded-none bg-[#0A0F14] border border-[#24303B]">
               <button
                 type="button"
                 role="tab"
                 aria-selected={mode === 'login'}
                 onClick={() => { setMode('login'); setSubmitError(null); setFieldErrors({}) }}
-                className={`flex-1 py-2 text-sm font-semibold rounded-md transition ${
+                className={`flex-1 py-2.5 text-sm font-semibold rounded-none transition ${
                   mode === 'login'
-                    ? 'bg-[#22C55E] text-[#052010] shadow-sm'
+                    ? 'bg-[#22C55E] text-[#052010]'
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
@@ -421,9 +453,9 @@ export default function LoginPage() {
                 role="tab"
                 aria-selected={mode === 'request'}
                 onClick={() => { setMode('request'); setSubmitError(null); setFieldErrors({}) }}
-                className={`flex-1 py-2 text-sm font-semibold rounded-md transition ${
+                className={`flex-1 py-2.5 text-sm font-semibold rounded-none border-l border-[#24303B] transition ${
                   mode === 'request'
-                    ? 'bg-[#22C55E] text-[#052010] shadow-sm'
+                    ? 'bg-[#22C55E] text-[#052010]'
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
@@ -445,7 +477,7 @@ export default function LoginPage() {
             <form
               onSubmit={mode === 'login' ? handleSubmit : handleRequestAccess}
               noValidate
-              className="flex flex-col gap-4 [&_label]:!text-slate-300 [&_input]:!bg-[#0B1015] [&_input]:!text-white [&_input]:!border-[#26323D] [&_input::placeholder]:!text-slate-500 [&_input:focus]:!border-[#22C55E]"
+              className="flex flex-col gap-4 [&_label]:!text-slate-300 [&_input]:!rounded-none [&_input]:!bg-[#0A0F14] [&_input]:!text-white [&_input]:!border-[#2A3744] [&_input::placeholder]:!text-slate-500 [&_input:focus]:!border-[#22C55E]"
             >
               {mode === 'request' ? (
                 <>
@@ -509,7 +541,7 @@ export default function LoginPage() {
                 type="submit"
                 size="lg"
                 loading={submitting}
-                className="w-full mt-1 !bg-none !bg-[#22C55E] hover:!bg-[#16A34A] !text-[#052010] !font-semibold !border-0 !shadow-[0_0_24px_rgba(34,197,94,0.22)] focus:!ring-[#22C55E]/40"
+                className="w-full mt-1 !rounded-none !bg-none !bg-[#22C55E] hover:!bg-[#16A34A] !text-[#052010] !font-bold !border-0 !shadow-[0_0_20px_rgba(34,197,94,0.2)] focus:!ring-[#22C55E]/40"
               >
                 {mode === 'login'
                   ? (submitting ? 'Signing in...' : 'Sign in')
