@@ -34,3 +34,27 @@ button.bg-gradient-to-r.from-sunrise-orange {
   direction: ltr;
   vertical-align: middle;
 }
+
+/* Custom dark scrollbar */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #24323f #0d1318;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: #0d1318;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #24323f;
+  border-radius: 0;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #22c55e;
+}

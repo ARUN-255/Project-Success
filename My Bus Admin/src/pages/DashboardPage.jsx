@@ -251,11 +251,11 @@ export default function DashboardPage() {
     <div className="space-y-6 text-slate-100">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="font-headline text-2xl font-bold text-white">Fleet operations console</h1>
+          <h1 className="font-headline text-2xl font-bold text-white">Bus operations console</h1>
           <p className="font-body text-sm text-slate-400 mt-1">
             {lastUpdatedAt
-              ? `Real-time telemetry · ${routes.length} routes · Last updated ${secondsAgo} s ago`
-              : 'Live fleet overview'}
+              ? `Live · ${routes.length} routes · Last updated ${secondsAgo} s ago`
+              : 'Live bus overview'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -299,7 +299,7 @@ export default function DashboardPage() {
         {kpiCards.map((kpi) => (
           <div
             key={kpi.label}
-            className="rounded-xl border border-[#222D37] bg-[#11171D] p-4 flex flex-col justify-between gap-2 transition hover:border-[#2E3C49]"
+            className="rounded-[2px] border border-[#222D37] bg-[#11171D] p-4 flex flex-col justify-between gap-2 transition hover:border-[#2E3C49]"
           >
             <div className="flex items-center justify-between gap-2">
               <p className="font-body text-xs font-medium text-slate-400">{kpi.label}</p>
@@ -313,11 +313,11 @@ export default function DashboardPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 rounded-xl border border-[#222D37] bg-[#11171D] p-4 flex flex-col gap-3">
+        <div className="lg:col-span-2 rounded-[2px] border border-[#222D37] bg-[#11171D] p-4 flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2 px-1">
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-[#22C55E] animate-pulse" />
-              <h2 className="font-headline text-sm font-semibold text-white">Live fleet map</h2>
+              <h2 className="font-headline text-sm font-semibold text-white">Live bus map</h2>
             </div>
             <div className="flex items-center gap-4 text-[11px] font-medium text-slate-400">
               <span className="inline-flex items-center gap-1.5">
@@ -338,7 +338,7 @@ export default function DashboardPage() {
           <ErrorBoundary>
             <Suspense
               fallback={
-                <div className="h-[360px] rounded-xl border border-[#222D37] bg-[#0B1116] flex items-center justify-center text-sm text-slate-400">
+                <div className="h-[360px] rounded-[2px] border border-[#222D37] bg-[#0B1116] flex items-center justify-center text-sm text-slate-400">
                   Loading map...
                 </div>
               }
@@ -352,7 +352,7 @@ export default function DashboardPage() {
           </ErrorBoundary>
         </div>
 
-        <section className="rounded-xl border border-[#222D37] bg-[#11171D] p-4 flex flex-col gap-3">
+        <section className="rounded-[2px] border border-[#222D37] bg-[#11171D] p-4 flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-headline text-sm font-semibold text-white">
               Unresolved alerts ({alerts.length})
@@ -403,16 +403,16 @@ export default function DashboardPage() {
         </section>
       </div>
 
-      <section className="rounded-xl border border-[#222D37] bg-[#11171D] p-5 space-y-4">
+      <section className="rounded-[2px] border border-[#222D37] bg-[#11171D] p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <h2 className="font-headline text-sm font-semibold text-white">Fleet status</h2>
+          <h2 className="font-headline text-sm font-semibold text-white">Bus status</h2>
           <div className="flex flex-wrap gap-2">
             {['ALL', 'RUNNING', 'SIGNAL_LOST', 'NOT_STARTED_LATE', 'SCHEDULED', 'NOT_RUNNING_TODAY'].map((st) => (
               <button
                 key={st}
                 type="button"
                 onClick={() => setStatusFilter(st)}
-                className={`px-3 py-1 rounded-full text-xs font-semibold border transition ${
+                className={`px-3 py-1 rounded-[2px] text-xs font-semibold border transition ${
                   statusFilter === st
                     ? 'bg-[#22C55E] text-[#052010] border-[#22C55E]'
                     : 'bg-[#0D1318] text-slate-400 border-[#222D37] hover:text-white hover:border-[#30404E]'
@@ -425,7 +425,7 @@ export default function DashboardPage() {
         </div>
 
         {loading && routes.length === 0 ? (
-          <p className="text-sm text-slate-400 py-6 text-center">Loading fleet status...</p>
+          <p className="text-sm text-slate-400 py-6 text-center">Loading bus status...</p>
         ) : filteredAndSortedRoutes.length === 0 ? (
           <p className="text-sm text-slate-400 py-6 text-center">No active routes match this filter.</p>
         ) : (
@@ -466,7 +466,7 @@ export default function DashboardPage() {
                       <td className="py-3 pr-4 text-slate-300">{item.busNumber || '—'}</td>
                       <td className="py-3 pr-4 text-slate-400">{item.activeTrip?.driverName || '—'}</td>
                       <td className="py-3 pr-4">
-                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${meta.chipClass}`}>
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-[2px] text-xs font-medium border ${meta.chipClass}`}>
                           {meta.label}
                         </span>
                       </td>

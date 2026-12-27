@@ -16,37 +16,20 @@ const NAV_ITEMS = [
 
 export default function Sidebar() {
   const { session } = useAuth()
-  const portalBadge = session?.role === 'OWNER'
-    ? 'Bronzera Owner'
-    : session?.collegeId
-      ? `College #${session.collegeId}`
-      : 'Transport Office'
 
   return (
-    <aside className="w-[76px] xl:w-[248px] shrink-0 min-h-screen bg-[#0D1318] border-r border-[#1E2832] p-3 xl:p-4 flex flex-col justify-between gap-6 transition-all duration-state-change">
-      <div className="flex flex-col gap-5">
-        <div className="flex flex-col items-center xl:items-start gap-3 px-1 xl:px-2 pt-1">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-[#22C55E] flex items-center justify-center shadow-[0_0_20px_rgba(34,197,94,0.28)] shrink-0">
-              <svg viewBox="0 0 48 48" className="w-6 h-6" fill="none" aria-hidden="true">
-                <path d="M24 6c-3 0-5.4 2.4-5.4 5.2 0 3.8 5.4 8.8 5.4 8.8s5.4-5 5.4-8.8C29.4 8.4 27 6 24 6Zm0 7.2a2 2 0 1 1 0-4 2 2 0 0 1 0 4Z" fill="#052010" />
-                <rect x="11" y="21" width="26" height="16" rx="4.5" fill="#052010" />
-                <rect x="15" y="24.5" width="18" height="6.5" rx="1.8" fill="#22C55E" />
-                <circle cx="16" cy="34" r="1.5" fill="#22C55E" />
-                <circle cx="32" cy="34" r="1.5" fill="#22C55E" />
-              </svg>
-            </div>
-            <span className="hidden xl:inline font-headline text-base font-bold text-white tracking-tight">
-              My Bus Admin
-            </span>
-          </div>
-
-          <div className="hidden xl:inline-flex px-2.5 py-1 rounded-md bg-[#131B22] border border-[#222D37] text-[#4ADE80] font-label text-xs w-fit">
-            {portalBadge}
-          </div>
+    <aside className="w-[76px] xl:w-[244px] shrink-0 min-h-screen bg-[#0D1318] border-r border-[#1E2832] flex flex-col justify-between gap-6 transition-all duration-state-change">
+      <div className="flex flex-col">
+        <div className="h-[64px] px-3 xl:px-5 border-b border-[#1E2832] flex items-center justify-center xl:justify-start">
+          <span className="hidden xl:inline font-headline text-lg font-bold text-white tracking-tight">
+            My Bus Admin
+          </span>
+          <span className="xl:hidden font-headline text-sm font-bold text-white tracking-tight">
+            MBA
+          </span>
         </div>
 
-        <nav aria-label="Main navigation" className="flex flex-col gap-1">
+        <nav aria-label="Main navigation" className="flex flex-col py-2">
           {NAV_ITEMS.filter((item) => !item.ownerOnly || session?.role === 'OWNER').map((item) => (
             <NavLink
               key={item.to}
@@ -54,10 +37,10 @@ export default function Sidebar() {
               title={item.label}
               className={({ isActive }) =>
                 [
-                  'flex items-center justify-center xl:justify-start gap-3 px-3 xl:px-3.5 py-2.5 rounded-lg font-label text-sm transition-all duration-150',
+                  'flex items-center justify-center xl:justify-start gap-3 px-3 xl:px-5 py-3 rounded-none font-label text-sm transition-colors duration-150 border-l-2',
                   isActive
-                    ? 'bg-[#22C55E]/15 text-[#4ADE80] border border-[#22C55E]/30 font-semibold'
-                    : 'text-slate-400 border border-transparent hover:bg-[#151E26] hover:text-white',
+                    ? 'bg-[#22C55E]/12 text-[#4ADE80] border-l-[#22C55E] font-semibold'
+                    : 'text-slate-400 border-l-transparent hover:bg-[#141D25] hover:text-white',
                 ].join(' ')
               }
             >
@@ -78,12 +61,9 @@ export default function Sidebar() {
         </nav>
       </div>
 
-      <div className="hidden xl:flex items-center justify-between px-3 py-2.5 rounded-lg bg-[#11171D] border border-[#1E2832]">
-        <span className="text-[10px] font-semibold tracking-widest uppercase text-slate-400">
-          Telemetry
-        </span>
-        <span className="inline-flex items-center gap-1.5 text-[10px] font-bold tracking-wider uppercase text-[#4ADE80]">
-          <span className="w-2 h-2 rounded-full bg-[#22C55E] animate-pulse" />
+      <div className="hidden xl:flex items-center justify-center gap-2 mx-4 mb-4 px-3 py-2 rounded-none bg-[#11171D] border border-[#1E2832]">
+        <span className="w-2 h-2 rounded-full bg-[#22C55E] animate-pulse" />
+        <span className="text-[11px] font-bold tracking-widest uppercase text-[#4ADE80]">
           Live
         </span>
       </div>
