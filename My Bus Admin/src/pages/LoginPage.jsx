@@ -258,59 +258,65 @@ export default function LoginPage() {
                   fill="none"
                 />
 
-                {/* Arterial highway with casing + subtle center dash */}
+                {/* Arterial highway SH 50 (straight segments with subtle corners) */}
                 <path
-                  d="M0 90 Q110 78 214 96 T460 58"
+                  d="M0 116 L62 116 L236 82 L334 82 L404 132 L460 132"
                   stroke="#090E13"
-                  strokeWidth="12"
+                  strokeWidth="16"
+                  strokeLinejoin="round"
                   fill="none"
                 />
                 <path
-                  d="M0 90 Q110 78 214 96 T460 58"
+                  d="M0 116 L62 116 L236 82 L334 82 L404 132 L460 132"
                   stroke="#202D3A"
-                  strokeWidth="8"
+                  strokeWidth="12"
+                  strokeLinejoin="round"
                   fill="none"
                 />
                 <path
-                  d="M0 90 Q110 78 214 96 T460 58"
+                  d="M0 116 L62 116 L236 82 L334 82 L404 132 L460 132"
                   stroke="#334659"
                   strokeWidth="1"
                   strokeDasharray="6 6"
+                  strokeLinejoin="round"
                   fill="none"
                 />
 
-                {/* Blue route line with casing (matches RouteMap.jsx) */}
+                {/* Blue route line locked dead-center onto SH 50 */}
                 <path
-                  d="M64 58 C122 142, 194 128, 248 88 C304 46, 360 80, 404 134"
+                  d="M62 116 L236 82 L334 82 L404 132"
                   stroke="#2563EB"
-                  strokeWidth="12"
+                  strokeWidth="10"
                   strokeOpacity="0.22"
                   strokeLinecap="round"
+                  strokeLinejoin="round"
                   fill="none"
                 />
                 <path
-                  d="M64 58 C122 142, 194 128, 248 88 C304 46, 360 80, 404 134"
+                  d="M62 116 L236 82 L334 82 L404 132"
                   stroke="#DBEAFE"
-                  strokeWidth="6.5"
-                  strokeOpacity="0.85"
+                  strokeWidth="6"
+                  strokeOpacity="0.9"
                   strokeLinecap="round"
+                  strokeLinejoin="round"
                   fill="none"
                 />
                 <path
-                  d="M64 58 C122 142, 194 128, 248 88 C304 46, 360 80, 404 134"
+                  d="M62 116 L236 82 L334 82 L404 132"
                   stroke="#2563EB"
-                  strokeWidth="4"
+                  strokeWidth="3.8"
                   strokeLinecap="round"
+                  strokeLinejoin="round"
                   fill="none"
                 />
 
-                {/* Stop markers */}
-                <circle cx="64" cy="58" r="5.5" fill="#22C55E" stroke="#0B1116" strokeWidth="2.5" />
-                <circle cx="248" cy="88" r="5.5" fill="#22C55E" stroke="#0B1116" strokeWidth="2.5" />
-                <circle cx="404" cy="134" r="6" fill="#22C55E" stroke="#0B1116" strokeWidth="2.5" />
+                {/* Stop markers seated directly on the road */}
+                <circle cx="62" cy="116" r="5.5" fill="#22C55E" stroke="#0B1116" strokeWidth="2.5" />
+                <circle cx="248" cy="82" r="5.5" fill="#22C55E" stroke="#0B1116" strokeWidth="2.5" />
+                <circle cx="404" cy="132" r="6" fill="#22C55E" stroke="#0B1116" strokeWidth="2.5" />
 
-                {/* Realistic yellow top-down college bus aligned on the route curve */}
-                <g transform="translate(169, 119.6) rotate(-2.9)">
+                {/* Realistic yellow top-down college bus aligned dead-center on SH 50 */}
+                <g transform="translate(162.9, 96.3) rotate(-11.1)">
                   {/* Soft yellow live halo */}
                   <circle cx="0" cy="0" r="22" fill="#FACC15" fillOpacity="0.14" />
                   <circle cx="0" cy="0" r="14" fill="#FACC15" fillOpacity="0.22" />
@@ -336,18 +342,18 @@ export default function LoginPage() {
                 </g>
 
                 {/* Subtle road label */}
-                <rect x="336" y="70" width="28" height="12" rx="3" fill="#131C24" stroke="#23303B" strokeWidth="0.7" />
-                <text x="350" y="78.8" textAnchor="middle" fontSize="6.5" fontWeight="600" fill="#94A3B8">SH 50</text>
+                <rect x="348" y="66" width="28" height="12" rx="3" fill="#131C24" stroke="#23303B" strokeWidth="0.7" />
+                <text x="362" y="74.8" textAnchor="middle" fontSize="6.5" fontWeight="600" fill="#94A3B8">SH 50</text>
 
                 {/* Stop label pills */}
-                <rect x="20" y="25" width="84" height="22" rx="6" fill="#131C24" fillOpacity="0.95" stroke="#23303B" />
-                <text x="62" y="39.5" textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#E2E8F0">Tiruvallur</text>
+                <rect x="20" y="82" width="84" height="22" rx="6" fill="#131C24" fillOpacity="0.95" stroke="#23303B" />
+                <text x="62" y="96.5" textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#E2E8F0">Tiruvallur</text>
 
-                <rect x="188" y="53" width="120" height="22" rx="6" fill="#131C24" fillOpacity="0.95" stroke="#23303B" />
-                <text x="248" y="67.5" textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#E2E8F0">Kanagamachathiram</text>
+                <rect x="188" y="47" width="120" height="22" rx="6" fill="#131C24" fillOpacity="0.95" stroke="#23303B" />
+                <text x="248" y="61.5" textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#E2E8F0">Kanagamachathiram</text>
 
-                <rect x="356" y="148" width="90" height="22" rx="6" fill="#131C24" fillOpacity="0.95" stroke="#23303B" />
-                <text x="401" y="162.5" textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#E2E8F0">GRT College</text>
+                <rect x="356" y="147" width="90" height="22" rx="6" fill="#131C24" fillOpacity="0.95" stroke="#23303B" />
+                <text x="401" y="161.5" textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#E2E8F0">GRT College</text>
               </svg>
             </div>
 
