@@ -18,19 +18,19 @@ export default function ActivityLogPage() {
     <div className="p-6 space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900">Global Activity Log</h2>
+          <h2 className="text-2xl font-bold text-white">Global Activity Log</h2>
           <p className="text-sm text-slate-500">Cross-college audit trail of admin and owner actions.</p>
         </div>
-        <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
+        <label className="flex flex-col gap-1 text-xs font-medium text-slate-400">
           Filter by Admin ID
-          <input value={adminId} onChange={(e) => setAdminId(e.target.value)} placeholder="All" className="px-3 py-2 border border-slate-300 rounded-lg text-sm w-32 bg-white" />
+          <input value={adminId} onChange={(e) => setAdminId(e.target.value)} placeholder="All" className="px-3 py-2 border border-[#2A3744] rounded-lg text-sm w-32 bg-[#11171D]" />
         </label>
       </div>
-      {error ? <div role="alert" className="p-3 rounded-lg bg-red-50 text-red-700 border border-red-200 text-sm">{error}</div> : null}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+      {error ? <div role="alert" className="p-3 rounded-lg bg-red-50 text-red-700 border border-red-500/40 text-sm">{error}</div> : null}
+      <div className="bg-[#11171D] border border-[#222D37] rounded-xl overflow-x-auto">
         <table className="w-full text-left border-collapse text-sm">
           <thead>
-            <tr className="border-b border-slate-200 text-slate-500">
+            <tr className="border-b border-[#222D37] text-slate-500">
               <th className="py-3 px-4">Time</th>
               <th className="py-3 px-4">Action</th>
               <th className="py-3 px-4">Target</th>

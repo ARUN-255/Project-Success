@@ -5,10 +5,20 @@
 body {
   margin: 0;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  background-color: #f8fafc;
-  color: #0f172a;
+  background-color: #080C10;
+  color: #f1f5f9;
 }
 
 #root {
   min-height: 100vh;
+  background-color: #080C10;
+}
+
+input, select, textarea {
+  color-scheme: dark;
+}
+
+select option {
+  background-color: #11171D;
+  color: #f1f5f9;
 }

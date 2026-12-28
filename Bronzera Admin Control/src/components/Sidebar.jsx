@@ -9,10 +9,10 @@ const NAV_ITEMS = [
 
 export default function Sidebar({ active, onNavigate, onLogout, email }) {
   return (
-    <aside className="w-64 shrink-0 min-h-screen bg-slate-900 text-slate-100 flex flex-col justify-between p-4">
+    <aside className="w-64 shrink-0 min-h-screen bg-[#0D1318] text-slate-100 flex flex-col justify-between p-4">
       <div>
         <div className="mb-6 px-2">
-          <p className="text-xs uppercase tracking-widest text-teal-400 font-semibold">Bronzera</p>
+          <p className="text-xs uppercase tracking-widest text-[#22C55E] font-semibold">Bronzera</p>
           <h1 className="text-lg font-bold">Owner Control</h1>
           <p className="text-xs text-slate-400 truncate mt-1">{email}</p>
         </div>
@@ -25,7 +25,7 @@ export default function Sidebar({ active, onNavigate, onLogout, email }) {
               onClick={() => onNavigate(item.id)}
               className={`text-left px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
                 active === item.id
-                  ? 'bg-teal-600 text-white'
+                  ? 'bg-[#22C55E] text-white'
                   : 'text-slate-300 hover:bg-slate-800 hover:text-white'
               }`}
             >

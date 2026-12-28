@@ -23,7 +23,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex bg-slate-50">
+    <div className="min-h-screen flex bg-[#080C10]">
       <Sidebar active={active} onNavigate={setActive} onLogout={handleLogout} email={session.email} />
       <main className="flex-1 min-w-0">
         {active === 'dashboard' && <HomePage />}

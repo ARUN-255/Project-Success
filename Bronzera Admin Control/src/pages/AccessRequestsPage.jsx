@@ -46,33 +46,33 @@ export default function AccessRequestsPage() {
     <div className="p-6 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900">Access Requests &amp; Invite Codes</h2>
+          <h2 className="text-2xl font-bold text-white">Access Requests &amp; Invite Codes</h2>
           <p className="text-sm text-slate-500">Generate 6-character codes for new college admins and approve pending requests.</p>
         </div>
-        <button type="button" onClick={handleGenerate} className="px-4 py-2 rounded-lg bg-teal-600 text-white text-sm font-semibold">
+        <button type="button" onClick={handleGenerate} className="px-4 py-2 rounded-lg bg-[#22C55E] text-white text-sm font-semibold">
           Generate 6-char code
         </button>
       </div>
 
       {latestCode ? (
-        <div className="p-4 rounded-xl bg-teal-50 border border-teal-200 flex items-center justify-between">
+        <div className="p-4 rounded-xl bg-teal-50 border border-[#22C55E]/40 flex items-center justify-between">
           <div>
             <p className="text-xs uppercase text-teal-700 font-semibold">New invite code</p>
             <p className="text-2xl font-mono font-bold text-teal-900 tracking-widest mt-1">{latestCode}</p>
           </div>
-          <button type="button" onClick={() => navigator.clipboard?.writeText(latestCode)} className="px-3 py-1.5 rounded-lg bg-white border border-teal-300 text-sm font-medium text-teal-800">
+          <button type="button" onClick={() => navigator.clipboard?.writeText(latestCode)} className="px-3 py-1.5 rounded-lg bg-[#11171D] border border-[#22C55E]/40 text-sm font-medium text-[#4ADE80]">
             Copy
           </button>
         </div>
       ) : null}
 
-      {error ? <div role="alert" className="p-3 rounded-lg bg-red-50 text-red-700 border border-red-200 text-sm">{error}</div> : null}
+      {error ? <div role="alert" className="p-3 rounded-lg bg-red-50 text-red-700 border border-red-500/40 text-sm">{error}</div> : null}
 
-      <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
-        <h3 className="px-4 py-3 font-semibold text-slate-900 border-b border-slate-200">Admin Access Requests</h3>
+      <div className="bg-[#11171D] border border-[#222D37] rounded-xl overflow-x-auto">
+        <h3 className="px-4 py-3 font-semibold text-white border-b border-[#222D37]">Admin Access Requests</h3>
         <table className="w-full text-left border-collapse text-sm">
           <thead>
-            <tr className="border-b border-slate-200 text-slate-500">
+            <tr className="border-b border-[#222D37] text-slate-500">
               <th className="py-3 px-4">Applicant</th>
               <th className="py-3 px-4">College</th>
               <th className="py-3 px-4">Code</th>
@@ -86,7 +86,7 @@ export default function AccessRequestsPage() {
             ) : requests.map((r) => (
               <tr key={r.id} className="border-b border-slate-100 last:border-b-0">
                 <td className="py-3 px-4">
-                  <div className="font-medium text-slate-900">{r.name}</div>
+                  <div className="font-medium text-white">{r.name}</div>
                   <div className="text-xs text-slate-500">{r.email}</div>
                 </td>
                 <td className="py-3 px-4">{r.collegeName}</td>
@@ -106,11 +106,11 @@ export default function AccessRequestsPage() {
         </table>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
-        <h3 className="px-4 py-3 font-semibold text-slate-900 border-b border-slate-200">Recent Invite Codes</h3>
+      <div className="bg-[#11171D] border border-[#222D37] rounded-xl overflow-x-auto">
+        <h3 className="px-4 py-3 font-semibold text-white border-b border-[#222D37]">Recent Invite Codes</h3>
         <table className="w-full text-left border-collapse text-sm">
           <thead>
-            <tr className="border-b border-slate-200 text-slate-500">
+            <tr className="border-b border-[#222D37] text-slate-500">
               <th className="py-3 px-4">Code</th>
               <th className="py-3 px-4">Expires</th>
               <th className="py-3 px-4">Status</th>
@@ -122,7 +122,7 @@ export default function AccessRequestsPage() {
             ) : codes.map((c) => (
               <tr key={c.id} className="border-b border-slate-100 last:border-b-0">
                 <td className="py-3 px-4 font-mono font-semibold">{c.code}</td>
-                <td className="py-3 px-4 text-slate-600">{new Date(c.expiresAt).toLocaleString()}</td>
+                <td className="py-3 px-4 text-slate-400">{new Date(c.expiresAt).toLocaleString()}</td>
                 <td className="py-3 px-4">{c.usedAt ? 'Used' : 'Available'}</td>
               </tr>
             ))}
