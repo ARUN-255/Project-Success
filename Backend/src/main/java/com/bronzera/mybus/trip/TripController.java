@@ -102,7 +102,7 @@ public class TripController {
                 int page = 0;
                 TripService.TripHistoryPage slice;
                 do {
-                    slice = tripService.getTripHistory(resolvedCollegeId, routeId, from, to, page, 200, user);
+                    slice = tripService.getTripHistory(resolvedCollegeId, routeId, from, to, page, 100, user);
                     for (TripService.TripHistoryItem item : slice.content()) {
                         CsvExportSupport.writeRow(writer,
                                 item.tripId(),
