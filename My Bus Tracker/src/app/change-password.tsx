@@ -1,6 +1,6 @@
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import {
   BackHandler,
   KeyboardAvoidingView,
@@ -11,8 +11,6 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { useFocusEffect } from "expo-router";
-import { useCallback } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { changeDriverPassword } from "@/api/auth";
 import { ApiError, clearAuth } from "@/api/client";
