@@ -100,7 +100,7 @@ export default function CsvImportModal({
         </div>
 
         {error ? (
-          <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-400">
+          <p className="rounded-lg border border-error/40 bg-error/10 px-3 py-2 text-sm text-error">
             {error}
           </p>
         ) : null}
@@ -109,13 +109,13 @@ export default function CsvImportModal({
           <div className="space-y-3">
             <div className="flex gap-4 text-sm font-medium">
               <span className="text-emerald-400">Valid rows: {preview.validCount}</span>
-              <span className={preview.errorCount > 0 ? 'text-red-400' : 'text-light-on-surface-muted'}>
+              <span className={preview.errorCount > 0 ? 'text-error' : 'text-light-on-surface-muted'}>
                 Errors: {preview.errorCount}
               </span>
             </div>
 
             {Array.isArray(preview.errors) && preview.errors.length > 0 ? (
-              <ul className="max-h-40 space-y-1 overflow-auto rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-400">
+              <ul className="max-h-40 space-y-1 overflow-auto rounded-lg border border-error/40 bg-error/10 p-3 text-xs text-error">
                 {preview.errors.map((msg, idx) => (
                   <li key={`${idx}-${msg}`}>{msg}</li>
                 ))}
