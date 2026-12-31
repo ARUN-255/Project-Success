@@ -92,7 +92,7 @@ export default function CsvImportModal({
               setPreview(null)
               setError('')
             }}
-            className="text-sm text-slate-700"
+            className="text-sm text-light-on-surface-muted file:mr-3 file:rounded file:border-0 file:bg-light-surface-container file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-light-on-surface hover:file:bg-light-surface-card"
           />
           <Button variant="secondary" size="sm" onClick={handleDownloadTemplate}>
             Download template
@@ -100,7 +100,7 @@ export default function CsvImportModal({
         </div>
 
         {error ? (
-          <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-400">
             {error}
           </p>
         ) : null}
@@ -108,14 +108,14 @@ export default function CsvImportModal({
         {preview ? (
           <div className="space-y-3">
             <div className="flex gap-4 text-sm font-medium">
-              <span className="text-emerald-700">Valid rows: {preview.validCount}</span>
-              <span className={preview.errorCount > 0 ? 'text-red-700' : 'text-slate-600'}>
+              <span className="text-emerald-400">Valid rows: {preview.validCount}</span>
+              <span className={preview.errorCount > 0 ? 'text-red-400' : 'text-light-on-surface-muted'}>
                 Errors: {preview.errorCount}
               </span>
             </div>
 
             {Array.isArray(preview.errors) && preview.errors.length > 0 ? (
-              <ul className="max-h-40 space-y-1 overflow-auto rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+              <ul className="max-h-40 space-y-1 overflow-auto rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-400">
                 {preview.errors.map((msg, idx) => (
                   <li key={`${idx}-${msg}`}>{msg}</li>
                 ))}
@@ -123,22 +123,22 @@ export default function CsvImportModal({
             ) : null}
 
             {Array.isArray(preview.validRows) && preview.validRows.length > 0 ? (
-              <div className="max-h-48 overflow-auto rounded-lg border border-slate-200">
-                <table className="min-w-full divide-y divide-slate-200 text-xs">
-                  <thead className="bg-slate-50">
+              <div className="max-h-48 overflow-auto rounded-lg border border-light-outline-variant">
+                <table className="min-w-full divide-y divide-light-outline-variant text-xs">
+                  <thead className="bg-light-surface">
                     <tr>
                       {previewColumns.map((col) => (
-                        <th key={col.key} className="px-3 py-2 text-left font-semibold text-slate-700">
+                        <th key={col.key} className="px-3 py-2 text-left font-semibold text-light-on-surface">
                           {col.label}
                         </th>
                       ))}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 bg-white">
+                  <tbody className="divide-y divide-light-outline-variant/60 bg-light-surface-card">
                     {preview.validRows.slice(0, 20).map((row, idx) => (
                       <tr key={idx}>
                         {previewColumns.map((col) => (
-                          <td key={col.key} className="px-3 py-1.5 text-slate-700">
+                          <td key={col.key} className="px-3 py-1.5 text-light-on-surface">
                             {row[col.key] ?? '—'}
                           </td>
                         ))}

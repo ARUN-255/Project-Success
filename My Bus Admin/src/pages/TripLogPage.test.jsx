@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ToastProvider } from '../components/ui/Toast'
 import { AuthContext } from '../context/authContextValue'
 import * as api from '../services/api'
 import TripLogPage from './TripLogPage'
@@ -40,9 +41,11 @@ describe('TripLogPage', () => {
 
   it('renders trip history with readable endedBy label and duration', async () => {
     render(
-      <AuthContext.Provider value={{ session: { role: 'ADMIN', collegeId: 3, email: 'admin@demo.edu' } }}>
-        <TripLogPage />
-      </AuthContext.Provider>
+      <ToastProvider>
+        <AuthContext.Provider value={{ session: { role: 'ADMIN', collegeId: 3, email: 'admin@demo.edu' } }}>
+          <TripLogPage />
+        </AuthContext.Provider>
+      </ToastProvider>
     )
 
     expect(await screen.findByRole('cell', { name: 'North Loop' })).toBeInTheDocument()

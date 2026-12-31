@@ -293,6 +293,9 @@ export default function StudentsPage() {
       if (!csvDryRun && result?.validCount > 0) {
         retryLoadStudents()
         toast.success(`Imported ${result.validCount} student${result.validCount === 1 ? '' : 's'}.`)
+        if (!(result?.errorCount > 0) && !(Array.isArray(result?.errors) && result.errors.length > 0)) {
+          setCsvOpen(false)
+        }
       } else if (csvDryRun) {
         toast.success(`Dry run complete: ${result?.validCount ?? 0} valid, ${result?.errorCount ?? 0} errors.`)
       }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import Button from '../components/ui/Button'
 import Input from '../components/ui/Input'
+import { useToast } from '../components/ui/toastContextValue'
 import { useAuth } from '../context/authContextValue'
 import { exportTripsCsv, getTripHistory, listColleges, listRoutes } from '../services/api'
 
@@ -30,6 +31,7 @@ function formatDateTime(ts) {
 
 export default function TripLogPage() {
   const { session } = useAuth()
+  const toast = useToast()
   const isOwnerWithoutCollege = session?.role === 'OWNER' && !session?.collegeId
 
   const [colleges, setColleges] = useState([])
@@ -122,7 +124,14 @@ export default function TripLogPage() {
         </div>
         <button
           type="button"
-          onClick={() => exportTripsCsv({ collegeId: selectedCollegeId || undefined, routeId: routeId || undefined, from: from || undefined, to: to || undefined })}
+          onClick={async () => {
+            try {
+              await exportTripsCsv({ collegeId: selectedCollegeId || undefined, routeId: routeId || undefined, from: from || undefined, to: to || undefined })
+              toast.success('Exported trips-history.csv')
+            } catch (err) {
+              toast.error(err?.message || 'Failed to export trips CSV.')
+            }
+          }}
           className="px-4 py-2 rounded-lg border border-light-outline-variant bg-light-surface-card text-light-on-surface font-label text-label-md hover:bg-light-surface-container"
         >
           Export CSV

@@ -63,7 +63,7 @@ export default function DataTable({
                   key={col.key}
                   scope="col"
                   className={[
-                    'px-6 py-4 text-light-on-surface-muted font-label text-label-md',
+                    'px-4 py-3.5 text-light-on-surface-muted font-label text-label-md',
                     col.align === 'right' ? 'text-right' : '',
                   ].join(' ')}
                 >
@@ -76,7 +76,7 @@ export default function DataTable({
             {[1, 2, 3, 4].map((rowIdx) => (
               <tr key={rowIdx} className="h-[58px]">
                 {columns.map((col) => (
-                  <td key={col.key} className="px-6 py-4">
+                  <td key={col.key} className="px-4 py-3.5">
                     <div className="h-4 w-24 rounded-sm bg-light-surface-container animate-pulse" />
                   </td>
                 ))}
@@ -146,7 +146,7 @@ export default function DataTable({
                   scope="col"
                   aria-sort={ariaSort}
                   className={[
-                    'px-6 py-4 text-light-on-surface-muted font-label text-label-md whitespace-nowrap',
+                    'px-4 py-3.5 text-light-on-surface-muted font-label text-label-md whitespace-nowrap',
                     col.align === 'right' ? 'text-right' : '',
                   ].join(' ')}
                 >
@@ -183,7 +183,7 @@ export default function DataTable({
                 <td
                   key={col.key}
                   className={[
-                    'px-6 py-4 font-body text-body-md text-light-on-surface whitespace-nowrap',
+                    'px-4 py-3.5 font-body text-body-md text-light-on-surface whitespace-nowrap',
                     col.align === 'right' ? 'text-right' : '',
                     col.tabular ? 'tabular-nums' : '',
                   ].join(' ')}
