@@ -182,7 +182,7 @@ export default function PermissionsScreen() {
           color={colors.sunriseStart}
         />
       ),
-      label: t("permAllowNotifications"),
+      label: `${t("permAllowNotifications")} (${t("optionalLabel")})`,
       done: notificationsDone,
       pendingLabel: t("allow"),
       doneLabel: t("allowed"),
@@ -197,7 +197,7 @@ export default function PermissionsScreen() {
           color={colors.sunriseStart}
         />
       ),
-      label: t("permDontRestrict"),
+      label: `${t("permDontRestrict")} (${t("optionalLabel")})`,
       done: batteryDone,
       pendingLabel: t("openSettings"),
       doneLabel: t("done"),
@@ -222,7 +222,8 @@ export default function PermissionsScreen() {
 
   const completedCount = steps.filter((s) => s.done).length;
   const activeStepKey = steps.find((s) => !s.done)?.key ?? null;
-  const allReady = completedCount === 5 && termsChecked && privacyChecked;
+  const requiredReady = locationDone && alwaysDone && dataDone;
+  const allReady = requiredReady && termsChecked && privacyChecked;
 
   const handleEnter = () => {
     if (!allReady) return;

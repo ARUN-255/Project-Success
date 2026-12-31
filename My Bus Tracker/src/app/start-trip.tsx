@@ -19,6 +19,7 @@ import {
 import {
   API_BASE_URL,
   ApiError,
+  getDeviceId,
   getStoredDriver,
   type StoredDriver,
 } from "@/api/client";
@@ -94,8 +95,8 @@ export default function StartTripScreen() {
         return true;
       }
       if (index === 4) {
-        await fetch(`${API_BASE_URL}/api/v1/colleges`, { method: "GET" });
-        return true;
+        const res = await fetch(`${API_BASE_URL}/api/v1/colleges`, { method: "GET" });
+        return res.ok;
       }
     } catch {
       return false;
@@ -169,7 +170,8 @@ export default function StartTripScreen() {
 
     const launchTrip = async () => {
       try {
-        const trip = await startTrip(Number(params.routeId));
+        const deviceId = await getDeviceId();
+        const trip = await startTrip(Number(params.routeId), deviceId);
         await saveLastRouteId(trip.routeId);
         setTimeout(() => {
           if (!cancelled) {

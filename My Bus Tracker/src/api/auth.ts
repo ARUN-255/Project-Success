@@ -55,3 +55,31 @@ export async function deleteDriverAccount(payload: {
     body: payload,
   });
 }
+
+export async function loginDriverPassword(
+  loginId: string,
+  password: string
+): Promise<DriverLoginResponse> {
+  const deviceId = await getDeviceId();
+  const res = await apiRequest<DriverLoginResponse>(
+    "/api/v1/auth/driver/login",
+    {
+      method: "POST",
+      body: { loginId: loginId.trim(), password, deviceId },
+    }
+  );
+  await saveAuth(res.token, { driverId: res.driverId, name: res.name });
+  return res;
+}
+
+export async function changeDriverPassword(payload: {
+  dob: string;
+  oldPassword: string;
+  newPassword: string;
+}): Promise<void> {
+  await apiRequest<void>("/api/v1/auth/driver/change-password", {
+    method: "POST",
+    auth: true,
+    body: payload,
+  });
+}

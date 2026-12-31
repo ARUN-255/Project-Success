@@ -119,7 +119,7 @@ export async function startBackgroundTracking(
   await Location.startLocationUpdatesAsync(DRIVER_LOCATION_TASK, {
     accuracy: Location.Accuracy.High,
     timeInterval: 3000,
-    distanceInterval: 0,
+    distanceInterval: 10,
     foregroundService: {
       notificationTitle,
       notificationBody,
@@ -147,7 +147,12 @@ export async function stopBackgroundTracking() {
 registerStopTracking(stopBackgroundTracking);
 
 TaskManager.defineTask(DRIVER_LOCATION_TASK, async ({ data, error }) => {
-  if (error || !data) return;
+  if (error || !data) {
+    if (error) {
+      activeListener?.({ latitude: 0, longitude: 0, ok: false });
+    }
+    return;
+  }
 
   const { locations } = data as { locations: Location.LocationObject[] };
   const latest = locations?.[locations.length - 1];
@@ -179,7 +184,10 @@ TaskManager.defineTask(DRIVER_LOCATION_TASK, async ({ data, error }) => {
       ok: true,
     });
   } catch (err) {
-    if (err instanceof ApiError && err.status === 401) {
+    if (
+      err instanceof ApiError &&
+      (err.status === 401 || err.status === 403 || err.status === 409)
+    ) {
       await stopBackgroundTracking();
     } else if (err instanceof ApiError && err.status === 0) {
       await enqueuePing(ping);

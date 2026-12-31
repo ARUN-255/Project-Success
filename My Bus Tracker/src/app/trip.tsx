@@ -167,18 +167,17 @@ export default function TripRunningScreen() {
 
     setAutoEndSeconds(300);
     const countdown = setInterval(() => {
-      setAutoEndSeconds((prev) => {
-        if (prev <= 1) {
-          clearInterval(countdown);
-          handleFinishDestination();
-          return 0;
-        }
-        return prev - 1;
-      });
+      setAutoEndSeconds((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1000);
 
     return () => clearInterval(countdown);
-  }, [reachedFinal, destScale, handleFinishDestination]);
+  }, [reachedFinal, destScale]);
+
+  useEffect(() => {
+    if (reachedFinal && autoEndSeconds === 0) {
+      void handleFinishDestination();
+    }
+  }, [reachedFinal, autoEndSeconds, handleFinishDestination]);
 
   useEffect(() => {
     saveActiveTripMeta({
