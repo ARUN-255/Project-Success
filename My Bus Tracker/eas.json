@@ -1,0 +1,38 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "local"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      }
+    },
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://api.16.4.153.101.sslip.io",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "320497086680-1gdls2r7jdiqvdemcgkfpjghkk3q0i9v.apps.googleusercontent.com"
+      }
+    },
+    "production": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://api.16.4.153.101.sslip.io",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "320497086680-1gdls2r7jdiqvdemcgkfpjghkk3q0i9v.apps.googleusercontent.com"
+      }
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}
