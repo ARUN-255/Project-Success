@@ -59,6 +59,13 @@ export default function PermissionsScreen() {
       } else {
         setNotificationsDone(true);
       }
+
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/v1/colleges`, { method: "GET" });
+        setDataDone(res.ok);
+      } catch {
+        setDataDone(false);
+      }
     } catch {
       // ignore check error
     }
@@ -87,6 +94,22 @@ export default function PermissionsScreen() {
       if (fg.status === "granted" && gpsOn) {
         setLocationDone(true);
       } else if (fg.status === "granted" && !gpsOn) {
+        if (Platform.OS === "android") {
+          try {
+            await Location.enableNetworkProviderAsync();
+            const nowOn = await Location.hasServicesEnabledAsync();
+            setLocationDone(nowOn);
+            return;
+          } catch {
+            try {
+              await Linking.sendIntent("android.settings.LOCATION_SOURCE_SETTINGS");
+              return;
+            } catch {
+              await Linking.openSettings();
+              return;
+            }
+          }
+        }
         Alert.alert(t("permTurnOnLocation"), t("enableGpsAlert"));
       } else if (!fg.canAskAgain) {
         await Linking.openSettings();

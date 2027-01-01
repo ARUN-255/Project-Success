@@ -6,31 +6,18 @@ import {
   ActivityIndicator,
   Image,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { stopBackgroundTracking } from "@/api/locationTask";
 import { endTrip } from "@/api/trips";
-import { DriverCard } from "@/components/DriverCard";
-import { PrimaryButton } from "@/components/PrimaryButton";
 import { SunriseBackground } from "@/components/SunriseBackground";
-import { useLanguage } from "@/i18n";
-import {
-  buttonMetrics,
-  colors,
-  fonts,
-  radius,
-  shadows,
-  spacing,
-  typography,
-} from "@/theme";
+import { colors, fonts, radius, shadows, spacing } from "@/theme";
 
 export default function EndTripScreen() {
   const router = useRouter();
-  const { language, t } = useLanguage();
-  const bodyFont = language === "ta" ? fonts.bodyTa : fonts.bodyEn;
   const params = useLocalSearchParams<{
     tripId: string;
     name: string;
@@ -55,258 +42,304 @@ export default function EndTripScreen() {
     }
   };
 
-  return (
-    <SunriseBackground>
-      <StatusBar style="light" />
-      <View style={styles.header}>
-        <View style={styles.logoWrap}>
-          <Image
-            source={require("../../assets/images/logo.png")}
-            style={styles.logo}
-            resizeMode="contain"
-          />
-        </View>
-        <Text
-          style={styles.headerTitle}
-          numberOfLines={2}
-          adjustsFontSizeToFit
-        >
-          {ended ? t("tripEndedTitle") : t("endTripConfirmTitle")}
-        </Text>
-      </View>
+  if (ended) {
+    return (
+      <SunriseBackground>
+        <StatusBar style="dark" />
+        <SafeAreaView edges={["top"]} style={styles.summaryHeader}>
+          <View style={styles.logoWrap}>
+            <Image
+              source={require("../../assets/images/logo.png")}
+              style={styles.logo}
+              resizeMode="contain"
+            />
+          </View>
+          <Text style={styles.summaryHeaderTitle}>Trip summary</Text>
+        </SafeAreaView>
 
-      <View style={styles.sheet}>
-        {ended ? (
-          <View style={styles.successContainer}>
-            <View style={styles.successCircle}>
-              <Ionicons name="checkmark" size={84} color="#FFFFFF" />
+        <View style={styles.summarySheet}>
+          <View style={styles.summaryCenter}>
+            <View style={styles.checkCircle}>
+              <Ionicons name="checkmark" size={38} color="#0F172A" />
             </View>
-            <Text style={styles.successTitle}>{t("tripEndedSubtitle")}</Text>
-            <Text style={[styles.durationText, { fontFamily: bodyFont }]}>
-              {t("durationLabel")} : {params.duration ?? "00:00:00"}
+            <Text style={styles.completedTitle}>Trip completed!</Text>
+            <Text style={styles.completedSub} numberOfLines={2}>
+              Route {params.busNumber} • {params.name}
             </Text>
 
-            <View style={styles.backBtnWrap}>
-              <PrimaryButton
-                label={t("backToRoutes")}
-                onPress={() => router.replace("/routes")}
-              />
+            <View style={styles.tilesRow}>
+              <View style={styles.tile}>
+                <Ionicons name="timer-outline" size={24} color="#EA580C" />
+                <Text style={styles.tileValue}>{params.duration || "—"}</Text>
+                <Text style={styles.tileLabel}>Duration</Text>
+              </View>
+              <View style={styles.tile}>
+                <Ionicons name="bus-outline" size={24} color="#EA580C" />
+                <Text style={styles.tileValue}>{params.busNumber}</Text>
+                <Text style={styles.tileLabel}>Route</Text>
+              </View>
             </View>
           </View>
-        ) : (
-          <ScrollView
-            style={styles.scrollView}
-            contentContainerStyle={styles.sheetInner}
-            showsVerticalScrollIndicator={false}
+
+          <SafeAreaView edges={["bottom"]} style={styles.summaryFooter}>
+            <Pressable
+              onPress={() => router.replace("/routes")}
+              style={({ pressed }) => [styles.doneBtn, pressed && { opacity: 0.9 }]}
+            >
+              <Text style={styles.doneBtnText}>Done</Text>
+            </Pressable>
+          </SafeAreaView>
+        </View>
+      </SunriseBackground>
+    );
+  }
+
+  return (
+    <View style={styles.backdrop}>
+      <StatusBar style="light" />
+      <View style={styles.confirmSheet}>
+        <View style={styles.dragHandle} />
+        <View style={styles.stopBadge}>
+          <Ionicons name="stop-circle-outline" size={30} color="#E11D48" />
+        </View>
+        <Text style={styles.confirmTitle}>End this trip?</Text>
+        <Text style={styles.confirmSub}>
+          Students on Route {params.busNumber} will stop seeing live bus updates right away.
+        </Text>
+
+        <View style={styles.infoRow}>
+          <Text style={styles.infoLabel}>Duration</Text>
+          <Text style={styles.infoValue}>{params.duration || "—"}</Text>
+        </View>
+
+        <View style={styles.btnRow}>
+          <Pressable
+            onPress={() => router.back()}
+            disabled={ending}
+            style={({ pressed }) => [styles.cancelBtn, pressed && { opacity: 0.85 }]}
           >
-            <DriverCard highlighted style={styles.summaryCard}>
-              <Text style={styles.routeName}>{params.name}</Text>
-              <Text style={[styles.metaText, { fontFamily: bodyFont }]}>
-                {t("busNoLabel")} : {params.busNumber}
-              </Text>
-              <Text style={[styles.metaText, { fontFamily: bodyFont }]}>
-                {t("durationLabel")} : {params.duration ?? "00:00:00"}
-              </Text>
-            </DriverCard>
-
-            <Text style={[styles.confirmMsg, { fontFamily: bodyFont }]}>
-              {t("endTripConfirmMsg")}
-            </Text>
-
-            <View style={styles.buttonGroup}>
-              <Pressable
-                onPress={handleConfirmEnd}
-                disabled={ending}
-                accessibilityRole="button"
-                accessibilityLabel={t("confirmEndTrip")}
-                style={({ pressed }) => [
-                  styles.confirmEndButton,
-                  pressed && !ending && styles.pressed,
-                ]}
-              >
-                {ending ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <Text
-                    style={[styles.endBtnText, { fontFamily: bodyFont }]}
-                    numberOfLines={2}
-                    adjustsFontSizeToFit
-                  >
-                    {t("confirmEndTrip")}
-                  </Text>
-                )}
-              </Pressable>
-
-              <Pressable
-                onPress={() => router.back()}
-                disabled={ending}
-                accessibilityRole="button"
-                accessibilityLabel={t("keepRunning")}
-                style={({ pressed }) => [
-                  styles.keepButton,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text
-                  style={[styles.keepBtnText, { fontFamily: bodyFont }]}
-                  numberOfLines={2}
-                  adjustsFontSizeToFit
-                >
-                  {t("keepRunning")}
-                </Text>
-              </Pressable>
-            </View>
-          </ScrollView>
-        )}
+            <Text style={styles.cancelBtnText}>Cancel</Text>
+          </Pressable>
+          <Pressable
+            onPress={handleConfirmEnd}
+            disabled={ending}
+            style={({ pressed }) => [styles.endBtn, pressed && { opacity: 0.9 }]}
+          >
+            {ending ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <Text style={styles.endBtnText}>End trip</Text>
+            )}
+          </Pressable>
+        </View>
       </View>
-    </SunriseBackground>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  header: {
+  backdrop: {
+    flex: 1,
+    backgroundColor: "#3D3A6D",
+    justifyContent: "flex-end",
+  },
+  confirmSheet: {
+    backgroundColor: "#FFFFFF",
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 24,
+    paddingTop: 12,
+    paddingBottom: 28,
     alignItems: "center",
-    paddingTop: 50,
+    gap: 12,
+  },
+  dragHandle: {
+    width: 44,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "#CBD5E1",
+    marginBottom: 8,
+  },
+  stopBadge: {
+    width: 60,
+    height: 60,
+    borderRadius: 18,
+    backgroundColor: "#FFE4E6",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  confirmTitle: {
+    fontSize: 22,
+    fontWeight: "800",
+    color: "#1E1B4B",
+  },
+  confirmSub: {
+    fontSize: 14,
+    color: "#475569",
+    textAlign: "center",
+    lineHeight: 20,
+    paddingHorizontal: 8,
+  },
+  infoRow: {
+    width: "100%",
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    backgroundColor: "#FFF7F2",
+    borderRadius: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    marginTop: 4,
+  },
+  infoLabel: {
+    fontSize: 14,
+    color: "#475569",
+    fontWeight: "600",
+  },
+  infoValue: {
+    fontSize: 15,
+    color: "#1E1B4B",
+    fontWeight: "800",
+  },
+  btnRow: {
+    flexDirection: "row",
+    gap: 12,
+    width: "100%",
+    marginTop: 6,
+  },
+  cancelBtn: {
+    flex: 1,
+    height: 48,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#CBD5E1",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#FFFFFF",
+  },
+  cancelBtnText: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#1E1B4B",
+  },
+  endBtn: {
+    flex: 1,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: "#E11D48",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  endBtnText: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#FFFFFF",
+  },
+  summaryHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: spacing.pageMargin,
+    paddingTop: spacing.sm,
     paddingBottom: spacing.lg,
-    paddingHorizontal: spacing.lg,
   },
   logoWrap: {
-    width: 84,
-    height: 84,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    padding: 6,
-    justifyContent: "center",
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "#FFFFFF",
+    padding: 4,
+    overflow: "hidden",
     alignItems: "center",
-    marginBottom: spacing.sm,
+    justifyContent: "center",
     ...shadows.soft,
   },
   logo: {
     width: "100%",
     height: "100%",
-    borderRadius: radius.sm,
+    borderRadius: 18,
   },
-  headerTitle: {
-    ...typography.title,
+  summaryHeaderTitle: {
     fontFamily: fonts.headingExtraBold,
-    color: colors.onBrand,
-    textAlign: "center",
+    fontSize: 20,
+    color: "#1E1B4B",
   },
-  sheet: {
+  summarySheet: {
     flex: 1,
-    backgroundColor: colors.surface,
+    backgroundColor: "#FFFFFF",
     borderTopLeftRadius: radius.sheet,
     borderTopRightRadius: radius.sheet,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xl,
-    paddingBottom: spacing.xl,
+    paddingHorizontal: 24,
+    justifyContent: "space-between",
+  },
+  summaryCenter: {
+    flex: 1,
+    justifyContent: "center",
     alignItems: "center",
-    ...shadows.sheet,
+    gap: 12,
   },
-  scrollView: {
+  checkCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: "#10B981",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 4,
+  },
+  completedTitle: {
+    fontSize: 24,
+    fontWeight: "800",
+    color: "#1E1B4B",
+  },
+  completedSub: {
+    fontSize: 14,
+    color: "#64748B",
+    textAlign: "center",
+    marginBottom: 8,
+  },
+  tilesRow: {
+    flexDirection: "row",
+    gap: 12,
     width: "100%",
+    maxWidth: 420,
   },
-  sheetInner: {
+  tile: {
+    flex: 1,
+    backgroundColor: "#FFF7F2",
+    borderRadius: 18,
+    paddingVertical: 18,
+    paddingHorizontal: 12,
+    alignItems: "center",
+    gap: 6,
+  },
+  tileValue: {
+    fontSize: 18,
+    fontWeight: "800",
+    color: "#1E1B4B",
+  },
+  tileLabel: {
+    fontSize: 12,
+    color: "#64748B",
+    fontWeight: "600",
+  },
+  summaryFooter: {
+    paddingVertical: 16,
     width: "100%",
     maxWidth: 420,
     alignSelf: "center",
-    paddingBottom: spacing.lg,
   },
-  summaryCard: {
-    marginBottom: spacing.lg,
-    gap: 6,
-  },
-  routeName: {
-    fontFamily: fonts.headingBold,
-    fontSize: 22,
-    lineHeight: 28,
-    color: colors.textPrimary,
-    marginBottom: 4,
-  },
-  metaText: {
-    fontSize: 16,
-    lineHeight: 22,
-    color: colors.textSecondary,
-  },
-  confirmMsg: {
-    fontSize: 18,
-    lineHeight: 26,
-    color: colors.textSecondary,
-    textAlign: "center",
-    marginBottom: spacing.xl,
-  },
-  buttonGroup: {
-    gap: spacing.md,
-  },
-  confirmEndButton: {
-    width: "100%",
-    minHeight: buttonMetrics.height,
-    borderRadius: buttonMetrics.radius,
-    backgroundColor: colors.error,
-    justifyContent: "center",
+  doneBtn: {
+    height: 52,
+    borderRadius: 16,
+    backgroundColor: "#FFB020",
     alignItems: "center",
-    paddingHorizontal: 20,
-    paddingVertical: 12,
+    justifyContent: "center",
     ...shadows.soft,
   },
-  keepButton: {
-    width: "100%",
-    minHeight: buttonMetrics.height,
-    borderRadius: buttonMetrics.radius,
-    backgroundColor: colors.surfaceContainerHigh,
-    borderWidth: 1.5,
-    borderColor: colors.outlineVariant,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-  },
-  pressed: {
-    opacity: 0.9,
-    transform: [{ scale: 0.97 }],
-  },
-  endBtnText: {
-    ...typography.button,
-    color: "#FFFFFF",
-    textAlign: "center",
-  },
-  keepBtnText: {
-    ...typography.button,
-    color: colors.textPrimary,
-    textAlign: "center",
-  },
-  successContainer: {
-    width: "100%",
-    maxWidth: 420,
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  successCircle: {
-    width: 140,
-    height: 140,
-    borderRadius: 70,
-    backgroundColor: colors.success,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: spacing.lg,
-    ...shadows.soft,
-  },
-  successTitle: {
-    fontFamily: fonts.headingBold,
-    fontSize: 22,
-    lineHeight: 30,
-    color: colors.textPrimary,
-    textAlign: "center",
-    marginBottom: spacing.xs,
-  },
-  durationText: {
-    fontSize: 18,
-    lineHeight: 26,
-    color: colors.textSecondary,
-    marginBottom: spacing.xl,
-  },
-  backBtnWrap: {
-    width: "100%",
+  doneBtnText: {
+    fontSize: 17,
+    fontWeight: "800",
+    color: "#1E1B4B",
   },
 });

@@ -6,6 +6,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import {
+  Alert,
   Image,
   Linking,
   Pressable,
@@ -86,7 +87,7 @@ export default function LoginScreen() {
         return;
       }
       if (err.status === 400 || err.status === 401) {
-        setError(isPasswordFlow ? t("invalidCredentials") : t("invalidOtp"));
+        setError(isPasswordFlow ? t("invalidCredentials") : (err.message || t("googleFailed")));
         return;
       }
     }
@@ -275,7 +276,18 @@ export default function LoginScreen() {
             </DriverCard>
 
             <Text style={[styles.footerText, { fontFamily: bodyFont }]}>
-              {t("notRegisteredFooter")}
+              <Text
+                style={{ color: "#1A73E8", fontWeight: "600" }}
+                onPress={() =>
+                  Alert.alert(
+                    "Not registered?",
+                    "Ask your college transport office admin to add your driver profile with your Google email or issue a Login ID & temporary password."
+                  )
+                }
+              >
+                Not registered?
+              </Text>
+              {" Contact transport office"}
             </Text>
           </View>
         </View>

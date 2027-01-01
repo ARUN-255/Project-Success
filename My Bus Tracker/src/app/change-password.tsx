@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useState } from "react";
@@ -5,6 +6,8 @@ import {
   BackHandler,
   KeyboardAvoidingView,
   Platform,
+  Modal,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -22,6 +25,25 @@ import { colors, fonts, radius, shadows, spacing } from "@/theme";
 
 const DOB_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
+function formatDobInput(raw: string): string {
+  const digits = raw.replace(/\D/g, "").slice(0, 8);
+  if (digits.length <= 4) return digits;
+  if (digits.length <= 6) return `${digits.slice(0, 4)}-${digits.slice(4)}`;
+  return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6)}`;
+}
+
+function isValidDob(value: string): boolean {
+  if (!DOB_REGEX.test(value)) return false;
+  const [y, m, d] = value.split("-").map(Number);
+  if (m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(y, m - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return false;
+  return dt <= new Date();
+}
+
+const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+
+
 export default function ChangePasswordScreen() {
   const router = useRouter();
   const { language, t } = useLanguage();
@@ -33,6 +55,10 @@ export default function ChangePasswordScreen() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [pickYear, setPickYear] = useState(1995);
+  const [pickMonth, setPickMonth] = useState(0);
+  const [pickDay, setPickDay] = useState(1);
 
   useFocusEffect(
     useCallback(() => {
@@ -44,8 +70,8 @@ export default function ChangePasswordScreen() {
   const handleSubmit = async () => {
     setError(null);
     const cleanDob = dob.trim();
-    if (!DOB_REGEX.test(cleanDob)) {
-      setError(t("dobInvalid"));
+    if (!isValidDob(cleanDob)) {
+      setError("Invalid date of birth. Please enter a valid date (YYYY-MM-DD).");
       return;
     }
     if (!oldPassword) {
@@ -85,6 +111,13 @@ export default function ChangePasswordScreen() {
           setError(t("accountLocked"));
         } else if (err.status === 429) {
           setError(t("tooManyAttempts"));
+        } else if (err.status === 400 || err.status === 401) {
+          const msg = (err.message || "").toLowerCase();
+          if (msg.includes("dob") || msg.includes("birth")) {
+            setError("Date of birth didn't match our records.");
+          } else {
+            setError(err.message || "Current password didn't match.");
+          }
         } else if (err.message) {
           setError(err.message);
         } else {
@@ -120,26 +153,45 @@ export default function ChangePasswordScreen() {
           <View style={styles.sheet}>
             <View style={styles.sheetInner}>
               <DriverCard highlighted style={styles.card}>
-                {error ? (
-                  <View style={styles.errorBox}>
-                    <Text style={[styles.errorText, { fontFamily: bodyFont }]}>
-                      {error}
-                    </Text>
-                  </View>
-                ) : null}
-
                 <View style={styles.field}>
                   <Text style={[styles.label, { fontFamily: bodyFont }]}>
                     {t("dobLabel")}
                   </Text>
-                  <TextInput
-                    style={[styles.input, { fontFamily: bodyFont }]}
-                    value={dob}
-                    onChangeText={setDob}
-                    placeholder={t("dobPlaceholder")}
-                    placeholderTextColor={colors.textMuted}
-                    autoCapitalize="none"
-                  />
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <TextInput
+                      style={[styles.input, { fontFamily: bodyFont, flex: 1 }]}
+                      value={dob}
+                      onChangeText={(val) => setDob(formatDobInput(val))}
+                      placeholder="YYYY-MM-DD"
+                      placeholderTextColor={colors.textMuted}
+                      keyboardType="number-pad"
+                      maxLength={10}
+                    />
+                    <Pressable
+                      onPress={() => {
+                        if (isValidDob(dob)) {
+                          const [y, m, d] = dob.split("-").map(Number);
+                          setPickYear(y);
+                          setPickMonth(m - 1);
+                          setPickDay(d);
+                        }
+                        setShowDatePicker(true);
+                      }}
+                      style={{
+                        height: 52,
+                        width: 52,
+                        borderRadius: radius.md,
+                        borderWidth: 1,
+                        borderColor: colors.outlineVariant,
+                        backgroundColor: colors.surfaceVariant,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                      accessibilityLabel="Choose date of birth"
+                    >
+                      <Ionicons name="calendar-outline" size={22} color={colors.sunriseStart} />
+                    </Pressable>
+                  </View>
                 </View>
 
                 <View style={styles.field}>
@@ -184,6 +236,14 @@ export default function ChangePasswordScreen() {
                   />
                 </View>
 
+                {error ? (
+                  <View style={styles.errorBox}>
+                    <Text style={[styles.errorText, { fontFamily: bodyFont }]}>
+                      {error}
+                    </Text>
+                  </View>
+                ) : null}
+
                 <PrimaryButton
                   label={t("updatePasswordBtn")}
                   onPress={handleSubmit}
@@ -194,6 +254,69 @@ export default function ChangePasswordScreen() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+      <Modal visible={showDatePicker} transparent animationType="fade" onRequestClose={() => setShowDatePicker(false)}>
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "center", alignItems: "center", padding: 20 }}>
+          <View style={{ width: "100%", maxWidth: 360, backgroundColor: "#fff", borderRadius: 16, padding: 20, gap: 16 }}>
+            <Text style={{ fontSize: 18, fontWeight: "700", color: colors.textPrimary }}>Select Date of Birth</Text>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+              <Pressable onPress={() => setPickYear((y) => Math.max(1940, y - 1))}><Ionicons name="chevron-back" size={24} color={colors.textPrimary} /></Pressable>
+              <Text style={{ fontSize: 16, fontWeight: "600" }}>{pickYear}</Text>
+              <Pressable onPress={() => setPickYear((y) => Math.min(new Date().getFullYear(), y + 1))}><Ionicons name="chevron-forward" size={24} color={colors.textPrimary} /></Pressable>
+            </View>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, justifyContent: "center" }}>
+              {MONTHS.map((mName, idx) => (
+                <Pressable
+                  key={mName}
+                  onPress={() => setPickMonth(idx)}
+                  style={{
+                    paddingVertical: 6,
+                    paddingHorizontal: 10,
+                    borderRadius: 8,
+                    backgroundColor: pickMonth === idx ? colors.sunriseStart : "#F3F4F6",
+                  }}
+                >
+                  <Text style={{ color: pickMonth === idx ? "#fff" : colors.textPrimary, fontWeight: "600", fontSize: 13 }}>{mName}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, justifyContent: "center" }}>
+              {Array.from({ length: new Date(pickYear, pickMonth + 1, 0).getDate() }, (_, i) => i + 1).map((d) => (
+                <Pressable
+                  key={d}
+                  onPress={() => setPickDay(d)}
+                  style={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: 8,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: pickDay === d ? colors.sunriseStart : "#F3F4F6",
+                  }}
+                >
+                  <Text style={{ color: pickDay === d ? "#fff" : colors.textPrimary, fontWeight: "600", fontSize: 13 }}>{d}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 12 }}>
+              <Pressable onPress={() => setShowDatePicker(false)} style={{ padding: 10 }}>
+                <Text style={{ color: colors.textMuted, fontWeight: "600" }}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  const mm = String(pickMonth + 1).padStart(2, "0");
+                  const dd = String(pickDay).padStart(2, "0");
+                  const val = `${pickYear}-${mm}-${dd}`;
+                  setDob(val);
+                  setShowDatePicker(false);
+                }}
+                style={{ paddingVertical: 10, paddingHorizontal: 16, backgroundColor: colors.sunriseStart, borderRadius: 8 }}
+              >
+                <Text style={{ color: "#fff", fontWeight: "700" }}>Done</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SunriseBackground>
   );
 }

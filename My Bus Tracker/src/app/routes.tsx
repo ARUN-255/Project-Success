@@ -40,7 +40,7 @@ import { playTap } from "@/utils/feedback";
 
 export default function RoutesScreen() {
   const router = useRouter();
-  const { language, clearLanguage, t } = useLanguage();
+  const { language, setLanguage, t } = useLanguage();
   const bodyFont = language === "ta" ? fonts.bodyTa : fonts.bodyEn;
 
   const [routes, setRoutes] = useState<RouteWithBus[]>([]);
@@ -51,6 +51,7 @@ export default function RoutesScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const [deleteSecret, setDeleteSecret] = useState("");
   const [deleting, setDeleting] = useState(false);
 
@@ -131,8 +132,7 @@ export default function RoutesScreen() {
 
   const handleChangeLanguage = async () => {
     playTap();
-    await clearLanguage();
-    router.replace("/language");
+    await setLanguage(language === "ta" ? "en" : "ta");
   };
 
   const handleConfirmDeleteAccount = async () => {
@@ -201,65 +201,73 @@ export default function RoutesScreen() {
       <SafeAreaView edges={["top"]} style={styles.header}>
         <View style={styles.headerTopRow}>
           <View style={styles.busIconBox}>
-            <MaterialCommunityIcons
-              name="bus"
-              size={30}
-              color={colors.sunriseStart}
+            <Image
+              source={require("../../assets/images/logo.png")}
+              style={{ width: "100%", height: "100%", borderRadius: radius.md }}
+              resizeMode="contain"
             />
           </View>
 
           <View style={styles.topActions}>
             <Pressable
-              onPress={handleChangeLanguage}
+              onPress={() => {
+                playTap();
+                Alert.alert(
+                  "About the Developer",
+                  "Coming soon — developer details will be added here."
+                );
+              }}
               accessibilityRole="button"
-              style={styles.iconBtn}
+              accessibilityLabel="About the developer"
+              style={{
+                height: 44,
+                paddingHorizontal: 14,
+                borderRadius: radius.full,
+                backgroundColor: colors.surface,
+                justifyContent: "center",
+                alignItems: "center",
+                ...shadows.soft,
+              }}
             >
-              <Ionicons name="language" size={22} color={colors.textPrimary} />
+              <Text style={{ fontFamily: bodyFont, fontSize: 13, fontWeight: "700", color: colors.textPrimary }}>
+                About the Developer
+              </Text>
             </Pressable>
             <Pressable
               onPress={() => {
                 playTap();
-                router.push("/report-bug");
+                setShowSettings(true);
               }}
               accessibilityRole="button"
+              accessibilityLabel="Settings"
               style={styles.iconBtn}
             >
-              <Ionicons name="bug-outline" size={22} color={colors.textPrimary} />
-            </Pressable>
-            <Pressable
-              onPress={() => {
-                playTap();
-                setDeleteSecret("");
-                setShowDeleteModal(true);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={t("deleteAccountBtn")}
-              style={styles.iconBtn}
-            >
-              <Ionicons name="trash-outline" size={20} color={colors.textPrimary} />
-            </Pressable>
-            <Pressable
-              onPress={handleLogout}
-              accessibilityRole="button"
-              style={styles.iconBtn}
-            >
-              <Ionicons
-                name="log-out-outline"
-                size={22}
-                color={colors.textPrimary}
-              />
+              <Ionicons name="settings-outline" size={22} color={colors.textPrimary} />
             </Pressable>
           </View>
         </View>
 
-        <Text
-          numberOfLines={2}
-          adjustsFontSizeToFit
-          minimumFontScale={0.8}
-          style={styles.headerTitle}
-        >
-          {t("chooseYourRoute")}
-        </Text>
+        <View style={{ gap: 2 }}>
+          <Text
+            numberOfLines={1}
+            style={styles.headerTitle}
+          >
+            {(() => {
+              const hr = new Date().getHours();
+              return hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening";
+            })()}
+          </Text>
+          <Text
+            style={{
+              fontFamily: bodyFont,
+              fontSize: 15,
+              color: colors.onBrand,
+              opacity: 0.9,
+            }}
+          >
+            {new Date().toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })} • {t("chooseYourRoute")}
+          </Text>
+        </View>
       </SafeAreaView>
 
       <View style={styles.sheet}>
@@ -362,6 +370,7 @@ export default function RoutesScreen() {
                           ]}
                         >
                           <Text
+                            numberOfLines={1}
                             style={[
                               styles.busBadgeText,
                               isRemembered && styles.busBadgeTextHighlighted,
@@ -423,7 +432,7 @@ export default function RoutesScreen() {
         </View>
       </View>
 
-      <Modal visible={showDeleteModal} transparent animationType="fade" statusBarTranslucent>
+      <Modal visible={showDeleteModal} transparent statusBarTranslucent navigationBarTranslucent animationType="fade">
         <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "center", padding: 20 }}>
           <View style={{ backgroundColor: colors.surface, borderRadius: 20, padding: 20, gap: 12 }}>
             <Text style={{ fontFamily: fonts.headingBold, fontSize: 20, color: colors.textPrimary }}>
@@ -472,6 +481,62 @@ export default function RoutesScreen() {
           </View>
         </View>
       </Modal>
+      {showSettings ? (
+        <Pressable
+          style={[StyleSheet.absoluteFill, { zIndex: 100, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "center", alignItems: "center", padding: 20 }]}
+          onPress={() => setShowSettings(false)}
+        >
+          <Pressable
+            onPress={(e) => e.stopPropagation()}
+            style={{ width: "100%", maxWidth: 340, backgroundColor: "#FFFFFF", borderRadius: 20, padding: 20, gap: 10 }}
+          >
+            <Text style={{ fontFamily: fonts.headingBold, fontSize: 20, color: colors.textPrimary, marginBottom: 4 }}>
+              Settings
+            </Text>
+            <Pressable
+              onPress={() => {
+                setShowSettings(false);
+                handleChangeLanguage();
+              }}
+              style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.surfaceContainer }}
+            >
+              <Ionicons name="language" size={20} color={colors.textPrimary} />
+              <Text style={{ fontFamily: bodyFont, fontSize: 16, fontWeight: "600", color: colors.textPrimary }}>{language === "ta" ? "Switch to English" : "தமிழில் மாற்று (Tamil)"}</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                setShowSettings(false);
+                router.push("/report-bug");
+              }}
+              style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.surfaceContainer }}
+            >
+              <Ionicons name="bug-outline" size={20} color={colors.textPrimary} />
+              <Text style={{ fontFamily: bodyFont, fontSize: 16, fontWeight: "600", color: colors.textPrimary }}>Report a bug</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                setShowSettings(false);
+                handleLogout();
+              }}
+              style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.surfaceContainer }}
+            >
+              <Ionicons name="log-out-outline" size={20} color={colors.textPrimary} />
+              <Text style={{ fontFamily: bodyFont, fontSize: 16, fontWeight: "600", color: colors.textPrimary }}>Log out</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                setShowSettings(false);
+                setDeleteSecret("");
+                setShowDeleteModal(true);
+              }}
+              style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 12, backgroundColor: "#FEE2E2", marginTop: 4 }}
+            >
+              <Ionicons name="trash-outline" size={20} color="#DC2626" />
+              <Text style={{ fontFamily: bodyFont, fontSize: 16, fontWeight: "600", color: "#DC2626" }}>{t("deleteAccountBtn")}</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      ) : null}
     </SunriseBackground>
   );
 }
@@ -493,6 +558,8 @@ const styles = StyleSheet.create({
     height: 56,
     borderRadius: radius.lg,
     backgroundColor: colors.surface,
+    padding: 4,
+    overflow: "hidden",
     justifyContent: "center",
     alignItems: "center",
     ...shadows.sunrise,
@@ -528,7 +595,7 @@ const styles = StyleSheet.create({
   },
   sheetInner: {
     width: "100%",
-    maxWidth: 440,
+    maxWidth: 460,
     flex: 1,
   },
   resumeBanner: {
@@ -562,6 +629,7 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.98 }],
   },
   searchBox: {
+    marginBottom: spacing.md,
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: colors.surfaceContainer,
@@ -570,7 +638,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
     minHeight: 56,
-    marginBottom: spacing.md,
     gap: spacing.sm,
   },
   searchInput: {
@@ -579,6 +646,8 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
   },
   listContent: {
+    paddingTop: 6,
+    paddingHorizontal: 6,
     paddingBottom: spacing.xxl,
     gap: spacing.md,
   },
@@ -592,10 +661,12 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   busBadge: {
-    paddingHorizontal: 14,
-    paddingVertical: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
     borderRadius: radius.md,
     backgroundColor: colors.surfaceContainer,
+    maxWidth: "60%",
+    flexShrink: 1,
   },
   busBadgeHighlighted: {
     backgroundColor: colors.surfaceContainerHigh,

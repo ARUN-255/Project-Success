@@ -1,4 +1,4 @@
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
 import * as Location from "expo-location";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -6,9 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   AppState,
-  Image,
   Linking,
-  PermissionsAndroid,
   Platform,
   Pressable,
   ScrollView,
@@ -16,32 +14,28 @@ import {
   Text,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { API_BASE_URL, ApiError, getDeviceId } from "@/api/client";
 import {
-  API_BASE_URL,
-  ApiError,
-  getDeviceId,
-  getStoredDriver,
-  type StoredDriver,
-} from "@/api/client";
-import { saveLastRouteId } from "@/api/routes";
+  fetchRouteStops,
+  saveLastRouteId,
+  type RouteStop,
+} from "@/api/routes";
 import { startTrip } from "@/api/trips";
-import { DriverCard } from "@/components/DriverCard";
-import { PrimaryButton } from "@/components/PrimaryButton";
-import { StatusChip } from "@/components/StatusChip";
 import { SunriseBackground } from "@/components/SunriseBackground";
 import { useLanguage } from "@/i18n";
-import {
-  buttonMetrics,
-  colors,
-  fonts,
-  radius,
-  shadows,
-  spacing,
-  typography,
-} from "@/theme";
+import { colors, fonts, radius, shadows, spacing } from "@/theme";
 
-type ViewMode = "ready" | "verifying" | "verified";
-type CheckStatus = "pending" | "checking" | "ok" | "fail";
+function formatTime12h(raw?: string): string {
+  if (!raw) return "";
+  const [hStr, mStr] = raw.split(":");
+  const h = Number(hStr);
+  const m = Number(mStr);
+  if (Number.isNaN(h) || Number.isNaN(m)) return raw.slice(0, 5);
+  const period = h >= 12 ? "PM" : "AM";
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${String(h12).padStart(2, "0")}:${String(m).padStart(2, "0")} ${period}`;
+}
 
 export default function StartTripScreen() {
   const router = useRouter();
@@ -56,405 +50,345 @@ export default function StartTripScreen() {
     photoUrl?: string;
   }>();
 
-  const [driver, setDriver] = useState<StoredDriver | null>(null);
-  const [mode, setMode] = useState<ViewMode>("ready");
+  const routeId = Number(params.routeId);
+  const isEvening = new Date().getHours() >= 12;
+
+  const [gpsOn, setGpsOn] = useState(false);
+  const [internetOn, setInternetOn] = useState(false);
+  const [locPermOk, setLocPermOk] = useState(false);
+  const [checking, setChecking] = useState(true);
+  const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [checks, setChecks] = useState<CheckStatus[]>([
-    "pending",
-    "pending",
-    "pending",
-    "pending",
-    "pending",
-  ]);
-  const [runTrigger, setRunTrigger] = useState(0);
+  const [stops, setStops] = useState<RouteStop[]>([]);
+  const [loadingStops, setLoadingStops] = useState(true);
 
-  useEffect(() => {
-    getStoredDriver().then(setDriver);
-  }, []);
-
-  const checkSingle = useCallback(async (index: number): Promise<boolean> => {
+  const runChecks = useCallback(async () => {
+    setChecking(true);
     try {
-      if (index === 0) {
-        const fg = await Location.getForegroundPermissionsAsync();
-        const gpsOn = await Location.hasServicesEnabledAsync();
-        return fg.status === "granted" && gpsOn;
-      }
-      if (index === 1) {
-        const bg = await Location.getBackgroundPermissionsAsync();
-        return bg.status === "granted";
-      }
-      if (index === 2) {
-        if (Platform.OS === "android" && Platform.Version >= 33) {
-          return await PermissionsAndroid.check(
-            PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS
-          );
-        }
-        return true;
-      }
-      if (index === 3) {
-        return true;
-      }
-      if (index === 4) {
-        const res = await fetch(`${API_BASE_URL}/api/v1/colleges`, { method: "GET" });
-        return res.ok;
-      }
+      const fg = await Location.getForegroundPermissionsAsync();
+      const bg = await Location.getBackgroundPermissionsAsync();
+      setLocPermOk(fg.status === "granted" && bg.status === "granted");
+      const services = await Location.hasServicesEnabledAsync();
+      setGpsOn(services);
     } catch {
-      return false;
+      setLocPermOk(false);
+      setGpsOn(false);
     }
-    return false;
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/colleges`, { method: "GET" });
+      setInternetOn(res.ok);
+    } catch {
+      setInternetOn(false);
+    } finally {
+      setChecking(false);
+    }
   }, []);
 
-  const mapStartError = useCallback(
-    (err: unknown): string => {
-      if (err instanceof ApiError) {
-        if (err.status === 0) return t("noNetwork");
-        if (err.status === 403) {
-          if (err.message.toLowerCase().includes("another device")) {
-            return t("activeOnOtherDevice");
-          }
-          return t("accountDisabled");
-        }
-        if (err.status === 409) {
-          const msg = err.message.toLowerCase();
-          if (msg.includes("not scheduled")) return t("notScheduledToday");
-          if (msg.includes("outside")) return t("outsideSchedule");
-          if (msg.includes("already")) return t("tripAlreadyRunning");
-        }
-      }
-      return t("genericError");
-    },
-    [t]
-  );
-
   useEffect(() => {
-    if (mode !== "verifying") return;
-    let cancelled = false;
-
-    const runChecks = async () => {
-      const next: CheckStatus[] = [
-        "pending",
-        "pending",
-        "pending",
-        "pending",
-        "pending",
-      ];
-      setChecks([...next]);
-
-      for (let i = 0; i < 5; i++) {
-        if (cancelled) return;
-        next[i] = "checking";
-        setChecks([...next]);
-
-        await new Promise((r) => setTimeout(r, 650));
-        if (cancelled) return;
-
-        const passed = await checkSingle(i);
-        next[i] = passed ? "ok" : "fail";
-        setChecks([...next]);
-      }
-
-      if (!cancelled && next.every((s) => s === "ok")) {
-        setMode("verified");
-      }
-    };
-
-    runChecks();
-    return () => {
-      cancelled = true;
-    };
-  }, [mode, runTrigger, checkSingle]);
-
-  useEffect(() => {
-    if (mode !== "verified") return;
-    let cancelled = false;
-
-    const launchTrip = async () => {
-      try {
-        const deviceId = await getDeviceId();
-        const trip = await startTrip(Number(params.routeId), deviceId);
-        await saveLastRouteId(trip.routeId);
-        setTimeout(() => {
-          if (!cancelled) {
-            router.replace({
-              pathname: "/trip",
-              params: {
-                tripId: String(trip.id),
-                routeId: String(trip.routeId),
-                name: params.name,
-                busNumber: params.busNumber,
-                tripType: trip.tripType,
-                startedAt: trip.startedAt,
-              },
-            });
-          }
-        }, 1200);
-      } catch (err) {
-        if (!cancelled) {
-          setError(mapStartError(err));
-          setMode("ready");
-        }
-      }
-    };
-
-    launchTrip();
-    return () => {
-      cancelled = true;
-    };
-  }, [mode, params.routeId, params.name, params.busNumber, router, mapStartError]);
-
-  useEffect(() => {
-    if (mode !== "verifying") return;
+    void runChecks();
     const sub = AppState.addEventListener("change", (state) => {
-      if (state === "active" && checks.some((c) => c === "fail")) {
-        setRunTrigger((n) => n + 1);
-      }
+      if (state === "active") void runChecks();
     });
     return () => sub.remove();
-  }, [mode, checks]);
+  }, [runChecks]);
 
-  const handleFixItem = async (index: number) => {
-    try {
-      if (index === 0) {
-        await Location.requestForegroundPermissionsAsync();
-      } else if (index === 1) {
-        const bg = await Location.requestBackgroundPermissionsAsync();
-        if (bg.status !== "granted") await Linking.openSettings();
-      } else if (index === 2) {
-        if (Platform.OS === "android" && Platform.Version >= 33) {
-          const res = await PermissionsAndroid.request(
-            PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS
-          );
-          if (res !== PermissionsAndroid.RESULTS.GRANTED) {
-            await Linking.openSettings();
-          }
-        }
-      } else if (index === 3) {
-        await Linking.openSettings();
+  useEffect(() => {
+    if (!routeId || Number.isNaN(routeId)) return;
+    let cancelled = false;
+    setLoadingStops(true);
+    fetchRouteStops(routeId, isEvening)
+      .then((list) => {
+        if (!cancelled) setStops(Array.isArray(list) ? list : []);
+      })
+      .catch(() => {
+        if (!cancelled) setStops([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingStops(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [routeId, isEvening]);
+
+  const mapStartError = (err: unknown): string => {
+    if (err instanceof ApiError) {
+      if (err.status === 0) return t("noNetwork");
+      if (err.status === 409) {
+        const msg = (err.message || "").toLowerCase();
+        if (msg.includes("other device")) return t("activeOnOtherDevice");
+        if (msg.includes("already")) return t("tripAlreadyRunning");
       }
-    } catch {
-      await Linking.openSettings();
+      if (err.status === 403) return t("accountDisabled");
+      if (err.status === 400) {
+        const msg = (err.message || "").toLowerCase();
+        if (msg.includes("not scheduled")) return t("notScheduledToday");
+        if (msg.includes("outside")) return t("outsideSchedule");
+      }
+      if (err.message) return err.message;
     }
-    setRunTrigger((n) => n + 1);
+    return t("genericError");
   };
 
-  const headerTitle =
-    mode === "ready"
-      ? t("readyToStart")
-      : mode === "verifying"
-        ? t("verificationInProgress")
-        : t("verified");
+  const handleStartTrip = async () => {
+    setError(null);
+    if (!gpsOn && Platform.OS === "android") {
+      try {
+        await Location.enableNetworkProviderAsync();
+      } catch {
+        // user declined
+      }
+      await runChecks();
+      return;
+    }
+    if (!locPermOk) {
+      await Linking.openSettings();
+      return;
+    }
+    if (!internetOn) {
+      setError(t("noNetwork"));
+      return;
+    }
 
-  const checkRows = [
-    {
-      label: t("permTurnOnLocation"),
-      icon: (
-        <Ionicons name="location-outline" size={24} color={colors.sunriseStart} />
-      ),
-    },
-    {
-      label: t("permAllowAlways"),
-      icon: (
-        <MaterialCommunityIcons
-          name="lock-outline"
-          size={24}
-          color={colors.sunriseStart}
-        />
-      ),
-    },
-    {
-      label: t("permAllowNotifications"),
-      icon: (
+    setStarting(true);
+    try {
+      const deviceId = await getDeviceId();
+      const trip = await startTrip(routeId, deviceId);
+      await saveLastRouteId(routeId);
+      router.replace({
+        pathname: "/trip",
+        params: {
+          tripId: String(trip.id),
+          routeId: String(routeId),
+          name: params.name,
+          busNumber: params.busNumber,
+          tripType: trip.tripType,
+          startedAt: trip.startedAt,
+        },
+      });
+    } catch (err) {
+      setError(mapStartError(err));
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const firstStop = stops[0];
+  const secondStop = stops.length > 2 ? stops[1] : null;
+  const lastStop = stops.length > 1 ? stops[stops.length - 1] : null;
+  const hiddenCount = Math.max(0, stops.length - 3);
+  const startTimeLabel = firstStop
+    ? formatTime12h(isEvening ? firstStop.eveningTime : firstStop.morningTime)
+    : "";
+
+  const allReady = gpsOn && internetOn && locPermOk;
+
+  const CheckRow = ({
+    label,
+    ok,
+    okText,
+    failText,
+    onPress,
+  }: {
+    label: string;
+    ok: boolean;
+    okText: string;
+    failText: string;
+    onPress?: () => void;
+  }) => (
+    <Pressable onPress={onPress} disabled={ok || !onPress} style={styles.checkRow}>
+      <Text style={[styles.checkLabel, { fontFamily: bodyFont }]}>{label}</Text>
+      <View style={[styles.pill, ok ? styles.pillOk : styles.pillWarn]}>
         <Ionicons
-          name="notifications-outline"
-          size={24}
-          color={colors.sunriseStart}
+          name={ok ? "checkmark-circle-outline" : "alert-circle-outline"}
+          size={15}
+          color={ok ? "#15803D" : "#B45309"}
         />
-      ),
-    },
-    {
-      label: t("permDontRestrict"),
-      icon: (
-        <MaterialCommunityIcons
-          name="battery-outline"
-          size={24}
-          color={colors.sunriseStart}
-        />
-      ),
-    },
-    {
-      label: t("permKeepDataOn"),
-      icon: (
-        <MaterialCommunityIcons
-          name="cellphone-wireless"
-          size={24}
-          color={colors.sunriseStart}
-        />
-      ),
-    },
-  ];
+        <Text style={[styles.pillText, { color: ok ? "#15803D" : "#B45309" }]}>
+          {checking ? "..." : ok ? okText : failText}
+        </Text>
+      </View>
+    </Pressable>
+  );
 
   return (
     <SunriseBackground>
       <StatusBar style="light" />
-      <View style={styles.header}>
-        <View style={styles.logoWrap}>
-          <Image
-            source={require("../../assets/images/logo.png")}
-            style={styles.logo}
-            resizeMode="contain"
-          />
+      <SafeAreaView edges={["top"]} style={styles.header}>
+        <View style={styles.headerRow}>
+          <Pressable
+            onPress={() => router.back()}
+            style={styles.backBtn}
+            accessibilityLabel="Back"
+          >
+            <Ionicons name="arrow-back" size={22} color="#1F1F3D" />
+          </Pressable>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.headerMeta} numberOfLines={1}>
+              Route {params.busNumber}
+              {startTimeLabel ? ` • ${startTimeLabel}` : ""}
+            </Text>
+            <Text style={styles.headerTitle} numberOfLines={1}>
+              {params.name}
+            </Text>
+          </View>
         </View>
-        <Text
-          style={styles.headerTitle}
-          numberOfLines={2}
-          adjustsFontSizeToFit
-        >
-          {headerTitle}
-        </Text>
-      </View>
+      </SafeAreaView>
 
       <View style={styles.sheet}>
-        {mode === "ready" ? (
-          <ScrollView
-            style={styles.scrollView}
-            contentContainerStyle={styles.sheetInner}
-            showsVerticalScrollIndicator={false}
-          >
-            {error ? (
-              <View style={styles.errorBox}>
-                <Text style={[styles.errorText, { fontFamily: bodyFont }]}>
-                  {error}
-                </Text>
-              </View>
-            ) : null}
+        <ScrollView
+          contentContainerStyle={styles.sheetContent}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.checkCard}>
+            <Text style={[styles.cardHeading, { fontFamily: bodyFont }]}>
+              Ready to drive check
+            </Text>
+            <CheckRow
+              label="GPS on"
+              ok={gpsOn}
+              okText="On"
+              failText="Turn on"
+              onPress={handleStartTrip}
+            />
+            <CheckRow
+              label="Internet on"
+              ok={internetOn}
+              okText="Connected"
+              failText="Offline"
+              onPress={runChecks}
+            />
+            <CheckRow
+              label="Location permission allowed"
+              ok={locPermOk}
+              okText="Allowed"
+              failText="Allow"
+              onPress={() => Linking.openSettings()}
+            />
+          </View>
 
-            <DriverCard highlighted style={styles.selectedCard}>
-              <View style={styles.selectedBadge}>
-                <StatusChip label={t("selected")} variant="ready" />
-              </View>
-
-              <View style={styles.cardRow}>
-                {params.photoUrl ? (
-                  <Image
-                    source={{ uri: params.photoUrl }}
-                    style={styles.busPhoto}
-                    resizeMode="cover"
-                  />
-                ) : null}
-
-                <View style={styles.routeInfo}>
-                  <Text style={styles.routeName}>{params.name}</Text>
-                  <Text style={[styles.metaText, { fontFamily: bodyFont }]}>
-                    {t("busNoLabel")} : {params.busNumber}
-                  </Text>
-                  <Text style={[styles.metaText, { fontFamily: bodyFont }]}>
-                    {t("busTypeLabel")} : {params.busType}
-                  </Text>
-                  <Text style={[styles.metaText, { fontFamily: bodyFont }]}>
-                    {t("regNoLabel")} : {params.registrationNumber}
-                  </Text>
-                  <Text style={[styles.metaText, { fontFamily: bodyFont }]}>
-                    {t("driverLabel")} : {driver?.name ?? "-"}
-                  </Text>
-                </View>
-              </View>
-            </DriverCard>
-
-            <View style={styles.buttonGroup}>
-              <PrimaryButton
-                label={t("startSharingLocation")}
-                onPress={() => {
-                  setError(null);
-                  setMode("verifying");
-                }}
-              />
-
-              <Pressable
-                onPress={() => router.back()}
-                accessibilityRole="button"
-                accessibilityLabel={t("changeRoute")}
-                style={({ pressed }) => [
-                  styles.changeButton,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text
-                  style={[styles.changeBtnText, { fontFamily: bodyFont }]}
-                  numberOfLines={2}
-                  adjustsFontSizeToFit
-                >
-                  {t("changeRoute")}
-                </Text>
-              </Pressable>
+          <View style={styles.stopsSection}>
+            <View style={styles.stopsHeader}>
+              <Text style={[styles.cardHeading, { fontFamily: bodyFont }]}>
+                Route stops
+              </Text>
+              <Text style={[styles.stopsCount, { fontFamily: bodyFont }]}>
+                {stops.length} {stops.length === 1 ? "stop" : "stops"}
+              </Text>
             </View>
-          </ScrollView>
-        ) : mode === "verifying" ? (
-          <ScrollView
-            style={styles.scrollView}
-            contentContainerStyle={styles.sheetInner}
-            showsVerticalScrollIndicator={false}
-          >
-            <DriverCard style={styles.verifyCard}>
-              {checkRows.map((row, idx) => {
-                const status = checks[idx];
-                return (
-                  <View
-                    key={idx}
-                    style={[
-                      styles.verifyRow,
-                      idx < checkRows.length - 1 && styles.rowBorder,
-                    ]}
-                  >
-                    <View style={styles.rowLeft}>
-                      <View style={styles.iconCircle}>{row.icon}</View>
-                      <Text style={[styles.rowLabel, { fontFamily: bodyFont }]}>
-                        {row.label}
+
+            {loadingStops ? (
+              <ActivityIndicator
+                size="small"
+                color={colors.sunriseStart}
+                style={{ marginVertical: 20 }}
+              />
+            ) : stops.length === 0 ? (
+              <Text style={[styles.emptyStops, { fontFamily: bodyFont }]}>
+                No stops configured for this trip.
+              </Text>
+            ) : (
+              <View style={styles.timeline}>
+                {firstStop ? (
+                  <View style={styles.stopRow}>
+                    <View style={styles.dotCol}>
+                      <View style={[styles.dot, styles.dotStart]} />
+                      {secondStop || lastStop ? <View style={styles.line} /> : null}
+                    </View>
+                    <View style={styles.stopTextCol}>
+                      <Text style={styles.stopName}>{firstStop.stopName}</Text>
+                      <Text style={styles.stopMeta}>
+                        {formatTime12h(
+                          isEvening ? firstStop.eveningTime : firstStop.morningTime
+                        )}{" "}
+                        • Start
                       </Text>
                     </View>
-
-                    {status === "ok" ? (
-                      <Ionicons
-                        name="checkmark-circle"
-                        size={32}
-                        color={colors.success}
-                      />
-                    ) : status === "fail" ? (
-                      <Pressable
-                        onPress={() => handleFixItem(idx)}
-                        accessibilityRole="button"
-                        accessibilityLabel={t("allow")}
-                        style={({ pressed }) => [
-                          styles.allowPill,
-                          pressed && styles.pressed,
-                        ]}
-                      >
-                        <Text
-                          style={[styles.allowPillText, { fontFamily: bodyFont }]}
-                        >
-                          {t("allow")}
-                        </Text>
-                      </Pressable>
-                    ) : status === "checking" ? (
-                      <ActivityIndicator
-                        size="small"
-                        color={colors.sunriseStart}
-                      />
-                    ) : (
-                      <View style={styles.pendingCircle} />
-                    )}
                   </View>
-                );
-              })}
-            </DriverCard>
-          </ScrollView>
-        ) : (
-          <View style={styles.successContainer}>
-            <View style={styles.successCircle}>
-              <Ionicons name="checkmark" size={84} color="#FFFFFF" />
-            </View>
-            <Text style={styles.successText}>{t("verifiedLoading")}</Text>
+                ) : null}
+
+                {secondStop ? (
+                  <View style={styles.stopRow}>
+                    <View style={styles.dotCol}>
+                      <View style={[styles.dot, styles.dotMid]} />
+                      <View style={styles.line} />
+                    </View>
+                    <View style={styles.stopTextCol}>
+                      <Text style={styles.stopName}>{secondStop.stopName}</Text>
+                      <Text style={styles.stopMeta}>
+                        {formatTime12h(
+                          isEvening ? secondStop.eveningTime : secondStop.morningTime
+                        )}
+                      </Text>
+                    </View>
+                  </View>
+                ) : null}
+
+                {hiddenCount > 0 ? (
+                  <View style={styles.stopRow}>
+                    <View style={styles.dotCol}>
+                      <View style={[styles.dot, styles.dotMid]} />
+                      <View style={styles.line} />
+                    </View>
+                    <View style={styles.stopTextCol}>
+                      <Text style={[styles.stopMeta, { fontWeight: "600" }]}>
+                        + {hiddenCount} more {hiddenCount === 1 ? "stop" : "stops"}
+                      </Text>
+                    </View>
+                  </View>
+                ) : null}
+
+                {lastStop ? (
+                  <View style={styles.stopRow}>
+                    <View style={styles.dotCol}>
+                      <View style={[styles.dot, styles.dotEnd]} />
+                    </View>
+                    <View style={styles.stopTextCol}>
+                      <Text style={styles.stopName}>{lastStop.stopName}</Text>
+                      <Text style={styles.stopMeta}>
+                        {formatTime12h(
+                          isEvening ? lastStop.eveningTime : lastStop.morningTime
+                        )}{" "}
+                        • Final stop
+                      </Text>
+                    </View>
+                  </View>
+                ) : null}
+              </View>
+            )}
           </View>
-        )}
+
+          {error ? (
+            <View style={styles.errorBox}>
+              <Text style={[styles.errorText, { fontFamily: bodyFont }]}>
+                {error}
+              </Text>
+            </View>
+          ) : null}
+        </ScrollView>
+
+        <SafeAreaView edges={["bottom"]} style={styles.footer}>
+          <Pressable
+            onPress={handleStartTrip}
+            disabled={starting}
+            style={({ pressed }) => [
+              styles.startBtn,
+              !allReady && styles.startBtnMuted,
+              pressed && { opacity: 0.9 },
+            ]}
+          >
+            {starting ? (
+              <ActivityIndicator color="#1F1F3D" />
+            ) : (
+              <>
+                <Ionicons name="play-outline" size={20} color="#1F1F3D" />
+                <Text style={styles.startBtnText}>
+                  {allReady ? "Start trip" : "Fix checks to start"}
+                </Text>
+              </>
+            )}
+          </Pressable>
+        </SafeAreaView>
       </View>
     </SunriseBackground>
   );
@@ -462,204 +396,190 @@ export default function StartTripScreen() {
 
 const styles = StyleSheet.create({
   header: {
-    alignItems: "center",
-    paddingTop: 50,
+    paddingHorizontal: spacing.pageMargin,
+    paddingTop: spacing.sm,
     paddingBottom: spacing.lg,
-    paddingHorizontal: spacing.lg,
   },
-  logoWrap: {
-    width: 84,
-    height: 84,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    padding: 6,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: spacing.sm,
-    ...shadows.soft,
-  },
-  logo: {
-    width: "100%",
-    height: "100%",
-    borderRadius: radius.sm,
-  },
-  headerTitle: {
-    ...typography.title,
-    fontFamily: fonts.headingExtraBold,
-    color: colors.onBrand,
-    textAlign: "center",
-  },
-  sheet: {
-    flex: 1,
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.sheet,
-    borderTopRightRadius: radius.sheet,
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.xl,
-    alignItems: "center",
-    ...shadows.sheet,
-  },
-  scrollView: {
-    width: "100%",
-  },
-  sheetInner: {
-    width: "100%",
-    maxWidth: 420,
-    alignSelf: "center",
-    paddingBottom: spacing.xl,
-  },
-  errorBox: {
-    backgroundColor: colors.errorContainer,
-    borderWidth: 1,
-    borderColor: colors.error,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    marginBottom: spacing.md,
-  },
-  errorText: {
-    color: colors.onErrorContainer,
-    fontSize: 16,
-    lineHeight: 22,
-    textAlign: "center",
-  },
-  selectedCard: {
-    marginBottom: spacing.xl,
-  },
-  selectedBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: spacing.sm,
-  },
-  cardRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-  },
-  busPhoto: {
-    width: 100,
-    height: 76,
-    borderRadius: radius.sm,
-    backgroundColor: colors.surfaceContainer,
-  },
-  routeInfo: {
-    flex: 1,
-    gap: 3,
-  },
-  routeName: {
-    fontFamily: fonts.headingBold,
-    fontSize: 20,
-    lineHeight: 26,
-    color: colors.textPrimary,
-    marginBottom: 2,
-  },
-  metaText: {
-    fontSize: 15,
-    lineHeight: 21,
-    color: colors.textSecondary,
-  },
-  buttonGroup: {
-    gap: spacing.md,
-  },
-  changeButton: {
-    width: "100%",
-    minHeight: buttonMetrics.height,
-    borderRadius: buttonMetrics.radius,
-    backgroundColor: colors.surfaceContainerHigh,
-    borderWidth: 1.5,
-    borderColor: colors.outlineVariant,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-  },
-  pressed: {
-    opacity: 0.9,
-    transform: [{ scale: 0.97 }],
-  },
-  changeBtnText: {
-    ...typography.button,
-    color: colors.textPrimary,
-    textAlign: "center",
-  },
-  verifyCard: {
-    paddingVertical: spacing.xs,
-  },
-  verifyRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    minHeight: 60,
-    paddingVertical: 12,
-    gap: 10,
-  },
-  rowBorder: {
-    borderBottomWidth: 1,
-    borderBottomColor: colors.outlineVariant,
-  },
-  rowLeft: {
-    flex: 1,
+  headerRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
   },
-  iconCircle: {
+  backBtn: {
     width: 44,
     height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.surfaceVariant,
-    borderWidth: 1,
-    borderColor: colors.outlineVariant,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  rowLabel: {
-    flex: 1,
-    flexShrink: 1,
-    fontSize: 16,
-    lineHeight: 22,
-    color: colors.textPrimary,
-  },
-  pendingCircle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    borderWidth: 2,
-    borderColor: colors.outlineVariant,
-  },
-  allowPill: {
-    backgroundColor: colors.sunriseStart,
-    minHeight: 44,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
     borderRadius: radius.full,
-    justifyContent: "center",
+    backgroundColor: "#FFFFFF",
     alignItems: "center",
-  },
-  allowPillText: {
-    fontSize: 15,
-    color: colors.onBrand,
-  },
-  successContainer: {
-    flex: 1,
     justifyContent: "center",
-    alignItems: "center",
-    paddingBottom: 60,
-  },
-  successCircle: {
-    width: 140,
-    height: 140,
-    borderRadius: 70,
-    backgroundColor: colors.success,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: spacing.lg,
     ...shadows.soft,
   },
-  successText: {
-    fontFamily: fonts.headingBold,
+  headerMeta: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#1F1F3D",
+    opacity: 0.85,
+  },
+  headerTitle: {
+    fontFamily: fonts.headingExtraBold,
     fontSize: 22,
-    lineHeight: 30,
-    color: colors.textPrimary,
+    color: "#1F1F3D",
+  },
+  sheet: {
+    flex: 1,
+    backgroundColor: "#FFFFFF",
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+    overflow: "hidden",
+  },
+  sheetContent: {
+    padding: 20,
+    gap: 20,
+    maxWidth: 480,
+    width: "100%",
+    alignSelf: "center",
+  },
+  checkCard: {
+    backgroundColor: "#FFF7F2",
+    borderRadius: 18,
+    padding: 16,
+    gap: 12,
+  },
+  cardHeading: {
+    fontSize: 17,
+    fontWeight: "700",
+    color: "#1F1F3D",
+  },
+  checkRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  checkLabel: {
+    fontSize: 15,
+    color: "#374151",
+    flex: 1,
+  },
+  pill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  pillOk: {
+    backgroundColor: "#DCFCE7",
+  },
+  pillWarn: {
+    backgroundColor: "#FEF3C7",
+  },
+  pillText: {
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  stopsSection: {
+    gap: 12,
+  },
+  stopsHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  stopsCount: {
+    fontSize: 14,
+    color: "#6B7280",
+    fontWeight: "600",
+  },
+  emptyStops: {
+    fontSize: 14,
+    color: "#6B7280",
+  },
+  timeline: {
+    gap: 2,
+  },
+  stopRow: {
+    flexDirection: "row",
+    gap: 12,
+    minHeight: 52,
+  },
+  dotCol: {
+    width: 18,
+    alignItems: "center",
+    paddingTop: 5,
+  },
+  dot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+  },
+  dotStart: {
+    backgroundColor: "#FF6B1A",
+  },
+  dotMid: {
+    borderWidth: 2,
+    borderColor: "#FF6B1A",
+    backgroundColor: "#FFFFFF",
+  },
+  dotEnd: {
+    backgroundColor: "#1F1F3D",
+  },
+  line: {
+    flex: 1,
+    width: 2,
+    backgroundColor: "#E5E7EB",
+    marginVertical: 3,
+  },
+  stopTextCol: {
+    flex: 1,
+    paddingBottom: 12,
+  },
+  stopName: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#1F1F3D",
+  },
+  stopMeta: {
+    fontSize: 13,
+    color: "#6B7280",
+    marginTop: 2,
+  },
+  errorBox: {
+    backgroundColor: "#FEE2E2",
+    borderRadius: 12,
+    padding: 12,
+  },
+  errorText: {
+    color: "#DC2626",
+    fontSize: 14,
+    fontWeight: "600",
     textAlign: "center",
+  },
+  footer: {
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    backgroundColor: "#FFFFFF",
+    maxWidth: 480,
+    width: "100%",
+    alignSelf: "center",
+  },
+  startBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: "#FFB020",
+    borderRadius: 16,
+    height: 54,
+    ...shadows.soft,
+  },
+  startBtnMuted: {
+    opacity: 0.75,
+  },
+  startBtnText: {
+    fontSize: 17,
+    fontWeight: "800",
+    color: "#1F1F3D",
   },
 });

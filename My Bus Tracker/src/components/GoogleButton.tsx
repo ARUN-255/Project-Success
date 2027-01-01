@@ -1,7 +1,6 @@
-import { AntDesign } from "@expo/vector-icons";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { useLanguage } from "@/i18n";
-import { buttonMetrics, colors, fonts, shadows, spacing } from "@/theme";
+import { fonts } from "@/theme";
 import { playTap } from "@/utils/feedback";
 
 type GoogleButtonProps = {
@@ -37,10 +36,14 @@ export function GoogleButton({
       ]}
     >
       {loading ? (
-        <ActivityIndicator size="small" color={colors.textPrimary} />
+        <ActivityIndicator size="small" color="#1F1F1F" />
       ) : (
         <View style={styles.content}>
-          <AntDesign name="google" size={24} color="#DB4437" />
+          <Image
+            source={require("../../assets/images/g-logo.png")}
+            style={styles.logo}
+            resizeMode="contain"
+          />
           <Text style={[styles.label, { fontFamily: bodyFont }]}>{label}</Text>
         </View>
       )}
@@ -51,19 +54,17 @@ export function GoogleButton({
 const styles = StyleSheet.create({
   button: {
     width: "100%",
-    minHeight: buttonMetrics.googleHeight,
-    backgroundColor: colors.surface,
-    borderRadius: buttonMetrics.radius,
-    borderWidth: 1.5,
-    borderColor: colors.outlineVariant,
+    minHeight: 48,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: "#747775",
     justifyContent: "center",
     alignItems: "center",
-    paddingHorizontal: 24,
-    ...shadows.soft,
+    paddingHorizontal: 16,
   },
   buttonPressed: {
-    backgroundColor: colors.surfacePressed,
-    transform: [{ scale: 0.97 }],
+    backgroundColor: "#F2F2F2",
   },
   buttonDisabled: {
     opacity: 0.6,
@@ -71,11 +72,15 @@ const styles = StyleSheet.create({
   content: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.sm,
+    gap: 10,
+  },
+  logo: {
+    width: 20,
+    height: 20,
   },
   label: {
-    fontSize: 20,
-    fontWeight: "700",
-    color: colors.textPrimary,
+    fontSize: 15,
+    fontWeight: "500",
+    color: "#1F1F1F",
   },
 });

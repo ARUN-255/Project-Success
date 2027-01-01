@@ -98,6 +98,10 @@ export default function TripRunningScreen() {
   const [atStop, setAtStop] = useState(false);
   const [reachedFinal, setReachedFinal] = useState(false);
   const [autoEndSeconds, setAutoEndSeconds] = useState(300);
+  const [showAutoEndedScreen, setShowAutoEndedScreen] = useState(false);
+  const [homeCountdown, setHomeCountdown] = useState(5);
+  const finishingRef = useRef(false);
+  const navDoneRef = useRef(false);
   const [busCoords, setBusCoords] = useState<{
     lat: number;
     lon: number;
@@ -142,8 +146,15 @@ export default function TripRunningScreen() {
     return () => loop.stop();
   }, [livePulse]);
 
-  const handleFinishDestination = useCallback(async () => {
-    if (finishing) return;
+  const goHomeOnce = useCallback(() => {
+    if (navDoneRef.current) return;
+    navDoneRef.current = true;
+    router.replace("/routes");
+  }, [router]);
+
+  const handleFinishDestination = useCallback(async (fromAutoEnd = false) => {
+    if (finishingRef.current) return;
+    finishingRef.current = true;
     setFinishing(true);
     try {
       await endTrip(tripId);
@@ -152,12 +163,17 @@ export default function TripRunningScreen() {
     } finally {
       await stopBackgroundTracking();
       setFinishing(false);
-      router.replace("/routes");
+      if (fromAutoEnd) {
+        setHomeCountdown(5);
+        setShowAutoEndedScreen(true);
+      } else {
+        goHomeOnce();
+      }
     }
-  }, [finishing, tripId, router]);
+  }, [tripId, goHomeOnce]);
 
   useEffect(() => {
-    if (!reachedFinal) return;
+    if (!reachedFinal || showAutoEndedScreen) return;
     playSuccess();
     Animated.spring(destScale, {
       toValue: 1,
@@ -171,13 +187,27 @@ export default function TripRunningScreen() {
     }, 1000);
 
     return () => clearInterval(countdown);
-  }, [reachedFinal, destScale]);
+  }, [reachedFinal, showAutoEndedScreen, destScale]);
 
   useEffect(() => {
-    if (reachedFinal && autoEndSeconds === 0) {
-      void handleFinishDestination();
+    if (reachedFinal && autoEndSeconds === 0 && !showAutoEndedScreen) {
+      void handleFinishDestination(true);
     }
-  }, [reachedFinal, autoEndSeconds, handleFinishDestination]);
+  }, [reachedFinal, autoEndSeconds, showAutoEndedScreen, handleFinishDestination]);
+
+  useEffect(() => {
+    if (!showAutoEndedScreen) return;
+    const timer = setInterval(() => {
+      setHomeCountdown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [showAutoEndedScreen]);
+
+  useEffect(() => {
+    if (showAutoEndedScreen && homeCountdown === 0) {
+      goHomeOnce();
+    }
+  }, [showAutoEndedScreen, homeCountdown, goHomeOnce]);
 
   useEffect(() => {
     saveActiveTripMeta({
@@ -389,10 +419,8 @@ export default function TripRunningScreen() {
             if (nextStopIdxRef.current >= Math.max(0, stopsRef.current.length - 1)) {
               setReachedFinal(true);
             } else {
-              router.replace({
-                pathname: "/error",
-                params: { type: "auto-ended" },
-              });
+              setHomeCountdown(5);
+              setShowAutoEndedScreen(true);
             }
           }
         } catch {
@@ -456,387 +484,250 @@ export default function TripRunningScreen() {
     });
   };
 
+  const nextStop = stops[nextStopIdx] ?? null;
+  const prevStop = nextStopIdx > 0 ? stops[nextStopIdx - 1] : null;
+  const afterNextStop = nextStopIdx + 1 < stops.length ? stops[nextStopIdx + 1] : null;
+  const remainingAfter = Math.max(0, stops.length - (nextStopIdx + 2));
+
+  const nextDistMeters =
+    busCoords && nextStop
+      ? distanceMeters(busCoords.lat, busCoords.lon, nextStop.latitude, nextStop.longitude)
+      : null;
+
+  const nextDistLabel =
+    nextDistMeters === null
+      ? "—"
+      : nextDistMeters >= 1000
+      ? `${(nextDistMeters / 1000).toFixed(1)} km`
+      : `~${Math.round(nextDistMeters / 10) * 10} m`;
+
+  const minutesToFinal = (() => {
+    if (!busCoords || stops.length === 0 || nextStopIdx >= stops.length) return "—";
+    const speed = Math.max(4.2, busCoords.avgSpeedMps || 8.33);
+    let meters = distanceMeters(
+      busCoords.lat,
+      busCoords.lon,
+      stops[nextStopIdx].latitude,
+      stops[nextStopIdx].longitude
+    );
+    for (let i = nextStopIdx + 1; i < stops.length; i++) {
+      meters += distanceMeters(
+        stops[i - 1].latitude,
+        stops[i - 1].longitude,
+        stops[i].latitude,
+        stops[i].longitude
+      );
+    }
+    const mins = Math.max(1, Math.round(meters / speed / 60));
+    return `${mins} min`;
+  })();
+
+  const elapsedMinLabel = `${Math.max(1, Math.floor(elapsedSec / 60))} min`;
+
+  const handleReportProblem = () => {
+    playTap();
+    router.push("/report-bug");
+  };
+
   if (reachedFinal) {
     const finalStopName = stops[stops.length - 1]?.stopName ?? params.name;
     return (
-      <SunriseBackground>
-        <StatusBar style="light" />
-        <View style={styles.destHeader}>
-          <View style={styles.logoWrap}>
-            <Image
-              source={require("../../assets/images/logo.png")}
-              style={styles.logo}
-              resizeMode="contain"
+      <View style={stitch.screen}>
+        <StatusBar style="dark" />
+        <View style={stitch.topRow}>
+          <View style={stitch.livePill}>
+            <View style={stitch.liveDot} />
+            <Text style={stitch.livePillText}>Trip live</Text>
+          </View>
+          <View style={[stitch.gpsPill, gpsOk ? stitch.gpsStrong : stitch.gpsWeak]}>
+            <Ionicons
+              name={gpsOk ? "locate-outline" : "warning-outline"}
+              size={14}
+              color={gpsOk ? "#15803D" : "#B45309"}
             />
-          </View>
-          <Text
-            style={styles.destTitle}
-            numberOfLines={2}
-            adjustsFontSizeToFit
-          >
-            {t("reachedDestinationTitle")}
-          </Text>
-        </View>
-
-        <View style={styles.destSheet}>
-          <View style={styles.destInner}>
-            <Animated.View
-              style={[styles.destCircle, { transform: [{ scale: destScale }] }]}
-            >
-              <Ionicons name="checkmark" size={84} color="#FFFFFF" />
-            </Animated.View>
-            <Text style={[styles.destSub, { fontFamily: bodyFont }]}>
-              {t("youHaveReached")}
+            <Text style={[stitch.gpsPillText, { color: gpsOk ? "#15803D" : "#B45309" }]}>
+              {gpsOk ? "GPS Strong" : "GPS Weak"}
             </Text>
-            <Text style={styles.destStopName}>{finalStopName}</Text>
-
-            <View style={styles.countdownBox}>
-              <Text style={[styles.countdownText, { fontFamily: bodyFont }]}>
-                {t("autoEndingIn")} {countdownFormatted}
-              </Text>
-            </View>
-
-            <View style={styles.gpsRowDest}>
-              <StatusChip
-                label={gpsOk ? t("sharingLocation") : t("retryingLocation")}
-                variant={gpsOk ? "ready" : "warning"}
-              />
-            </View>
-
-            <Pressable
-              onPress={() => {
-                playTap();
-                handleFinishDestination();
-              }}
-              disabled={finishing}
-              accessibilityRole="button"
-              accessibilityLabel={t("endTrip")}
-              style={({ pressed }) => [
-                styles.endButton,
-                pressed && !finishing && styles.endButtonPressed,
-              ]}
-            >
-              {finishing ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <Text
-                  style={[styles.endButtonText, { fontFamily: bodyFont }]}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                >
-                  {t("endTrip")}
-                </Text>
-              )}
-            </Pressable>
           </View>
         </View>
-      </SunriseBackground>
+
+        <View style={stitch.centerBody}>
+          <View style={stitch.finalCard}>
+            <View style={stitch.finalIconCircle}>
+              <Ionicons name="flag-outline" size={30} color="#0F172A" />
+            </View>
+            <Text style={stitch.finalTitle}>{finalStopName}</Text>
+            <Text style={stitch.finalSubtitle}>Last stop reached, end the trip?</Text>
+            <Text style={{ fontSize: 14, fontWeight: "700", color: "#15803D" }}>
+              Auto-ending in {Math.floor(autoEndSeconds / 60)}:{String(autoEndSeconds % 60).padStart(2, "0")}
+            </Text>
+            <View style={stitch.statsRow}>
+              <View style={stitch.statTile}>
+                <Text style={stitch.statValue}>{stops.length} / {stops.length}</Text>
+                <Text style={stitch.statLabel}>Stops</Text>
+              </View>
+              <View style={stitch.statTile}>
+                <Text style={stitch.statValue}>{elapsedMinLabel}</Text>
+                <Text style={stitch.statLabel}>Duration</Text>
+              </View>
+            </View>
+          </View>
+        </View>
+
+        <View style={stitch.footer}>
+          <Pressable onPress={handleReportProblem} style={stitch.reportBtn}>
+            <Ionicons name="warning-outline" size={18} color="#EA580C" />
+            <Text style={stitch.reportBtnText}>Report a problem</Text>
+          </Pressable>
+          <Pressable onPress={handleEndTrip} style={stitch.endBtn}>
+            <View style={stitch.endBtnIcon}>
+              <Ionicons name="chevron-forward" size={18} color="#E11D48" />
+            </View>
+            <Text style={stitch.endBtnText}>End trip</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+
+
+  if (showAutoEndedScreen) {
+    return (
+      <View style={{ flex: 1, backgroundColor: "#FFFFFF", justifyContent: "center", alignItems: "center", paddingHorizontal: 28 }}>
+        <View style={{ width: 88, height: 88, borderRadius: 44, backgroundColor: "#16A34A", justifyContent: "center", alignItems: "center", marginBottom: 20 }}>
+          <Ionicons name="checkmark" size={48} color="#FFFFFF" />
+        </View>
+        <Text style={{ fontSize: 24, fontWeight: "700", color: "#1A1446", textAlign: "center", marginBottom: 8 }}>
+          Trip auto-ended
+        </Text>
+        <Text style={{ fontSize: 15, color: "#64748B", textAlign: "center", marginBottom: 28 }}>
+          Route {params.busNumber} • Going to home in {homeCountdown}s
+        </Text>
+        <Pressable
+          onPress={goHomeOnce}
+          style={{ width: "100%", height: 52, borderRadius: 26, backgroundColor: "#FF6A00", justifyContent: "center", alignItems: "center" }}
+        >
+          <Text style={{ color: "#FFFFFF", fontSize: 16, fontWeight: "700" }}>
+            Go to home
+          </Text>
+        </Pressable>
+      </View>
     );
   }
 
   return (
-    <SunriseBackground>
-      <StatusBar style="light" />
-      <View style={styles.header}>
-        <View style={styles.headerTopRow}>
-          <Text style={styles.routeTitle} numberOfLines={2}>
-            {params.name}
+    <View style={stitch.screen}>
+      <StatusBar style="dark" />
+      <View style={stitch.topRow}>
+        <View style={stitch.livePill}>
+          <View style={stitch.liveDot} />
+          <Text style={stitch.livePillText}>Trip live</Text>
+        </View>
+        <View style={[stitch.gpsPill, gpsOk ? stitch.gpsStrong : stitch.gpsWeak]}>
+          <Ionicons
+            name={gpsOk ? "locate-outline" : "warning-outline"}
+            size={14}
+            color={gpsOk ? "#15803D" : "#B45309"}
+          />
+          <Text style={[stitch.gpsPillText, { color: gpsOk ? "#15803D" : "#B45309" }]}>
+            {gpsOk ? "GPS Strong" : "GPS Weak"}
           </Text>
-          <View style={styles.liveBadge}>
-            <Animated.View style={[styles.liveDot, { opacity: livePulse }]} />
-            <Text style={[styles.liveText, { fontFamily: bodyFont }]}>
-              {t("liveBadge")}
-            </Text>
+        </View>
+      </View>
+
+      {!gpsOk ? (
+        <View style={stitch.warnBanner}>
+          <Ionicons name="warning-outline" size={18} color="#92400E" />
+          <Text style={stitch.warnBannerText}>Weak GPS, still trying</Text>
+        </View>
+      ) : null}
+
+      <View style={stitch.mainBody}>
+        <View style={stitch.nextCard}>
+          <View style={stitch.nextBadge}>
+            <Text style={stitch.nextBadgeText}>Next stop • Route {params.busNumber}</Text>
+          </View>
+          <Text style={stitch.nextStopName} numberOfLines={2}>
+            {nextStop ? nextStop.stopName : params.name}
+          </Text>
+          <View style={stitch.statsRow}>
+            <View style={stitch.statTile}>
+              <Text style={[stitch.statValue, { color: "#1D4ED8" }]}>{nextDistLabel}</Text>
+              <Text style={stitch.statLabel}>Distance</Text>
+            </View>
+            <View style={stitch.statTile}>
+              <Text style={stitch.statValue}>{minutesToFinal}</Text>
+              <Text style={stitch.statLabel}>To final stop</Text>
+            </View>
           </View>
         </View>
 
-        <View style={styles.headerMetaRow}>
-          <Text style={[styles.headerMeta, { fontFamily: bodyFont }]}>
-            {t("busNoLabel")} : {params.busNumber} •{" "}
-            {isEvening ? t("eveningTrip") : t("morningTrip")} • {elapsedFormatted}
-          </Text>
-          {waitingCount > 0 ? (
-            <View style={styles.waitingPill}>
-              <Text style={[styles.waitingText, { fontFamily: bodyFont }]}>
-                {waitingCount} {t("studentsWaiting")}
+        <View style={stitch.miniTimeline}>
+          {prevStop ? (
+            <View style={stitch.miniRow}>
+              <View style={[stitch.miniDot, stitch.miniDotDone]} />
+              <Text style={stitch.miniTextMuted} numberOfLines={1}>{prevStop.stopName}</Text>
+            </View>
+          ) : null}
+          {nextStop ? (
+            <View style={stitch.miniRow}>
+              <View style={[stitch.miniDot, stitch.miniDotActive]} />
+              <Text style={stitch.miniTextActive} numberOfLines={1}>
+                {nextStop.stopName} (Next)
+              </Text>
+            </View>
+          ) : null}
+          {afterNextStop ? (
+            <View style={stitch.miniRow}>
+              <View style={[stitch.miniDot, stitch.miniDotNext]} />
+              <Text style={stitch.miniTextMuted} numberOfLines={1}>
+                {afterNextStop.stopName}
+                {remainingAfter > 0 ? ` • +${remainingAfter} stops` : ""}
               </Text>
             </View>
           ) : null}
         </View>
       </View>
 
-      <View style={styles.sheet}>
-        <View style={styles.sheetInner}>
-          <View style={styles.timelineBox}>
-            <View style={styles.tableHeader}>
-              <Text style={[styles.colHeader, styles.timeCol, { fontFamily: bodyFont }]}>
-                {t("colTime")}
-              </Text>
-              <Text style={[styles.colHeader, styles.stopCol, { fontFamily: bodyFont }]}>
-                {t("colStops")}
-              </Text>
-              <Text style={[styles.colHeader, styles.statusCol, { fontFamily: bodyFont }]}>
-                {t("colStatus")}
-              </Text>
-            </View>
-
-            {loadingStops ? (
-              <View style={styles.loadingBox}>
-                <ActivityIndicator size="large" color={colors.brand} />
-              </View>
-            ) : (
-              <FlatList
-                ref={flatListRef}
-                data={stops}
-                keyExtractor={(item) => String(item.stopId)}
-                showsVerticalScrollIndicator={false}
-                onScrollToIndexFailed={() => {}}
-                renderItem={({ item, index }) => {
-                  const isPassed = index < nextStopIdx;
-                  const isNext = index === nextStopIdx;
-                  const schedStr = formatTimeShort(
-                    isEvening ? item.eveningTime : item.morningTime
-                  );
-                  const etaStr = etaMap.get(index);
-
-                  const segMeters =
-                    index > 0
-                      ? distanceMeters(
-                          stops[index - 1].latitude,
-                          stops[index - 1].longitude,
-                          item.latitude,
-                          item.longitude
-                        )
-                      : 0;
-
-                  const rowHeight =
-                    segMeters > 5000 ? 112 : segMeters > 1000 ? 92 : 76;
-
-                  let distToThis: number | null = null;
-                  if (isNext && !atStop && busCoords) {
-                    distToThis = distanceMeters(
-                      busCoords.lat,
-                      busCoords.lon,
-                      item.latitude,
-                      item.longitude
-                    );
-                  }
-
-                  const showMovingBusBetween =
-                    isNext && !atStop && index > 0;
-
-                  return (
-                    <View
-                      style={[
-                        styles.stopRow,
-                        { minHeight: rowHeight },
-                        isNext && styles.stopRowActive,
-                      ]}
-                    >
-                      <View style={styles.timeColBox}>
-                        <Text style={[styles.timeText, { fontFamily: bodyFont }]}>{schedStr}</Text>
-                        {!isPassed && etaStr ? (
-                          <Text style={[styles.etaText, { fontFamily: bodyFont }]}>{etaStr}</Text>
-                        ) : null}
-                      </View>
-
-                      <View style={styles.trackCol}>
-                        <View
-                          style={[
-                            styles.trackLineTop,
-                            index === 0 && styles.trackHidden,
-                            (isPassed || isNext) && styles.trackLinePassed,
-                          ]}
-                        />
-                        {showMovingBusBetween ? (
-                          <View style={styles.movingBusBadge}>
-                            <MaterialCommunityIcons
-                              name="bus"
-                              size={16}
-                              color={colors.textPrimary}
-                            />
-                          </View>
-                        ) : null}
-                        {isNext && atStop ? (
-                          <View style={styles.busCircle}>
-                            <MaterialCommunityIcons
-                              name="bus"
-                              size={18}
-                              color={colors.textPrimary}
-                            />
-                          </View>
-                        ) : (
-                          <View
-                            style={[
-                              styles.stopDot,
-                              isPassed && styles.stopDotPassed,
-                              isNext && styles.stopDotNext,
-                            ]}
-                          />
-                        )}
-                        <View
-                          style={[
-                            styles.trackLineBottom,
-                            index === stops.length - 1 && styles.trackHidden,
-                            isPassed && styles.trackLinePassed,
-                          ]}
-                        />
-                      </View>
-
-                      <View style={styles.stopTextCol}>
-                        <Text style={styles.stopName} numberOfLines={2}>
-                          {item.stopName}
-                        </Text>
-                        {isNext && !atStop && distToThis !== null ? (
-                          <Text style={[styles.distBadge, { fontFamily: bodyFont }]}>
-                            {formatDistance(distToThis)} {t("awayLabel")}
-                          </Text>
-                        ) : null}
-                      </View>
-
-                      <Text
-                        style={[
-                          styles.statusText,
-                          { fontFamily: bodyFont },
-                          isPassed && styles.statusPassed,
-                          isNext && styles.statusCurrent,
-                        ]}
-                        numberOfLines={2}
-                        adjustsFontSizeToFit
-                      >
-                        {isPassed
-                          ? t("statusPassed")
-                          : isNext
-                            ? atStop
-                              ? t("statusAtStop")
-                              : t("statusNext")
-                            : ""}
-                      </Text>
-                    </View>
-                  );
-                }}
-              />
-            )}
-
-            {!loadingStops && stops.length > 0 ? (
-              <Pressable
-                onPress={() => {
-                  playTap();
-                  try {
-                    flatListRef.current?.scrollToIndex({
-                      index: nextStopIdx,
-                      animated: true,
-                      viewPosition: 0.35,
-                    });
-                  } catch {
-                    // ignore
-                  }
-                }}
-                style={styles.jumpBusBtn}
-              >
-                <MaterialCommunityIcons
-                  name="bus"
-                  size={16}
-                  color={colors.onBrand}
-                />
-                <Text style={[styles.jumpBusText, { fontFamily: bodyFont }]}>{t("jumpToBus")}</Text>
-              </Pressable>
-            ) : null}
+      <View style={stitch.footer}>
+        <Pressable onPress={handleReportProblem} style={stitch.reportBtn}>
+          <Ionicons name="warning-outline" size={18} color="#EA580C" />
+          <Text style={stitch.reportBtnText}>Report a problem</Text>
+        </Pressable>
+        <Pressable onPress={handleEndTrip} style={stitch.endBtn}>
+          <View style={stitch.endBtnIcon}>
+            <Ionicons name="chevron-forward" size={18} color="#E11D48" />
           </View>
-
-          <View style={styles.bottomArea}>
-            <View style={styles.statusRow}>
-              <View style={styles.gpsRow}>
-                <StatusChip
-                  label={gpsOk ? t("sharingLocation") : t("retryingLocation")}
-                  variant={gpsOk ? "ready" : "warning"}
-                />
-              </View>
-
-              <Pressable
-                onPress={() => {
-                  playTap();
-                  setKeepAwake((v) => !v);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={t("keepScreenOn")}
-                style={[
-                  styles.awakePill,
-                  keepAwake && styles.awakePillActive,
-                ]}
-              >
-                <Ionicons
-                  name={keepAwake ? "sunny" : "sunny-outline"}
-                  size={16}
-                  color={keepAwake ? colors.onBrand : colors.textPrimary}
-                />
-                <Text
-                  style={[
-                    styles.awakeText,
-                    { fontFamily: bodyFont },
-                    keepAwake && styles.awakeTextActive,
-                  ]}
-                  numberOfLines={1}
-                >
-                  {t("keepScreenOn")}
-                </Text>
-              </Pressable>
-            </View>
-
-            <Pressable
-              onPress={handleEndTrip}
-              accessibilityRole="button"
-              accessibilityLabel={t("endTrip")}
-              style={({ pressed }) => [
-                styles.endButton,
-                pressed && styles.endButtonPressed,
-              ]}
-            >
-              <Text
-                style={[styles.endButtonText, { fontFamily: bodyFont }]}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-              >
-                {t("endTrip")}
-              </Text>
-            </Pressable>
-          </View>
-        </View>
+          <Text style={stitch.endBtnText}>End trip</Text>
+        </Pressable>
       </View>
-    </SunriseBackground>
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
-  header: {
-    paddingTop: 48,
-    paddingBottom: spacing.md,
-    paddingHorizontal: spacing.lg,
-    alignItems: "center",
-  },
-  headerTopRow: {
-    width: "100%",
-    maxWidth: 420,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing.sm,
-  },
-  routeTitle: {
-    fontFamily: fonts.headingBold,
-    fontSize: 21,
-    lineHeight: 27,
-    color: colors.onBrand,
+const stitch = StyleSheet.create({
+  screen: {
     flex: 1,
+    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    paddingBottom: 20,
+    justifyContent: "space-between",
   },
-  liveBadge: {
+  topRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingTop: 12,
+  },
+  livePill: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: colors.success,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: radius.full,
     gap: 6,
+    backgroundColor: "#2563EB",
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
   },
   liveDot: {
     width: 8,
@@ -844,371 +735,222 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     backgroundColor: "#FFFFFF",
   },
-  liveText: {
-    fontSize: 12,
-    lineHeight: 16,
+  livePillText: {
     color: "#FFFFFF",
-  },
-  headerMetaRow: {
-    width: "100%",
-    maxWidth: 420,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginTop: 6,
-    gap: 8,
-  },
-  headerMeta: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: "rgba(255,255,255,0.92)",
-    flex: 1,
-  },
-  waitingPill: {
-    backgroundColor: colors.surface,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: radius.full,
-  },
-  waitingText: {
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.sunriseStart,
-  },
-  sheet: {
-    flex: 1,
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.sheet,
-    borderTopRightRadius: radius.sheet,
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.md,
-    alignItems: "center",
-    ...shadows.sheet,
-  },
-  sheetInner: {
-    width: "100%",
-    maxWidth: 420,
-    flex: 1,
-    gap: spacing.md,
-  },
-  timelineBox: {
-    flex: 1,
-    borderWidth: 1.5,
-    borderColor: colors.outlineVariant,
-    borderRadius: radius.lg,
-    overflow: "hidden",
-    backgroundColor: colors.surface,
-    ...shadows.soft,
-  },
-  tableHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.deepNavy,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 11,
-  },
-  colHeader: {
+    fontWeight: "700",
     fontSize: 13,
-    lineHeight: 18,
-    color: "#FFFFFF",
   },
-  timeCol: {
-    width: 64,
-  },
-  stopCol: {
-    flex: 1,
-    paddingLeft: 32,
-  },
-  statusCol: {
-    width: 64,
-    textAlign: "right",
-  },
-  loadingBox: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  stopRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.outlineVariant,
-  },
-  stopRowActive: {
-    backgroundColor: colors.activeRow,
-  },
-  timeColBox: {
-    width: 64,
-    justifyContent: "center",
-  },
-  timeText: {
-    fontSize: 13,
-    lineHeight: 17,
-    color: colors.textSecondary,
-  },
-  etaText: {
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.success,
-    marginTop: 2,
-  },
-  trackCol: {
-    width: 34,
-    alignItems: "center",
-    alignSelf: "stretch",
-    justifyContent: "center",
-  },
-  trackLineTop: {
-    flex: 1,
-    width: 4,
-    backgroundColor: colors.outlineVariant,
-  },
-  trackLineBottom: {
-    flex: 1,
-    width: 4,
-    backgroundColor: colors.outlineVariant,
-  },
-  trackLinePassed: {
-    backgroundColor: colors.sunriseStart,
-  },
-  trackHidden: {
-    backgroundColor: "transparent",
-  },
-  movingBusBadge: {
-    position: "absolute",
-    top: 6,
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: colors.goldenYellow,
-    borderWidth: 1.5,
-    borderColor: colors.deepNavy,
-    justifyContent: "center",
-    alignItems: "center",
-    zIndex: 2,
-  },
-  stopDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    borderWidth: 2,
-    borderColor: colors.outline,
-    backgroundColor: colors.surface,
-  },
-  stopDotPassed: {
-    borderColor: colors.sunriseStart,
-    backgroundColor: colors.sunriseStart,
-  },
-  stopDotNext: {
-    borderColor: colors.liveBlue,
-    backgroundColor: colors.liveBlueContainer,
-  },
-  busCircle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: colors.goldenYellow,
-    borderWidth: 1.5,
-    borderColor: colors.deepNavy,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  stopTextCol: {
-    flex: 1,
-    paddingHorizontal: 8,
-    justifyContent: "center",
-  },
-  stopName: {
-    fontFamily: fonts.headingBold,
-    fontSize: 16,
-    lineHeight: 22,
-    color: colors.textPrimary,
-  },
-  distBadge: {
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.liveBlue,
-    marginTop: 2,
-  },
-  statusText: {
-    width: 64,
-    fontSize: 12,
-    lineHeight: 16,
-    textAlign: "right",
-  },
-  statusPassed: {
-    color: colors.success,
-  },
-  statusCurrent: {
-    color: colors.sunriseStart,
-  },
-  jumpBusBtn: {
-    position: "absolute",
-    right: 12,
-    bottom: 12,
-    minHeight: 40,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: colors.liveBlue,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: radius.full,
-    ...shadows.soft,
-  },
-  jumpBusText: {
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.onLiveBlue,
-  },
-  bottomArea: {
-    gap: spacing.sm,
-  },
-  statusRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  gpsRow: {
-    flex: 1,
-    flexShrink: 1,
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  awakePill: {
-    minHeight: 40,
+  gpsPill: {
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
     paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: radius.full,
-    borderWidth: 1,
-    borderColor: colors.outlineVariant,
-    backgroundColor: colors.surfaceVariant,
+    paddingVertical: 7,
+    borderRadius: 999,
   },
-  awakePillActive: {
-    backgroundColor: colors.sunriseStart,
-    borderColor: colors.sunriseStart,
+  gpsStrong: {
+    backgroundColor: "#DCFCE7",
   },
-  awakeText: {
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.textPrimary,
+  gpsWeak: {
+    backgroundColor: "#FEF3C7",
   },
-  awakeTextActive: {
-    color: colors.onBrand,
+  gpsPillText: {
+    fontWeight: "700",
+    fontSize: 13,
   },
-  endButton: {
-    width: "100%",
-    minHeight: buttonMetrics.height,
-    borderRadius: buttonMetrics.radius,
-    backgroundColor: colors.error,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 20,
-    ...shadows.soft,
-  },
-  endButtonPressed: {
-    opacity: 0.9,
-    transform: [{ scale: 0.97 }],
-  },
-  endButtonText: {
-    ...typography.button,
-    color: "#FFFFFF",
-    textAlign: "center",
-  },
-  destHeader: {
-    alignItems: "center",
-    paddingTop: 50,
-    paddingBottom: spacing.lg,
-    paddingHorizontal: spacing.lg,
-  },
-  logoWrap: {
-    width: 84,
-    height: 84,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    padding: 6,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: spacing.sm,
-    ...shadows.soft,
-  },
-  logo: {
-    width: "100%",
-    height: "100%",
-    borderRadius: radius.sm,
-  },
-  destTitle: {
-    ...typography.title,
-    fontFamily: fonts.headingExtraBold,
-    color: colors.onBrand,
-    textAlign: "center",
-  },
-  destSheet: {
-    flex: 1,
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.sheet,
-    borderTopRightRadius: radius.sheet,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xl,
-    paddingBottom: spacing.xl,
-    alignItems: "center",
-    ...shadows.sheet,
-  },
-  destInner: {
-    width: "100%",
-    maxWidth: 420,
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  destCircle: {
-    width: 140,
-    height: 140,
-    borderRadius: 70,
-    backgroundColor: colors.success,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: spacing.lg,
-    ...shadows.soft,
-  },
-  destSub: {
-    fontSize: 18,
-    lineHeight: 26,
-    color: colors.textSecondary,
-    textAlign: "center",
-  },
-  destStopName: {
-    fontFamily: fonts.headingBold,
-    fontSize: 26,
-    lineHeight: 34,
-    color: colors.textPrimary,
-    textAlign: "center",
-    marginTop: 4,
-    marginBottom: spacing.md,
-  },
-  countdownBox: {
-    backgroundColor: colors.surfaceVariant,
-    borderWidth: 1.5,
-    borderColor: colors.sunriseStart,
-    borderRadius: radius.full,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    marginBottom: spacing.md,
-  },
-  countdownText: {
-    fontSize: 15,
-    lineHeight: 20,
-    color: colors.sunriseStart,
-  },
-  gpsRowDest: {
+  warnBanner: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: spacing.xl,
+    gap: 8,
+    marginTop: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#F59E0B",
+    backgroundColor: "#FEF3C7",
+  },
+  warnBannerText: {
+    color: "#92400E",
+    fontWeight: "600",
+    fontSize: 14,
+  },
+  mainBody: {
+    flex: 1,
+    justifyContent: "center",
+    gap: 22,
+    maxWidth: 460,
+    width: "100%",
+    alignSelf: "center",
+  },
+  centerBody: {
+    flex: 1,
+    justifyContent: "center",
+    maxWidth: 460,
+    width: "100%",
+    alignSelf: "center",
+  },
+  nextCard: {
+    borderWidth: 1.5,
+    borderColor: "#6366F1",
+    backgroundColor: "#FFF7F2",
+    borderRadius: 24,
+    padding: 20,
+    alignItems: "center",
+    gap: 14,
+  },
+  nextBadge: {
+    backgroundColor: "#E0E7FF",
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  nextBadgeText: {
+    color: "#1E1B4B",
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  nextStopName: {
+    fontSize: 28,
+    fontWeight: "800",
+    color: "#1E1B4B",
+    textAlign: "center",
+  },
+  statsRow: {
+    flexDirection: "row",
+    gap: 12,
+    width: "100%",
+  },
+  statTile: {
+    flex: 1,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 10,
+    alignItems: "center",
+  },
+  statValue: {
+    fontSize: 18,
+    fontWeight: "800",
+    color: "#1E1B4B",
+  },
+  statLabel: {
+    fontSize: 12,
+    color: "#64748B",
+    marginTop: 2,
+  },
+  miniTimeline: {
+    paddingHorizontal: 8,
+    gap: 12,
+  },
+  miniRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  miniDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+  miniDotDone: {
+    backgroundColor: "#475569",
+  },
+  miniDotActive: {
+    backgroundColor: "#2563EB",
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+  },
+  miniDotNext: {
+    borderWidth: 2,
+    borderColor: "#94A3B8",
+    backgroundColor: "#FFFFFF",
+  },
+  miniTextMuted: {
+    fontSize: 14,
+    color: "#475569",
+    flex: 1,
+  },
+  miniTextActive: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#2563EB",
+    flex: 1,
+  },
+  finalCard: {
+    borderWidth: 1.5,
+    borderColor: "#22C55E",
+    backgroundColor: "#DCFCE7",
+    borderRadius: 24,
+    padding: 24,
+    alignItems: "center",
+    gap: 12,
+  },
+  finalIconCircle: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: "#22C55E",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  finalTitle: {
+    fontSize: 24,
+    fontWeight: "800",
+    color: "#14532D",
+    textAlign: "center",
+  },
+  finalSubtitle: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: "#166534",
+    textAlign: "center",
+  },
+  footer: {
+    gap: 12,
+    maxWidth: 460,
+    width: "100%",
+    alignSelf: "center",
+  },
+  reportBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    height: 48,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    backgroundColor: "#FFFFFF",
+  },
+  reportBtnText: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#1E1B4B",
+  },
+  endBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    height: 54,
+    borderRadius: 999,
+    backgroundColor: "#E11D48",
+    paddingHorizontal: 8,
+  },
+  endBtnIcon: {
+    position: "absolute",
+    left: 8,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  endBtnText: {
+    fontSize: 16,
+    fontWeight: "800",
+    color: "#FFFFFF",
   },
 });
