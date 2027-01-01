@@ -16,6 +16,13 @@ export const POLL_BASE_MS = 5000;
 export const POLL_BACKOFF_STEPS_MS = [5000, 10000, 20000] as const;
 export const SIGNAL_LOST_SECONDS = 20;
 
+export function formatLocalIsoDate(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 export function resolveDefaultTripType(now = new Date()): TripType {
   return now.getHours() < 12 ? "MORNING" : "EVENING";
 }

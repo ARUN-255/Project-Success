@@ -35,6 +35,7 @@ import {
 } from "../utils/polyline";
 import {
   deriveTrackingState,
+  formatLocalIsoDate,
   POLL_BACKOFF_STEPS_MS,
   POLL_BASE_MS,
   resolveDefaultTripType,
@@ -88,6 +89,7 @@ export function Track() {
   const lastProgressRef = useRef<number | null>(null);
   const lastSnapTimeRef = useRef<number | null>(null);
   const backoffIdxRef = useRef(0);
+  const wasLiveRef = useRef(false);
 
   const loadBundle = useCallback(async () => {
     setLoading(true);
@@ -102,7 +104,7 @@ export function Track() {
       setMissingEveningPref(sel.missingEveningPref);
       setStudentStopId(sel.stopId);
 
-      const today = new Date().toISOString().slice(0, 10);
+      const today = formatLocalIsoDate();
       const [routesList, busesList, stopsList, scheds] = await Promise.all([
         getRoutes(),
         getBuses(),
@@ -174,6 +176,7 @@ export function Track() {
         setLive(loc);
 
         if (loc) {
+          wasLiveRef.current = true;
           setWasLive(true);
           setTripEnded(false);
           setRecentSpeeds((prev) => [...prev.slice(-4), Math.max(0, loc.speedKmh)]);
@@ -205,7 +208,7 @@ export function Track() {
             setBusPos({ lat: loc.lat, lon: loc.lon });
             setOffRoute(false);
           }
-        } else if (wasLive && !trip) {
+        } else if (wasLiveRef.current && !trip) {
           setTripEnded(true);
         }
 
@@ -235,7 +238,7 @@ export function Track() {
       if (timer) window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [route, pathPoints, cumDists, wasLive]);
+  }, [route, pathPoints, cumDists]);
 
   const studentStop = useMemo(
     () => stops.find((s) => s.stopId === studentStopId) ?? null,
@@ -360,16 +363,16 @@ export function Track() {
         />
 
         <div className="pointer-events-none absolute left-3 right-3 top-3 flex items-center justify-between gap-2">
-          <div className="pointer-events-auto flex items-center gap-2 rounded-full bg-white/95 px-3.5 py-1.5 shadow">
-            <span className="font-heading text-sm font-bold text-deep-navy">
+          <div className="pointer-events-auto flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl bg-white/95 px-3.5 py-1.5 shadow sm:rounded-full">
+            <span className="min-w-0 truncate font-heading text-sm font-bold text-deep-navy">
               {route.name}
             </span>
             {busNumber ? (
-              <span className="text-xs font-medium text-text-secondary">
+              <span className="shrink-0 text-xs font-medium text-text-secondary">
                 {busNumber}
               </span>
             ) : null}
-            <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${chipColor}`}>
+            <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${chipColor}`}>
               {chipLabel}
             </span>
           </div>

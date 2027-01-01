@@ -21,6 +21,7 @@ import { useLanguage } from "../i18n";
 import { formatTime12h } from "../utils/polyline";
 import {
   deriveTrackingState,
+  formatLocalIsoDate,
   resolveDefaultTripType,
   resolveRouteSelection,
 } from "../utils/trackingState";
@@ -59,7 +60,7 @@ export function Home() {
         return;
       }
 
-      const today = new Date().toISOString().slice(0, 10);
+      const today = formatLocalIsoDate();
       const [routesList, stopsList, trip, loc, scheds] = await Promise.all([
         getRoutes(),
         getRouteStops(sel.routeId, tripType),

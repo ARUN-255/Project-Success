@@ -10,6 +10,7 @@ import { AdBanner, Card, ErrorState, LoadingState } from "../components/ui";
 import { useLanguage } from "../i18n";
 import { formatTime12h } from "../utils/polyline";
 import {
+  formatLocalIsoDate,
   resolveDefaultTripType,
   resolveRouteSelection,
 } from "../utils/trackingState";
@@ -17,7 +18,7 @@ import {
 function addDaysIso(days: number): string {
   const d = new Date();
   d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
+  return formatLocalIsoDate(d);
 }
 
 export function Schedule() {
@@ -99,7 +100,7 @@ export function Schedule() {
                 </div>
 
                 {row.running ? (
-                  <div className="grid grid-cols-2 gap-2 text-xs text-text-secondary">
+                  <div className="grid grid-cols-1 gap-2 text-xs text-text-secondary sm:grid-cols-2">
                     <div>
                       <span className="font-semibold text-deep-navy">
                         {t("tripMorning")}:{" "}
