@@ -43,27 +43,62 @@ public class ScheduleService {
     @Transactional
     public BulkScheduleResult bulkUpsertAcrossRoutes(List<Long> routeIds, Long collegeId, List<ScheduleDayInput> days, AuthUser user) {
         validateDays(days);
-
-        List<Route> targetRoutes;
-        if (routeIds == null || routeIds.isEmpty()) {
-            Long targetCollegeId = user.resolveCollege(collegeId);
-            targetRoutes = routeRepository.findByBusCollegeIdAndActiveTrue(targetCollegeId);
-        } else {
-            Set<Long> uniqueIds = new LinkedHashSet<>(routeIds);
-            targetRoutes = new ArrayList<>();
-            for (Long routeId : uniqueIds) {
-                Route route = routeRepository.findById(routeId)
-                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Route not found: " + routeId));
-                user.assertCollegeAccess(route.getBus().getCollege().getId());
-                targetRoutes.add(route);
-            }
-        }
+        List<Route> targetRoutes = resolveTargetRoutes(routeIds, collegeId, user);
 
         int totalUpserts = 0;
         for (Route route : targetRoutes) {
             totalUpserts += upsertDaysForRoute(route, days).size();
         }
         return new BulkScheduleResult(targetRoutes.size(), days.size(), totalUpserts);
+    }
+
+    @Transactional
+    public void deleteSchedule(Long routeId, LocalDate date, AuthUser user) {
+        Route route = routeRepository.findById(routeId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Route not found"));
+        user.assertCollegeAccess(route.getBus().getCollege().getId());
+        scheduleRepository.deleteByRouteIdAndRunDate(routeId, date);
+    }
+
+    @Transactional
+    public BulkDeleteScheduleResult bulkDeleteAcrossRoutes(List<Long> routeIds, Long collegeId, List<LocalDate> dates, AuthUser user) {
+        if (dates == null || dates.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Dates list is required");
+        }
+        if (dates.size() > 62) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot delete more than 62 days at once");
+        }
+        Set<LocalDate> uniqueDates = new LinkedHashSet<>();
+        for (LocalDate date : dates) {
+            if (date == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Each entry in dates must be non-null");
+            }
+            uniqueDates.add(date);
+        }
+
+        List<Route> targetRoutes = resolveTargetRoutes(routeIds, collegeId, user);
+        if (targetRoutes.isEmpty()) {
+            return new BulkDeleteScheduleResult(0, uniqueDates.size(), 0L);
+        }
+        List<Long> targetRouteIds = targetRoutes.stream().map(Route::getId).toList();
+        long rowsDeleted = scheduleRepository.deleteByRouteIdInAndRunDateIn(targetRouteIds, uniqueDates);
+        return new BulkDeleteScheduleResult(targetRoutes.size(), uniqueDates.size(), rowsDeleted);
+    }
+
+    private List<Route> resolveTargetRoutes(List<Long> routeIds, Long collegeId, AuthUser user) {
+        if (routeIds == null || routeIds.isEmpty()) {
+            Long targetCollegeId = user.resolveCollege(collegeId);
+            return routeRepository.findByBusCollegeIdAndActiveTrue(targetCollegeId);
+        }
+        Set<Long> uniqueIds = new LinkedHashSet<>(routeIds);
+        List<Route> targetRoutes = new ArrayList<>();
+        for (Long routeId : uniqueIds) {
+            Route route = routeRepository.findById(routeId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Route not found: " + routeId));
+            user.assertCollegeAccess(route.getBus().getCollege().getId());
+            targetRoutes.add(route);
+        }
+        return targetRoutes;
     }
 
     private void validateDays(List<ScheduleDayInput> days) {
@@ -167,6 +202,12 @@ public class ScheduleService {
         int routesWritten,
         int daysWritten,
         int totalUpserts
+    ) {}
+
+    public record BulkDeleteScheduleResult(
+        int routesAffected,
+        int datesAffected,
+        long rowsDeleted
     ) {}
 
     @Transactional(readOnly = true)

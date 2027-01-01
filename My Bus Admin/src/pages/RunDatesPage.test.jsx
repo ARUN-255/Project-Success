@@ -14,6 +14,7 @@ vi.mock('../services/api', async (importOriginal) => {
     listColleges: vi.fn(),
     getSchedules: vi.fn(),
     bulkSaveSchedules: vi.fn(),
+    bulkDeleteSchedules: vi.fn(),
   }
 })
 
@@ -36,9 +37,10 @@ describe('RunDatesPage', () => {
     ])
     api.getSchedules.mockResolvedValue([])
     api.bulkSaveSchedules.mockResolvedValue({ routesWritten: 2, daysWritten: 1, totalUpserts: 2 })
+    api.bulkDeleteSchedules.mockResolvedValue({ routesAffected: 2, datesAffected: 1, rowsDeleted: 2 })
   })
 
-  it('toggles a calendar day Running -> Off and saves bulk payload', async () => {
+  it('toggles a calendar day Running -> Unset and calls bulkDeleteSchedules instead of upserting Off', async () => {
     const user = userEvent.setup()
     renderPage()
 
@@ -59,19 +61,15 @@ describe('RunDatesPage', () => {
     await user.click(screen.getByRole('button', { name: /save schedule/i }))
 
     await waitFor(() => {
-      expect(api.bulkSaveSchedules).toHaveBeenCalledWith(
+      expect(api.bulkDeleteSchedules).toHaveBeenCalledWith(
         expect.objectContaining({
           routeIds: null,
-          days: [
-            expect.objectContaining({
-              runDate: key,
-              running: false,
-            }),
-          ],
+          dates: [key],
         })
       )
     })
-    expect(await screen.findByText(/2 routes × 1 day saved/i)).toBeInTheDocument()
+    expect(api.bulkSaveSchedules).not.toHaveBeenCalled()
+    expect(await screen.findByText(/2 routes × 1 day cleared to Unset/i)).toBeInTheDocument()
   })
 
   it('applies Mon-Sat 30-day preset and submits 30 days', async () => {

@@ -482,6 +482,21 @@ export async function bulkSaveSchedules({ collegeId, routeIds, days }) {
   })
 }
 
+export async function bulkDeleteSchedules({ collegeId, routeIds, dates }) {
+  const params = new URLSearchParams()
+  if (collegeId !== undefined && collegeId !== null && collegeId !== '') {
+    params.set('collegeId', String(collegeId))
+  }
+  const qs = params.toString() ? `?${params.toString()}` : ''
+  return apiRequest(`/api/v1/schedules/bulk-delete${qs}`, {
+    method: 'POST',
+    body: {
+      routeIds: routeIds === null ? null : routeIds.map((id) => Number(id)),
+      dates,
+    },
+  })
+}
+
 // --- Dashboard Live ---
 
 export async function getLiveDashboard({ collegeId } = {}) {

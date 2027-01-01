@@ -4,7 +4,7 @@ import Input from '../components/ui/Input'
 import TimePicker12h from '../components/ui/TimePicker12h'
 import { useToast } from '../components/ui/toastContextValue'
 import { useAuth } from '../context/authContextValue'
-import { bulkSaveSchedules, getSchedules, listColleges, listRoutes } from '../services/api'
+import { bulkDeleteSchedules, bulkSaveSchedules, getSchedules, listColleges, listRoutes } from '../services/api'
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const MAX_BULK_DAYS = 62
@@ -349,36 +349,59 @@ export default function RunDatesPage() {
     }
 
     const sortedDates = Array.from(dirtyDates).sort()
-    const payloadDays = sortedDates.map((dateStr) => {
+    const upsertDays = []
+    const deleteDates = []
+    for (const dateStr of sortedDates) {
       const entry = daysMap[dateStr]
-      if (entry?.running) {
-        return {
+      if (!entry) {
+        deleteDates.push(dateStr)
+        continue
+      }
+      if (entry.running) {
+        upsertDays.push({
           runDate: dateStr,
           morningStart: entry.morningStart || defaults.morningStart,
           morningEnd: entry.morningEnd || defaults.morningEnd,
           eveningStart: entry.eveningStart || defaults.eveningStart,
           eveningEnd: entry.eveningEnd || defaults.eveningEnd,
           running: true,
-        }
+        })
+      } else {
+        upsertDays.push({
+          runDate: dateStr,
+          running: false,
+          note: entry.note?.trim() ? entry.note.trim() : null,
+        })
       }
-      return {
-        runDate: dateStr,
-        running: false,
-        note: entry?.note?.trim() ? entry.note.trim() : null,
-      }
-    })
+    }
+
+    const commonTarget = {
+      collegeId: isOwnerWithoutCollege ? selectedCollegeId : undefined,
+      routeIds: allRoutesMode ? null : selectedRouteIds,
+    }
 
     setSaving(true)
     try {
-      const result = await bulkSaveSchedules({
-        collegeId: isOwnerWithoutCollege ? selectedCollegeId : undefined,
-        routeIds: allRoutesMode ? null : selectedRouteIds,
-        days: payloadDays,
-      })
-      const rCount = result?.routesWritten ?? targetRouteCount
-      const dCount = result?.daysWritten ?? payloadDays.length
+      let saveResult = null
+      let deleteResult = null
+      if (upsertDays.length > 0) {
+        saveResult = await bulkSaveSchedules({ ...commonTarget, days: upsertDays })
+      }
+      if (deleteDates.length > 0) {
+        deleteResult = await bulkDeleteSchedules({ ...commonTarget, dates: deleteDates })
+      }
+      const rCount = saveResult?.routesWritten ?? deleteResult?.routesAffected ?? targetRouteCount
+      const routeWord = rCount === 1 ? 'route' : 'routes'
       setDirtyDates(new Set())
-      toast.success(`${rCount} ${rCount === 1 ? 'route' : 'routes'} × ${dCount} ${dCount === 1 ? 'day' : 'days'} saved.`)
+      if (upsertDays.length > 0 && deleteDates.length > 0) {
+        toast.success(`${rCount} ${routeWord}: ${upsertDays.length} saved, ${deleteDates.length} cleared to Unset.`)
+      } else if (deleteDates.length > 0) {
+        const dCount = deleteResult?.datesAffected ?? deleteDates.length
+        toast.success(`${rCount} ${routeWord} × ${dCount} ${dCount === 1 ? 'day' : 'days'} cleared to Unset.`)
+      } else {
+        const dCount = saveResult?.daysWritten ?? upsertDays.length
+        toast.success(`${rCount} ${routeWord} × ${dCount} ${dCount === 1 ? 'day' : 'days'} saved.`)
+      }
     } catch (err) {
       setError(err?.message || 'Failed to save schedule.')
     } finally {

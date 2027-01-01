@@ -12,4 +12,6 @@ public interface ScheduleRepository extends JpaRepository<RunSchedule, Long>{
     List<RunSchedule> findByRouteIdAndRunDateBetweenOrderByRunDateAsc(Long routeId, LocalDate start, LocalDate end);
     List<RunSchedule> findByRunDateAndRunningTrue(LocalDate runDate);
     List<RunSchedule> findByRouteIdInAndRunDate(Collection<Long> routeIds, LocalDate runDate);
+    long deleteByRouteIdAndRunDate(Long routeId, LocalDate runDate);
+    long deleteByRouteIdInAndRunDateIn(Collection<Long> routeIds, Collection<LocalDate> runDates);
 }
