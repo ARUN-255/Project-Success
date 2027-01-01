@@ -89,6 +89,11 @@ export default function VerifyEmailScreen() {
       const res = await GoogleSignin.signIn();
       const idToken = res.data?.idToken;
       if (!idToken) {
+        setErrorCard({
+          title: t("errGeneric"),
+          body: "",
+          cta: t("retryBtn"),
+        });
         return;
       }
 
@@ -157,9 +162,16 @@ export default function VerifyEmailScreen() {
           });
         }
       } else {
+        const nativeCode =
+          typeof err === "object" && err !== null && "code" in err
+            ? String((err as { code?: unknown }).code ?? "")
+            : "";
+        const nativeMsg =
+          err instanceof Error && err.message ? err.message : "";
+        const detail = [nativeCode, nativeMsg].filter(Boolean).join(": ");
         setErrorCard({
           title: t("errGeneric"),
-          body: "",
+          body: detail,
           cta: t("retryBtn"),
         });
       }
