@@ -54,7 +54,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const [selectedCollege, setSelectedCollege] = useState<College | null>(null);
-  const [lookupData, setLookupData] = useState<StudentLookupResponse | null>(null);
+  const [lookupData, setLookupDataState] = useState<StudentLookupResponse | null>(() => {
+    try {
+      const raw = window.sessionStorage.getItem("mcb_lookup_data");
+      return raw ? (JSON.parse(raw) as StudentLookupResponse) : null;
+    } catch {
+      return null;
+    }
+  });
+  const setLookupData = useCallback((data: StudentLookupResponse | null) => {
+    setLookupDataState(data);
+    try {
+      if (data) {
+        window.sessionStorage.setItem("mcb_lookup_data", JSON.stringify(data));
+      } else {
+        window.sessionStorage.removeItem("mcb_lookup_data");
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
   const [selectedTrip, setSelectedTrip] = useState<TripType>("MORNING");
   const [selectedRoute, setSelectedRoute] = useState<RouteItem | null>(null);
 
@@ -82,7 +101,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStudent(stored);
     setLookupData(null);
     setSessionNotice(null);
-  }, []);
+  }, [setLookupData]);
 
   const logout = useCallback(() => {
     clearSession();
@@ -90,7 +109,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStudent(null);
     setLookupData(null);
     setSelectedRoute(null);
-  }, []);
+  }, [setLookupData]);
 
   const logoutAll = useCallback(async () => {
     try {
@@ -125,6 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearSessionNotice,
       selectedCollege,
       lookupData,
+      setLookupData,
       selectedTrip,
       selectedRoute,
       completeLogin,

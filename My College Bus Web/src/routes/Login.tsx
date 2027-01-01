@@ -72,6 +72,13 @@ export function Login() {
     }
   };
 
+  const finishAuthRef = useRef(finishAuth);
+  const tRef = useRef(t);
+  useEffect(() => {
+    finishAuthRef.current = finishAuth;
+    tRef.current = t;
+  });
+
   useEffect(() => {
     if (!lookupData || !GOOGLE_CLIENT_ID || !googleBtnRef.current) return;
 
@@ -81,18 +88,18 @@ export function Login() {
         client_id: GOOGLE_CLIENT_ID,
         callback: (response) => {
           if (!response.credential) {
-            setError(t("errGeneric"));
+            setError(tRef.current("errGeneric"));
             return;
           }
           setLoading(true);
           setError("");
           void studentGoogleLogin(lookupData.lookupToken, response.credential)
-            .then(finishAuth)
+            .then((resp) => finishAuthRef.current(resp))
             .catch((err) => {
               if (err instanceof ApiError && err.status === 401) {
-                setError(err.message || t("errLookupExpired"));
+                setError(err.message || tRef.current("errLookupExpired"));
               } else {
-                setError(err instanceof Error ? err.message : t("errGeneric"));
+                setError(err instanceof Error ? err.message : tRef.current("errGeneric"));
               }
             })
             .finally(() => setLoading(false));
@@ -109,15 +116,20 @@ export function Login() {
     if (window.google?.accounts?.id) {
       initGoogle();
     } else {
+      let attempts = 0;
+      const maxAttempts = 50; // 10s max wait for Google Identity Services script
       const timer = window.setInterval(() => {
+        attempts += 1;
         if (window.google?.accounts?.id) {
           window.clearInterval(timer);
           initGoogle();
+        } else if (attempts >= maxAttempts) {
+          window.clearInterval(timer);
+          setError(tRef.current("errGeneric"));
         }
       }, 200);
       return () => window.clearInterval(timer);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lookupData]);
 
   if (!lookupData) {
