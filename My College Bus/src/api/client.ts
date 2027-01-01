@@ -3,6 +3,7 @@ import { clearSession, getToken } from "./session";
 
 const BASE_URL = (process.env.EXPO_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
 const REQUEST_TIMEOUT_MS = 10000;
+let handlingUnauthorized = false;
 
 export class ApiError extends Error {
   status: number;
@@ -69,9 +70,16 @@ export async function apiRequest<T>(
     }
 
     if (!response.ok) {
-      if (response.status === 401 && auth) {
-        await clearSession();
-        router.replace("/college");
+      if (response.status === 401 && auth && !handlingUnauthorized) {
+        handlingUnauthorized = true;
+        try {
+          await clearSession();
+          router.replace("/college");
+        } finally {
+          setTimeout(() => {
+            handlingUnauthorized = false;
+          }, 1500);
+        }
       }
       const serverMsg =
         parsed && typeof parsed.message === "string"

@@ -103,7 +103,6 @@ export default function TrackScreen() {
   const [stopDistMap, setStopDistMap] = useState<Record<number, number>>({});
 
   const [live, setLive] = useState<LiveLocationResponse | null>(null);
-  const [wasLive, setWasLive] = useState(false);
   const [tripEnded, setTripEnded] = useState(false);
   const [busProgressM, setBusProgressM] = useState(0);
   const [offRoute, setOffRoute] = useState(false);
@@ -130,6 +129,7 @@ export default function TrackScreen() {
   const busPosRef = useRef<LatLng | null>(null);
   const animFrameRef = useRef<number | null>(null);
   const backoffIdxRef = useRef(0);
+  const wasLiveRef = useRef(false);
 
   useEffect(() => {
     const sub = AppState.addEventListener("change", setAppState);
@@ -342,12 +342,12 @@ export default function TrackScreen() {
 
         if (!res) {
           setLive(null);
-          if (wasLive) {
+          if (wasLiveRef.current) {
             setTripEnded(true);
           }
         } else {
           setLive(res);
-          setWasLive(true);
+          wasLiveRef.current = true;
           setTripEnded(false);
 
           setRecentSpeeds((prev) => [...prev.slice(-9), res.speedKmh]);
@@ -413,7 +413,7 @@ export default function TrackScreen() {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [isFocused, appState, route, fatalError, pathPoints, cumDists, wasLive, animateBusTo, animateAlongPath]);
+  }, [isFocused, appState, route, fatalError, pathPoints, cumDists, animateBusTo, animateAlongPath]);
 
   const studentStop = useMemo(
     () => stops.find((s) => s.stopId === studentStopId) ?? null,

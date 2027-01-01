@@ -1,3 +1,4 @@
+import Constants from "expo-constants";
 import { Platform } from "react-native";
 import { apiRequest } from "./client";
 
@@ -56,7 +57,7 @@ export async function submitBugReport(
     auth: true,
     body: {
       appName: "My College Bus",
-      appVersion: "1.0.0",
+      appVersion: Constants.expoConfig?.version ?? "1.0.0",
       deviceInfo: `${Platform.OS} ${Platform.Version}`,
       description,
       screenshotUrl: screenshotUrl ?? null,
