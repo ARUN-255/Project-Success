@@ -449,17 +449,26 @@ export default function HomeScreen() {
                   />
                 ) : null}
               </Pressable>
-              <LinearGradient
-                colors={gradients.sunrise.colors}
-                locations={gradients.sunrise.locations}
-                start={gradients.sunrise.start}
-                end={gradients.sunrise.end}
-                style={styles.avatar}
+              <Pressable
+                onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  router.replace("/profile" as Href);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={t("tabProfile")}
               >
-                <Text style={styles.avatarText}>
-                  {getInitials(data.studentName)}
-                </Text>
-              </LinearGradient>
+                <LinearGradient
+                  colors={gradients.sunrise.colors}
+                  locations={gradients.sunrise.locations}
+                  start={gradients.sunrise.start}
+                  end={gradients.sunrise.end}
+                  style={styles.avatar}
+                >
+                  <Text style={styles.avatarText}>
+                    {getInitials(data.studentName)}
+                  </Text>
+                </LinearGradient>
+              </Pressable>
             </View>
           </View>
 
