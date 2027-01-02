@@ -26,6 +26,12 @@ import {
   resolveRouteSelection,
 } from "../utils/trackingState";
 
+function getInitials(name: string): string {
+  const clean = name.trim();
+  if (!clean) return "ST";
+  return clean.slice(0, 2).toUpperCase();
+}
+
 export function Home() {
   const navigate = useNavigate();
   const { student, setSelectedTrip } = useAuth();
@@ -48,7 +54,7 @@ export function Home() {
     try {
       void getMyAnnouncements(lang)
         .then((anns) => {
-          const lastSeen = Number(window.localStorage.getItem('mcb_last_seen_announcement_id') || '0');
+          const lastSeen = Number(window.localStorage.getItem("mcb_last_seen_announcement_id") || "0");
           setHasUnreadAnnouncements(anns.some((a) => a.id > lastSeen));
         })
         .catch(() => {});
@@ -110,51 +116,82 @@ export function Home() {
       ? t("waitingFirstPing")
       : t("statusNotStarted");
 
-  const statusClass =
-    uiState === "live"
-      ? "bg-emerald-100 text-emerald-800"
-      : uiState === "signal_lost"
-      ? "bg-amber-100 text-amber-900"
-      : "bg-slate-100 text-slate-700";
+  const isRunning = uiState === "live" && (!todaySchedule || todaySchedule.running);
+  const statusPillClass = isRunning
+    ? "bg-emerald-50 text-emerald-600"
+    : uiState === "signal_lost"
+    ? "bg-amber-50 text-amber-800"
+    : "bg-slate-100 text-slate-600";
+  const statusDotClass = isRunning
+    ? "bg-emerald-500"
+    : uiState === "signal_lost"
+    ? "bg-amber-500"
+    : "bg-slate-400";
+
+  const schedStart = todaySchedule
+    ? formatTime12h(
+        tripType === "MORNING" ? todaySchedule.morningStart : todaySchedule.eveningStart
+      )
+    : "";
 
   return (
-    <main className="min-h-screen bg-soft-grey pb-24 md:pt-16">
-      <header className="bg-gradient-to-br from-deep-orange via-bright-orange to-golden-yellow px-5 pb-7 pt-6 text-white">
-        <div className="mx-auto flex max-w-2xl items-start justify-between gap-3">
-          <div>
-            <p className="text-sm font-medium text-white/90">{greeting}</p>
-            <h1 className="font-heading text-2xl font-bold">
-              {student?.name || t("appName")}
+    <main className="min-h-screen bg-soft-grey pb-24 md:pt-20">
+      <div className="mx-auto max-w-2xl space-y-4 px-4 pt-5">
+        {/* Mobile-parity top header */}
+        <header className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="font-heading text-2xl font-extrabold leading-tight text-deep-navy">
+              {greeting},{" "}
+              <span className="uppercase">{student?.name || t("appName")}</span>
             </h1>
           </div>
-          <button
-            type="button"
-            onClick={() => navigate("/announcements")}
-            aria-label={t("announcementsTitle")}
-            className="relative rounded-full bg-white/20 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/30"
-          >
-            {t("announcementsTitle")}
-            {hasUnreadAnnouncements ? (
-              <span
-                aria-hidden="true"
-                className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-white ring-2 ring-deep-orange"
-              />
-            ) : null}
-          </button>
-        </div>
-      </header>
 
-      <div className="mx-auto -mt-4 max-w-2xl space-y-4 px-4">
+          <div className="flex shrink-0 items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => navigate("/announcements")}
+              aria-label={t("announcementsTitle")}
+              className="relative flex h-11 w-11 items-center justify-center rounded-full bg-white text-deep-navy shadow-sm transition hover:bg-white/80"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9ZM13.73 21a2 2 0 0 1-3.46 0"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              {hasUnreadAnnouncements ? (
+                <span
+                  aria-hidden="true"
+                  className="absolute right-2.5 top-2.5 h-2.5 w-2.5 rounded-full bg-deep-orange ring-2 ring-white"
+                />
+              ) : null}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigate("/profile")}
+              aria-label={t("tabProfile")}
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-deep-orange via-bright-orange to-golden-yellow text-sm font-extrabold text-white shadow-md transition hover:opacity-95"
+            >
+              {getInitials(student?.name || "")}
+            </button>
+          </div>
+        </header>
+
+        <AdBanner />
         <InstallPrompt />
 
         {loading ? (
-          <Card>
+          <Card className="rounded-card bg-white p-6 shadow-sm">
             <LoadingState />
           </Card>
         ) : error ? (
           <ErrorState message={error} onRetry={load} />
         ) : !route ? (
-          <Card className="space-y-4 text-center">
+          <Card className="space-y-4 rounded-card bg-white p-6 text-center shadow-sm">
             <h2 className="font-heading text-xl font-bold text-deep-navy">
               {t("noRouteChosenTitle")}
             </h2>
@@ -169,83 +206,94 @@ export function Home() {
             </Button>
           </Card>
         ) : (
-          <Card className="space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-text-secondary">
-                  {tripType === "MORNING" ? t("tripMorning") : t("tripEvening")}
-                </p>
-                <h2 className="font-heading text-xl font-bold text-deep-navy">
-                  {route.name}
-                </h2>
+          <>
+            <Card className="space-y-4 rounded-card border border-border-light/60 bg-white p-5 shadow-[0_8px_28px_rgba(27,20,80,0.06)]">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-deep-orange via-bright-orange to-golden-yellow text-xs font-extrabold text-white shadow-sm">
+                    {`R${route.id}`}
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="truncate font-heading text-lg font-extrabold leading-tight text-deep-navy">
+                      {route.name}
+                    </h2>
+                    <p className="text-xs font-semibold text-text-secondary">
+                      {tripType === "MORNING" ? t("tripMorning") : t("tripEvening")}
+                    </p>
+                  </div>
+                </div>
+
+                <span
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${statusPillClass}`}
+                >
+                  <span className={`h-2 w-2 rounded-full ${statusDotClass}`} />
+                  {statusLabel}
+                </span>
+              </div>
+
+              {/* Lavender inner status box matching mobile home.tsx */}
+              <div className="space-y-1.5 rounded-2xl bg-soft-grey px-4 py-3.5">
                 {myStop ? (
-                  <p className="mt-0.5 text-sm text-text-secondary">
-                    {myStop.stopName}
+                  <p className="text-sm font-medium text-text-secondary">
+                    {lang === "ta"
+                      ? `${myStop.stopName} (உங்கள் நிறுத்தம்)`
+                      : `To ${myStop.stopName} (your stop)`}
+                  </p>
+                ) : null}
+
+                {isRunning && live ? (
+                  <p className="font-heading text-2xl font-extrabold text-deep-navy">
+                    {Math.round(live.speedKmh)} {t("trackSpeedUnit")} · {t("statusRunning")}
+                  </p>
+                ) : todaySchedule && schedStart ? (
+                  <p className="font-heading text-xl font-extrabold text-deep-navy">
+                    {t("startsAtPrefix")} {schedStart}
+                  </p>
+                ) : (
+                  <p className="font-heading text-xl font-extrabold text-deep-navy">
+                    {statusLabel}
+                  </p>
+                )}
+
+                {todaySchedule?.note ? (
+                  <p className="text-xs text-text-secondary">{todaySchedule.note}</p>
+                ) : uiState !== "live" &&
+                  myStop?.typicalArrival &&
+                  (myStop.sampleCount ?? 0) >= 5 ? (
+                  <p className="text-xs text-text-secondary">
+                    {t("usuallyArrivesAround")}{" "}
+                    <strong className="text-deep-navy">
+                      {formatTime12h(myStop.typicalArrival)}
+                    </strong>{" "}
+                    ({t("basedOnTrips").replace("{n}", String(myStop.sampleCount))})
                   </p>
                 ) : null}
               </div>
-              <span
-                className={`rounded-full px-3 py-1 text-xs font-bold ${statusClass}`}
+
+              <button
+                type="button"
+                onClick={() => navigate(`/track?routeId=${route.id}&trip=${tripType}`)}
+                className="flex h-13 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-deep-orange to-bright-orange py-3.5 text-base font-bold text-white shadow-[0_8px_20px_rgba(255,90,31,0.28)] transition hover:opacity-95"
               >
-                {statusLabel}
-              </span>
+                <span>{uiState === "live" ? t("trackLiveBtn") : t("viewRouteBtn")}</span>
+                <span aria-hidden="true">→</span>
+              </button>
+            </Card>
+
+            <div className="pt-1 text-center">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedTrip(tripType);
+                  navigate("/route");
+                }}
+                className="text-sm font-semibold text-electric-blue hover:underline"
+              >
+                {t("changeRouteOrStopLink")}
+              </button>
             </div>
-
-            {todaySchedule ? (
-              <p className="text-xs text-text-secondary">
-                {t("startsAtPrefix")}
-                <strong>
-                  {formatTime12h(
-                    tripType === "MORNING"
-                      ? todaySchedule.morningStart
-                      : todaySchedule.eveningStart
-                  ) || "—"}
-                </strong>
-                {todaySchedule.note ? ` · ${todaySchedule.note}` : ""}
-              </p>
-            ) : null}
-
-            {uiState !== "live" &&
-            myStop?.typicalArrival &&
-            (myStop.sampleCount ?? 0) >= 5 ? (
-              <p className="text-xs font-medium text-deep-navy">
-                {t("usuallyArrivesAround")}{" "}
-                <strong>{formatTime12h(myStop.typicalArrival)}</strong> (
-                {t("basedOnTrips").replace("{n}", String(myStop.sampleCount))})
-              </p>
-            ) : null}
-
-            <div className="flex flex-wrap gap-2.5">
-              <Button
-                className="flex-1"
-                onClick={() =>
-                  navigate(`/track?routeId=${route.id}&trip=${tripType}`)
-                }
-              >
-                {uiState === "live" ? t("trackLiveBtn") : t("viewRouteBtn")}
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => navigate("/schedule")}
-              >
-                {t("viewScheduleLink")}
-              </Button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedTrip(tripType);
-                navigate("/route");
-              }}
-              className="text-xs font-semibold text-electric-blue hover:underline"
-            >
-              {t("changeRouteOrStopLink")}
-            </button>
-          </Card>
+          </>
         )}
-
-        <AdBanner />
       </div>
     </main>
   );

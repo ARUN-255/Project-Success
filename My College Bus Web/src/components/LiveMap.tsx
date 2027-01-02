@@ -66,6 +66,7 @@ export function LiveMap({
       style: MAP_STYLE_URL,
       center: [80.2707, 13.0827],
       zoom: 12,
+      attributionControl: false,
     });
     map.addControl(new NavigationControl({ showCompass: false }), "top-right");
 
@@ -227,8 +228,8 @@ export function LiveMap({
     if (!busMarkerRef.current) {
       const el = document.createElement("div");
       el.className =
-        "flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-electric-blue text-base text-white shadow-lg";
-      el.textContent = "🚌";
+        "flex h-11 w-9 items-center justify-center drop-shadow-[0_4px_8px_rgba(27,20,80,0.35)]";
+      el.innerHTML = `<svg width="32" height="44" viewBox="0 0 32 44" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="3" y="2" width="26" height="40" rx="8" fill="#FF8A00" stroke="#FFFFFF" stroke-width="2.5"/><rect x="6" y="7" width="20" height="9" rx="3" fill="#1B1450"/><rect x="8" y="20" width="16" height="5" rx="2" fill="#FFF3E8"/><rect x="8" y="28" width="16" height="5" rx="2" fill="#FFF3E8"/><rect x="6" y="37" width="6" height="2.5" rx="1.2" fill="#E5384F"/><rect x="20" y="37" width="6" height="2.5" rx="1.2" fill="#E5384F"/></svg>`;
       busMarkerRef.current = new Marker({ element: el })
         .setLngLat([busPos.lon, busPos.lat])
         .addTo(map);
