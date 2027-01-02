@@ -57,7 +57,7 @@ export function LiveTrackingMap({
   const initialFittedRef = useRef(false);
   const [mapReady, setMapReady] = useState(false);
   const [mapBearing, setMapBearing] = useState(0);
-  const { width: winW } = useWindowDimensions();
+  const { height: winH } = useWindowDimensions();
 
   useEffect(() => {
     if (!MAP_STYLE_URL || !mapReady || initialFittedRef.current || pathPoints.length < 2) return;
@@ -172,8 +172,8 @@ export function LiveTrackingMap({
       style={styles.map}
       mapStyle={MAP_STYLE_URL}
       compass={false}
-      logoPosition={{ top: 22, left: Math.max(72, Math.round(winW / 2 - 58)) }}
-      attributionPosition={{ top: 22, left: Math.max(170, Math.round(winW / 2 + 40)) }}
+      logoPosition={{ bottom: Math.max(190, Math.min(255, Math.round(winH * 0.34))) + 72, right: 44 }}
+      attributionPosition={{ bottom: Math.max(190, Math.min(255, Math.round(winH * 0.34))) + 72, right: 14 }}
       onRegionWillChange={handleRegionWillChange}
       onRegionIsChanging={handleRegionChange}
       onRegionDidChange={handleRegionChange}
