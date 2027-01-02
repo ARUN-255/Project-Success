@@ -27,6 +27,7 @@ import {
   fetchRouteStops,
   type RouteStop,
 } from "@/api/routes";
+import { ApiError } from "@/api/client";
 import { endTrip, getActiveTrip } from "@/api/trips";
 import { StatusChip } from "@/components/StatusChip";
 import { SunriseBackground } from "@/components/SunriseBackground";
@@ -158,19 +159,34 @@ export default function TripRunningScreen() {
     setFinishing(true);
     try {
       await endTrip(tripId);
-    } catch {
-      // already auto-ended
-    } finally {
-      await stopBackgroundTracking();
-      setFinishing(false);
-      if (fromAutoEnd) {
-        setHomeCountdown(5);
-        setShowAutoEndedScreen(true);
-      } else {
-        goHomeOnce();
+    } catch (err) {
+      const alreadyEnded = err instanceof ApiError && err.status === 409;
+      if (!alreadyEnded) {
+        finishingRef.current = false;
+        setFinishing(false);
+        const msg =
+          err instanceof Error && err.message ? err.message : t("genericError");
+        Alert.alert(t("endTrip"), msg, [
+          { text: t("cancel"), style: "cancel" },
+          {
+            text: t("retry"),
+            onPress: () => {
+              void handleFinishDestination(fromAutoEnd);
+            },
+          },
+        ]);
+        return;
       }
     }
-  }, [tripId, goHomeOnce]);
+    await stopBackgroundTracking();
+    setFinishing(false);
+    if (fromAutoEnd) {
+      setHomeCountdown(5);
+      setShowAutoEndedScreen(true);
+    } else {
+      goHomeOnce();
+    }
+  }, [tripId, goHomeOnce, t]);
 
   useEffect(() => {
     if (!reachedFinal || showAutoEndedScreen) return;

@@ -89,6 +89,17 @@ async function flushQueuedPings() {
           await AsyncStorage.removeItem(PENDING_PINGS_KEY);
           throw err;
         }
+        // Drop permanent 4xx rejections (e.g. 400 malformed, 403, 404, 409)
+        // so one rejected ping cannot block newer pings behind it.
+        // Retain transient failures (0 network/timeout, 429 rate limit, 5xx).
+        if (
+          err instanceof ApiError &&
+          err.status >= 400 &&
+          err.status < 500 &&
+          err.status !== 429
+        ) {
+          continue;
+        }
         remaining.push(...list.slice(i));
         break;
       }
