@@ -330,11 +330,41 @@ export default function HomeScreen() {
       }
     }
 
+    let approachingHeading: string | null = null;
+    if (data.stops.length > 0) {
+      let nearestIdx = 0;
+      let nearestDist = Infinity;
+      for (let i = 0; i < data.stops.length; i++) {
+        const d = haversineDistanceMeters(
+          data.live.lat,
+          data.live.lon,
+          data.stops[i].latitude,
+          data.stops[i].longitude
+        );
+        if (d < nearestDist) {
+          nearestDist = d;
+          nearestIdx = i;
+        }
+      }
+      const headingIdx = Math.min(
+        data.stops.length - 1,
+        nearestIdx + (nearestDist < 120 ? 1 : 0)
+      );
+      approachingHeading = data.stops[headingIdx]?.stopName ?? null;
+    }
+
+    const safeSpeed = Math.max(10, data.live.speedKmh ?? 0);
+    const etaMins = Math.max(1, Math.round(((meters / 1000) / safeSpeed) * 60));
+    const detailParts = [
+      `~${etaMins} min away`,
+      approachingHeading ? `Heading to ${approachingHeading}` : null,
+    ].filter(Boolean);
+
     const text =
       meters >= 1000
         ? `${(meters / 1000).toFixed(1)}${t("kmAwaySuffix")}`
         : `${Math.round(meters)}${t("mAwaySuffix")}`;
-    return { text, detail: null as string | null };
+    return { text, detail: detailParts.join(" · ") };
   })();
   const distanceText = distanceInfo.text;
   const passedDetailText = distanceInfo.detail;
