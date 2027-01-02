@@ -8,7 +8,7 @@
     "scheme": "mycollegebus",
     "userInterfaceStyle": "light",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/images/logo.png"
     },
     "android": {
       "package": "com.bronzeralabs.mycollegebus",
