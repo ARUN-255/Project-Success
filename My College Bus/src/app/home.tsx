@@ -282,8 +282,10 @@ export default function HomeScreen() {
   const isRunning = isTripActive && isLiveFresh;
   const isSignalLost = isTripActive && !isLiveFresh;
 
-  const distanceText = (() => {
-    if (!isRunning || !data.live || !data.userStop) return null;
+  const distanceInfo = (() => {
+    if (!isRunning || !data.live || !data.userStop) {
+      return { text: null as string | null, detail: null as string | null };
+    }
     const meters = haversineDistanceMeters(
       data.live.lat,
       data.live.lon,
@@ -311,16 +313,31 @@ export default function HomeScreen() {
           }
         }
         if (nearestIdx > userIdx) {
-          return t("trackPassedYourStop");
+          const headingIdx = Math.min(data.stops.length - 1, nearestIdx + (nearestDist < 120 ? 1 : 0));
+          const headingStop = data.stops[headingIdx]?.stopName;
+          const speed = data.live.speedKmh ?? 0;
+          const minsAgo =
+            speed >= 3 ? Math.max(1, Math.round((meters / 1000) / speed * 60)) : null;
+          const parts = [
+            minsAgo != null ? `~${minsAgo} min ago` : null,
+            headingStop ? `Heading to ${headingStop}` : null,
+          ].filter(Boolean);
+          return {
+            text: t("trackPassedYourStop"),
+            detail: parts.length > 0 ? parts.join(" · ") : null,
+          };
         }
       }
     }
 
-    if (meters >= 1000) {
-      return `${(meters / 1000).toFixed(1)}${t("kmAwaySuffix")}`;
-    }
-    return `${Math.round(meters)}${t("mAwaySuffix")}`;
+    const text =
+      meters >= 1000
+        ? `${(meters / 1000).toFixed(1)}${t("kmAwaySuffix")}`
+        : `${Math.round(meters)}${t("mAwaySuffix")}`;
+    return { text, detail: null as string | null };
   })();
+  const distanceText = distanceInfo.text;
+  const passedDetailText = distanceInfo.detail;
 
   const tripType = getCurrentTripType();
   const firstStopTime = formatTime12h(
@@ -763,6 +780,17 @@ export default function HomeScreen() {
                   <Text style={styles.bigMetric}>
                     {distanceText ?? t("statusRunning")}
                   </Text>
+                  {passedDetailText ? (
+                    <Text
+                      numberOfLines={2}
+                      style={[
+                        styles.stopLabel,
+                        { fontFamily: bodyFont, marginTop: 4 },
+                      ]}
+                    >
+                      {passedDetailText}
+                    </Text>
+                  ) : null}
                 </View>
 
                 <Animated.View
