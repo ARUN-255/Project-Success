@@ -81,7 +81,7 @@ export default function BugReportScreen() {
   if (sent) {
     return (
       <View style={styles.successScreen}>
-        <SunriseBackground>
+        <SunriseBackground style={{ flex: 1 }}>
           <SafeAreaView style={styles.successSafe}>
           <View style={styles.successCard}>
             <LinearGradient
