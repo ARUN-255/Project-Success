@@ -255,6 +255,17 @@ export default function RunDatesPage() {
     }))
   }
 
+  const handleSelectedTimeChange = (field, value) => {
+    if (!selectedDateStr) return
+    updateDay(selectedDateStr, (cur) => ({
+      ...defaults,
+      ...cur,
+      running: true,
+      note: '',
+      [field]: value,
+    }))
+  }
+
   const handlePresetMonSat30 = () => {
     const nextMap = { ...daysMap }
     const nextDirty = new Set(dirtyDates)
@@ -669,6 +680,34 @@ export default function RunDatesPage() {
                 {selectedDayEntry?.running ? 'Running' : selectedDayEntry ? 'Off / Holiday' : 'Unset'}
               </strong>
             </p>
+            {selectedDayEntry?.running ? (
+              <div className="grid grid-cols-2 gap-3">
+                <Input
+                  label="Morning start"
+                  type="time"
+                  value={(selectedDayEntry.morningStart || defaults.morningStart || '').slice(0, 5)}
+                  onChange={(e) => handleSelectedTimeChange('morningStart', e.target.value)}
+                />
+                <Input
+                  label="Morning end"
+                  type="time"
+                  value={(selectedDayEntry.morningEnd || defaults.morningEnd || '').slice(0, 5)}
+                  onChange={(e) => handleSelectedTimeChange('morningEnd', e.target.value)}
+                />
+                <Input
+                  label="Evening start"
+                  type="time"
+                  value={(selectedDayEntry.eveningStart || defaults.eveningStart || '').slice(0, 5)}
+                  onChange={(e) => handleSelectedTimeChange('eveningStart', e.target.value)}
+                />
+                <Input
+                  label="Evening end"
+                  type="time"
+                  value={(selectedDayEntry.eveningEnd || defaults.eveningEnd || '').slice(0, 5)}
+                  onChange={(e) => handleSelectedTimeChange('eveningEnd', e.target.value)}
+                />
+              </div>
+            ) : null}
             <Input
               label="Holiday name (optional, marks day as Off)"
               placeholder="e.g. Pongal Holiday"
