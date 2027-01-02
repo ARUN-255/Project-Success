@@ -22,7 +22,6 @@ type MapRegionEvent = ViewStateChangeEvent & {
 };
 
 type Props = {
-  is3D?: boolean;
   pathPoints: LatLng[];
   cumDists: number[];
   stops: RouteStop[];
@@ -49,7 +48,6 @@ export function LiveTrackingMap({
   busProgressM,
   renderedBusPos,
   busBearingDeg,
-  is3D = true,
   followBus,
   onUserPan,
   yourStopLabel,
@@ -82,8 +80,8 @@ export function LiveTrackingMap({
       cameraRef.current?.easeTo({
         center: [renderedBusPos.lon, renderedBusPos.lat],
         zoom: 16.8,
-        bearing: is3D ? busBearingDeg : 0,
-        pitch: is3D ? 45 : 0,
+        bearing: busBearingDeg,
+        pitch: 45,
         padding: { top: 80, right: 0, bottom: 320, left: 0 },
         duration: 550,
       });
@@ -166,20 +164,6 @@ export function LiveTrackingMap({
       </View>
     );
   }
-
-  // Smooth 2D/3D toggle
-  useEffect(() => {
-    if (!mapReady || !cameraRef.current) return;
-    try {
-      (cameraRef.current as any)?.setCamera?.({
-        bearing: is3D ? busBearingDeg : 0,
-        pitch: is3D ? 45 : 0,
-        duration: 350,
-      });
-    } catch {
-      // Ignore if camera isn't mounted yet
-    }
-  }, [is3D, mapReady]);
 
   const relativeBusDeg = ((busBearingDeg - mapBearing) % 360 + 360) % 360;
 

@@ -40,8 +40,6 @@ type Props = {
   followBus: boolean;
   showMyStop: boolean;
   onRecenter: () => void;
-  is3D?: boolean;
-  onToggle3D?: () => void;
   onMyStop: () => void;
   onBusNotRunning?: () => void;
   requestLoading?: boolean;
@@ -64,8 +62,6 @@ export function TrackingBottomSheet({
   followBus,
   showMyStop,
   onRecenter,
-  is3D = true,
-  onToggle3D,
   onMyStop,
   onBusNotRunning,
   requestLoading = false,
@@ -89,26 +85,6 @@ export function TrackingBottomSheet({
     <View style={styles.sheetOuter} pointerEvents="box-none">
       <View style={styles.floatingRow} pointerEvents="box-none">
         <View style={styles.leftSlot} pointerEvents="box-none">
-          {onToggle3D ? (
-            <Pressable
-              onPress={() => {
-                Haptics.selectionAsync();
-                onToggle3D();
-              }}
-              style={[styles.modeTogglePill, is3D && styles.modeTogglePill3D]}
-              accessibilityLabel={is3D ? "Switch to 2D map" : "Switch to 3D map"}
-            >
-              <Text
-                style={[
-                  styles.modeToggleText,
-                  { fontFamily: bodyFont },
-                  is3D && styles.modeToggleText3D,
-                ]}
-              >
-                {is3D ? "3D" : "2D"}
-              </Text>
-            </Pressable>
-          ) : null}
           {live && !tripEnded && !live.stale ? (
             <View
               style={[
@@ -536,61 +512,24 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   leftSlot: {
-    alignItems: "center",
-    gap: 8,
-  },
-  modeTogglePill: {
-    minWidth: 48,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: radii.pill,
-    backgroundColor: colors.white,
-    borderWidth: 1.5,
-    borderColor: colors.borderLight,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.12,
-    shadowRadius: 4,
-    elevation: 4,
-  },
-  modeTogglePill3D: {
-    borderColor: colors.deepOrange,
-    backgroundColor: "#FFF7ED",
-  },
-  modeToggleText: {
-    fontSize: 12,
-    fontWeight: "800",
-    color: colors.deepNavy,
-    letterSpacing: 0.4,
-  },
-  modeToggleText3D: {
-    color: colors.deepOrange,
+    alignItems: "flex-start",
   },
   mapBrandTab: {
     alignSelf: "flex-end",
-    marginRight: 18,
-    marginBottom: -10,
-    zIndex: 4,
+    marginRight: 0,
+    marginBottom: -14,
+    paddingBottom: 18,
+    paddingTop: 5,
+    paddingHorizontal: 12,
+    zIndex: 10,
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
     backgroundColor: colors.white,
-    borderTopLeftRadius: 10,
-    borderTopRightRadius: 10,
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 14,
     borderBottomLeftRadius: 0,
     borderBottomRightRadius: 0,
-    borderWidth: 1,
-    borderBottomWidth: 0,
-    borderColor: "rgba(15, 23, 42, 0.08)",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    elevation: 3,
   },
   mapBrandText: {
     fontSize: 11,
@@ -669,6 +608,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   cardBox: {
+    borderTopRightRadius: 0,
     borderRadius: radii.card,
     borderWidth: 1,
     borderColor: colors.borderLight,
