@@ -34,6 +34,13 @@ type Props = {
   passedStudentStop: boolean;
   reachedDestination: boolean;
   etaDetails: EtaDetails | null;
+  stopEtas?: Record<number, EtaDetails>;
+  finalStopEta?: {
+    stopName: string;
+    arrivalTimeLabel: string;
+    statusKind: EtaDetails["statusKind"];
+    lateMinutes: number;
+  } | null;
   directDistLabel: string | null;
   nextStop: RouteStop | null;
   stops: RouteStop[];
@@ -57,6 +64,8 @@ export function TrackingBottomSheet({
   passedStudentStop,
   reachedDestination,
   etaDetails,
+  stopEtas = {},
+  finalStopEta = null,
   directDistLabel,
   nextStop,
   stops,
@@ -392,6 +401,22 @@ export function TrackingBottomSheet({
                       ) : null}
                     </>
                   ) : null}
+                  {finalStopEta && studentStop.stopName !== finalStopEta.stopName ? (
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        styles.finalEtaLine,
+                        { fontFamily: bodyFont },
+                        finalStopEta.statusKind === "late_red"
+                          ? styles.etaRed
+                          : finalStopEta.statusKind === "late_amber"
+                          ? styles.etaAmber
+                          : styles.etaGreen,
+                      ]}
+                    >
+                      {finalStopEta.stopName} · est. {finalStopEta.arrivalTimeLabel}
+                    </Text>
+                  ) : null}
                 </View>
               ) : null}
 
@@ -519,24 +544,52 @@ export function TrackingBottomSheet({
                     ) : null}
                   </View>
 
-                  <Text
-                    style={[
-                      styles.timelineTime,
-                      { fontFamily: bodyFont },
-                      isNext && styles.timelineTimeNext,
-                    ]}
-                  >
-                    {timeStr}
-                  </Text>
+                  {(() => {
+                    const liveEta = !isPassed ? stopEtas[s.stopId] : undefined;
+                    const showLive =
+                      Boolean(liveEta) &&
+                      liveEta!.arrivalTimeLabel !== timeStr;
+                    const liveColor =
+                      liveEta?.statusKind === "late_red"
+                        ? styles.etaRed
+                        : liveEta?.statusKind === "late_amber"
+                        ? styles.etaAmber
+                        : styles.etaGreen;
+                    return (
+                      <View style={styles.timelineTimesWrap}>
+                        <Text
+                          style={[
+                            styles.timelineTime,
+                            { fontFamily: bodyFont },
+                            showLive && styles.timelineTimeStriked,
+                            !showLive && isNext && styles.timelineTimeNext,
+                          ]}
+                        >
+                          {timeStr}
+                        </Text>
+                        {showLive && liveEta ? (
+                          <Text
+                            style={[
+                              styles.timelineTimeLive,
+                              { fontFamily: bodyFont },
+                              liveColor,
+                            ]}
+                          >
+                            {liveEta.arrivalTimeLabel}
+                          </Text>
+                        ) : null}
+                      </View>
+                    );
+                  })()}
                 </View>
               );
             })}
-            <View style={styles.sheetAdWrap} pointerEvents="none">
-              <AdBanner compact />
-            </View>
           </ScrollView>
         </GestureDetector>
       ) : null}
+      <View style={styles.pinnedAdWrap} pointerEvents="none">
+        <AdBanner compact />
+      </View>
       </View>
       </Animated.View>
     </View>
@@ -796,7 +849,36 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   youTagText: { fontSize: 12, fontWeight: "700", color: colors.deepOrange },
-  sheetAdWrap: { marginTop: 10 },
+  pinnedAdWrap: {
+    borderTopWidth: 1,
+    borderTopColor: colors.borderLight,
+    paddingTop: 8,
+    marginTop: 4,
+  },
+  finalEtaLine: {
+    marginTop: 4,
+    fontSize: 13,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
+  timelineTimesWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    flexShrink: 0,
+  },
+  timelineTimeStriked: {
+    textDecorationLine: "line-through",
+    opacity: 0.7,
+  },
+  timelineTimeLive: {
+    fontSize: 14,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
+  etaRed: { color: colors.error },
+  etaAmber: { color: "#D97706" },
+  etaGreen: { color: "#14B85A" },
   notRunningBtn: {
     marginTop: 4,
     paddingVertical: 12,

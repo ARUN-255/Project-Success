@@ -541,15 +541,48 @@ export default function TrackScreen() {
       ? Math.max(0, studentStopDistM - busProgressM)
       : null;
 
+  const medianSpeedKmh = useMemo(
+    () => computeMedianSpeedKmh(recentSpeeds),
+    [recentSpeeds]
+  );
+
   const etaDetails = useMemo(() => {
     if (!live || live.stale || passedStudentStop || remainingMeters == null || !studentStop) {
       return null;
     }
-    const medianSpeed = computeMedianSpeedKmh(recentSpeeds);
     const sched =
       tripType === "EVENING" ? studentStop.eveningTime : studentStop.morningTime;
-    return computeEtaDetails(remainingMeters, medianSpeed, sched);
-  }, [live, passedStudentStop, remainingMeters, studentStop, recentSpeeds, tripType]);
+    return computeEtaDetails(remainingMeters, medianSpeedKmh, sched);
+  }, [live, passedStudentStop, remainingMeters, studentStop, medianSpeedKmh, tripType]);
+
+  const stopEtas = useMemo(() => {
+    const map: Record<number, ReturnType<typeof computeEtaDetails>> = {};
+    if (!live || live.stale || tripEnded || stops.length === 0) return map;
+    for (const s of stops) {
+      const dist = stopDistMap[s.stopId];
+      if (dist == null || dist < busProgressM - 30) continue;
+      const sched = tripType === "EVENING" ? s.eveningTime : s.morningTime;
+      map[s.stopId] = computeEtaDetails(
+        Math.max(0, dist - busProgressM),
+        medianSpeedKmh,
+        sched
+      );
+    }
+    return map;
+  }, [live, tripEnded, stops, stopDistMap, busProgressM, medianSpeedKmh, tripType]);
+
+  const finalStopEta = useMemo(() => {
+    if (!live || live.stale || tripEnded || stops.length === 0) return null;
+    const last = stops[stops.length - 1];
+    const eta = stopEtas[last.stopId];
+    if (!eta) return null;
+    return {
+      stopName: last.stopName,
+      arrivalTimeLabel: eta.arrivalTimeLabel,
+      statusKind: eta.statusKind,
+      lateMinutes: eta.lateMinutes,
+    };
+  }, [live, tripEnded, stops, stopEtas]);
 
   const directDistLabel = useMemo(() => {
     if (!live || !studentStop) return null;
@@ -582,9 +615,10 @@ export default function TrackScreen() {
     if (renderedBusPos) {
       cameraRef.current?.easeTo({
         center: [renderedBusPos.lon, renderedBusPos.lat],
-        zoom: 16.5,
-        bearing: 0,
-        padding: { top: 90, right: 0, bottom: 260, left: 0 },
+        zoom: 16.8,
+        bearing: busBearingDeg,
+        pitch: 45,
+        padding: { top: 140, right: 0, bottom: 220, left: 0 },
         duration: 500,
       });
     } else {
@@ -810,6 +844,8 @@ export default function TrackScreen() {
         passedStudentStop={passedStudentStop}
         reachedDestination={reachedDestination}
         etaDetails={etaDetails}
+        stopEtas={stopEtas}
+        finalStopEta={finalStopEta}
         directDistLabel={directDistLabel}
         nextStop={nextStop}
         stops={stops}
