@@ -78,13 +78,14 @@ export function LiveTrackingMap({
     try {
       cameraRef.current?.easeTo({
         center: [renderedBusPos.lon, renderedBusPos.lat],
-        zoom: 16.5,
-        bearing: 0,
-        padding: { top: 90, right: 0, bottom: 260, left: 0 },
+        zoom: 16.8,
+        bearing: busBearingDeg,
+        pitch: 45,
+        padding: { top: 140, right: 0, bottom: 220, left: 0 },
         duration: 550,
       });
     } catch {}
-  }, [mapReady, followBus, renderedBusPos, cameraRef]);
+  }, [mapReady, followBus, renderedBusPos, busBearingDeg, cameraRef]);
 
   const { travelled, upcoming } = useMemo(() => {
     if (pathPoints.length < 2 || cumDists.length < 2) {
