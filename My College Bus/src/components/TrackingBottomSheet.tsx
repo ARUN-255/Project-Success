@@ -139,6 +139,7 @@ export function TrackingBottomSheet({
         ]}
       >
         <View style={styles.sheetInner}>
+          <View style={styles.cardWithTab}>
           <Pressable
             onPress={() =>
               Alert.alert(
@@ -486,6 +487,8 @@ export function TrackingBottomSheet({
             )}
           </View>
 
+          </View>
+
           {/* Zone 3: stationary pinned ad bar below the scrollable card */}
           <View style={styles.pinnedAdWrap} pointerEvents="none">
             <AdBanner compact />
@@ -513,6 +516,9 @@ const styles = StyleSheet.create({
   },
   leftSlot: {
     alignItems: "flex-start",
+  },
+  cardWithTab: {
+    gap: 0,
   },
   mapBrandTab: {
     alignSelf: "flex-end",
