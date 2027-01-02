@@ -150,7 +150,7 @@ export function TrackingBottomSheet({
             hitSlop={6}
             accessibilityLabel="Map attribution"
           >
-            <Svg width={12} height={12} viewBox="0 0 24 24" fill="none">
+            <Svg width={9} height={9} viewBox="0 0 24 24" fill="none">
               <Path
                 d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 110-5 2.5 2.5 0 010 5z"
                 fill="#1D4ED8"
@@ -517,39 +517,39 @@ const styles = StyleSheet.create({
   mapBrandTab: {
     alignSelf: "flex-end",
     marginRight: 0,
-    marginBottom: -14,
-    paddingBottom: 18,
-    paddingTop: 5,
-    paddingHorizontal: 12,
+    marginBottom: -13,
+    paddingBottom: 15,
+    paddingTop: 3,
+    paddingHorizontal: 8,
     zIndex: 10,
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+    gap: 3,
     backgroundColor: colors.white,
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 14,
+    borderTopLeftRadius: 8,
+    borderTopRightRadius: 10,
     borderBottomLeftRadius: 0,
     borderBottomRightRadius: 0,
   },
   mapBrandText: {
-    fontSize: 11,
+    fontSize: 9,
     fontWeight: "700",
     color: colors.deepNavy,
   },
   mapInfoCircle: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    borderWidth: 1.2,
+    width: 11,
+    height: 11,
+    borderRadius: 5.5,
+    borderWidth: 1,
     borderColor: "#64748B",
     alignItems: "center",
     justifyContent: "center",
   },
   mapInfoText: {
-    fontSize: 9,
+    fontSize: 7.5,
     fontWeight: "700",
     color: "#475569",
-    lineHeight: 11,
+    lineHeight: 9,
   },
   speedBadge: {
     width: 64,
