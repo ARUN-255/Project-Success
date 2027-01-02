@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { formatTime12h, type LiveLocationResponse } from "@/api/location";
 import type { RouteStop, TripType } from "@/api/routes";
+import { AdBanner } from "@/components/AdBanner";
 import { useLanguage } from "@/i18n";
 import { colors, fonts, radii, shadows, spacing } from "@/theme";
 import type { EtaDetails } from "@/utils/polyline";
@@ -181,6 +182,9 @@ export function TrackingBottomSheet({
   }));
 
   const showTimeline = canExpand && snapIndex > 0;
+  const nextIdx = nextStop
+    ? stops.findIndex((s) => s.stopId === nextStop.stopId)
+    : -1;
 
   return (
     <View style={styles.sheetOuter} pointerEvents="box-none">
@@ -240,6 +244,7 @@ export function TrackingBottomSheet({
           animatedSheetStyle,
         ]}
       >
+      <View style={styles.sheetInner}>
       <GestureDetector gesture={headerPan}>
         <View style={styles.dragHeader}>
           <View style={styles.handle} />
@@ -434,40 +439,105 @@ export function TrackingBottomSheet({
               scrollY.value = e.nativeEvent.contentOffset.y;
             }}
           >
-            {stops.map((s) => {
+            {stops.map((s, idx) => {
               const isMine = s.stopId === studentStopId;
+              const isNext = nextIdx >= 0 && idx === nextIdx;
+              const isPassed = nextIdx >= 0 && idx < nextIdx;
+              const isFirst = idx === 0;
+              const isLast = idx === stops.length - 1;
+              const topPassed = nextIdx >= 0 && idx <= nextIdx;
+              const bottomPassed = nextIdx >= 0 && idx < nextIdx;
               const timeStr = formatTime12h(
                 tripType === "EVENING" ? s.eveningTime : s.morningTime
               );
               return (
-                <View key={s.stopId} style={styles.timelineRow}>
-                  <View style={[styles.timelineDot, isMine && styles.timelineDotMine]} />
+                <View
+                  key={s.stopId}
+                  style={[styles.timelineRow, isNext && styles.timelineRowNext]}
+                >
+                  <View style={styles.timelineRail}>
+                    {!isFirst ? (
+                      <View
+                        style={[
+                          styles.railSegment,
+                          styles.railTop,
+                          topPassed ? styles.railPassed : styles.railUpcoming,
+                        ]}
+                      />
+                    ) : null}
+                    {!isLast ? (
+                      <View
+                        style={[
+                          styles.railSegment,
+                          styles.railBottom,
+                          bottomPassed ? styles.railPassed : styles.railUpcoming,
+                        ]}
+                      />
+                    ) : null}
+                    {isNext ? (
+                      <View style={styles.timelineDotNext}>
+                        <Svg width={12} height={12} viewBox="0 0 12 12" fill="none">
+                          <Path
+                            d="M2.5 6H9.5M6.5 3L9.5 6L6.5 9"
+                            stroke={colors.white}
+                            strokeWidth={1.8}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </Svg>
+                      </View>
+                    ) : (
+                      <View
+                        style={[
+                          styles.timelineDot,
+                          isPassed && styles.timelineDotPassed,
+                          isMine && styles.timelineDotMine,
+                        ]}
+                      />
+                    )}
+                  </View>
+
+                  <View style={styles.timelineNameWrap}>
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        styles.timelineName,
+                        { fontFamily: bodyFont },
+                        isPassed && styles.timelineNamePassed,
+                        isNext && styles.timelineNameNext,
+                        isMine && styles.timelineNameMine,
+                      ]}
+                    >
+                      {s.stopName}
+                    </Text>
+                    {isMine ? (
+                      <View style={styles.youTag}>
+                        <Text style={[styles.youTagText, { fontFamily: bodyFont }]}>
+                          {t("trackYouBadge")}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+
                   <Text
-                    numberOfLines={1}
                     style={[
-                      styles.timelineName,
+                      styles.timelineTime,
                       { fontFamily: bodyFont },
-                      isMine && styles.timelineNameMine,
+                      isNext && styles.timelineTimeNext,
                     ]}
                   >
-                    {s.stopName}
-                  </Text>
-                  {isMine ? (
-                    <View style={styles.youTag}>
-                      <Text style={[styles.youTagText, { fontFamily: bodyFont }]}>
-                        {t("trackYouBadge")}
-                      </Text>
-                    </View>
-                  ) : null}
-                  <Text style={[styles.timelineTime, { fontFamily: bodyFont }]}>
                     {timeStr}
                   </Text>
                 </View>
               );
             })}
+            <View style={styles.sheetAdWrap} pointerEvents="none">
+              <AdBanner compact />
+            </View>
           </ScrollView>
         </GestureDetector>
       ) : null}
+      </View>
       </Animated.View>
     </View>
   );
@@ -541,8 +611,14 @@ const styles = StyleSheet.create({
     borderTopRightRadius: radii.sheet,
     paddingHorizontal: spacing.pageMargin,
     paddingTop: 10,
-    gap: 8,
     ...shadows.sheet,
+  },
+  sheetInner: {
+    flex: 1,
+    width: "100%",
+    maxWidth: 560,
+    alignSelf: "center",
+    gap: 8,
   },
   dragHeader: {
     gap: 10,
@@ -655,26 +731,72 @@ const styles = StyleSheet.create({
   },
   nextStopText: { flex: 1, fontSize: 15, fontWeight: "700", color: colors.deepNavy },
   stopsScroll: { flex: 1 },
-  stopsScrollContent: { paddingBottom: 8 },
-  timelineRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8 },
+  stopsScrollContent: { paddingBottom: 12 },
+  timelineRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    minHeight: 42,
+    paddingHorizontal: 6,
+    borderRadius: 12,
+  },
+  timelineRowNext: {
+    backgroundColor: "#FFF3E8",
+  },
+  timelineRail: {
+    width: 24,
+    alignSelf: "stretch",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  railSegment: {
+    position: "absolute",
+    width: 2.5,
+  },
+  railTop: { top: 0, bottom: "50%" },
+  railBottom: { top: "50%", bottom: 0 },
+  railPassed: { backgroundColor: colors.deepOrange },
+  railUpcoming: { backgroundColor: colors.borderLight },
   timelineDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
     backgroundColor: colors.white,
     borderWidth: 2,
     borderColor: colors.deepNavy,
+    zIndex: 1,
   },
+  timelineDotPassed: { borderColor: "#9CA3AF" },
   timelineDotMine: { borderColor: colors.deepOrange, borderWidth: 3 },
-  timelineName: { flex: 1, fontSize: 15, color: colors.deepNavy },
-  timelineNameMine: { fontWeight: "700" },
+  timelineDotNext: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: colors.deepOrange,
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 1,
+  },
+  timelineNameWrap: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minWidth: 0,
+  },
+  timelineName: { flexShrink: 1, fontSize: 15, color: colors.deepNavy },
+  timelineNamePassed: { color: colors.textSecondary },
+  timelineNameNext: { fontWeight: "700", color: colors.deepOrange },
+  timelineNameMine: { fontWeight: "700", color: colors.deepNavy },
   youTag: {
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: radii.pill,
     backgroundColor: "#FFF3E8",
+    flexShrink: 0,
   },
-  youTagText: { fontSize: 13, fontWeight: "700", color: colors.deepOrange },
+  youTagText: { fontSize: 12, fontWeight: "700", color: colors.deepOrange },
+  sheetAdWrap: { marginTop: 10 },
   notRunningBtn: {
     marginTop: 4,
     paddingVertical: 12,
@@ -693,8 +815,13 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   timelineTime: {
-    fontSize: 15,
+    fontSize: 14,
     color: colors.textSecondary,
     fontVariant: ["tabular-nums"],
+    flexShrink: 0,
+  },
+  timelineTimeNext: {
+    fontWeight: "700",
+    color: colors.deepOrange,
   },
 });

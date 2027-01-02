@@ -128,20 +128,38 @@ export default function VerifyEmailScreen() {
           return;
         }
         if (err.status === 403) {
-          setErrorCard({
-            title: t("errWrongDomainTitle"),
-            body: t("errWrongDomainSub").replace(
-              "{domain}",
-              lookup.emailDomain
-            ),
-            cta: t("tryAnotherEmailBtn"),
-          });
+          const isDomainErr = /college email|@/i.test(err.message);
+          setErrorCard(
+            isDomainErr
+              ? {
+                  title: t("errWrongDomainTitle"),
+                  body: t("errWrongDomainSub").replace(
+                    "{domain}",
+                    lookup.emailDomain
+                  ),
+                  cta: t("tryAnotherEmailBtn"),
+                }
+              : {
+                  title: t("errGeneric"),
+                  body: err.message,
+                  cta: t("retryBtn"),
+                }
+          );
         } else if (err.status === 409) {
-          setErrorCard({
-            title: t("errEmailLinkedTitle"),
-            body: t("errEmailLinkedSub"),
-            cta: t("useAnotherEmailBtn"),
-          });
+          const isDifferentEmail = /different email/i.test(err.message);
+          setErrorCard(
+            isDifferentEmail
+              ? {
+                  title: t("errGeneric"),
+                  body: err.message,
+                  cta: t("useAnotherEmailBtn"),
+                }
+              : {
+                  title: t("errEmailLinkedTitle"),
+                  body: t("errEmailLinkedSub"),
+                  cta: t("useAnotherEmailBtn"),
+                }
+          );
         } else if (err.status === 503) {
           setErrorCard({
             title: t("errServiceUnavailable"),

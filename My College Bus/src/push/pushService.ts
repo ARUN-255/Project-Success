@@ -63,7 +63,6 @@ export async function ensureBusUpdatesChannel(): Promise<void> {
       name: ANDROID_BUS_UPDATES_CHANNEL_NAME,
       importance: AndroidImportance.HIGH,
       vibrationPattern: [0, 250, 150, 250],
-      sound: "default",
     }
   );
 }

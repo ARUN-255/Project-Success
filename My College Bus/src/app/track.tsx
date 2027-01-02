@@ -781,10 +781,6 @@ export default function TrackScreen() {
             </Pressable>
           ) : null}
 
-          <View pointerEvents="none">
-            <AdBanner compact />
-          </View>
-
           {requestError ? (
             <View style={styles.reqErrorBanner}>
               <Text style={[styles.reqErrorText, { fontFamily: bodyFont }]}>
