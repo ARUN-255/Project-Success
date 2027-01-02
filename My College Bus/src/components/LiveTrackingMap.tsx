@@ -81,7 +81,7 @@ export function LiveTrackingMap({
         zoom: 16.8,
         bearing: busBearingDeg,
         pitch: 45,
-        padding: { top: 140, right: 0, bottom: 220, left: 0 },
+        padding: { top: 80, right: 0, bottom: 320, left: 0 },
         duration: 550,
       });
     } catch {}

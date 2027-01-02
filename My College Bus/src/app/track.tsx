@@ -618,7 +618,7 @@ export default function TrackScreen() {
         zoom: 16.8,
         bearing: busBearingDeg,
         pitch: 45,
-        padding: { top: 140, right: 0, bottom: 220, left: 0 },
+        padding: { top: 80, right: 0, bottom: 320, left: 0 },
         duration: 500,
       });
     } else {
@@ -772,18 +772,6 @@ export default function TrackScreen() {
                 />
               </Svg>
             </Pressable>
-
-            <View style={styles.topTextCol}>
-              <Text numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.82} style={styles.topRouteTitle}>
-                {busNumber ? `${t("trackRoutePrefix")}${busNumber} · ` : ""}
-                {route?.name ?? ""}
-              </Text>
-              {topSecondLine ? (
-                <Text numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.85} style={[styles.topSecondLine, { fontFamily: bodyFont }]}>
-                  {topSecondLine}
-                </Text>
-              ) : null}
-            </View>
 
             <View style={[styles.statusChip, { backgroundColor: topChip.bg }]}>
               <View style={[styles.chipDot, { backgroundColor: topChip.dot }]} />
@@ -963,25 +951,20 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   topBar: {
-    minHeight: 56,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: radii.pill,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  backBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     backgroundColor: colors.white,
     borderWidth: 1,
     borderColor: colors.borderLight,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    ...shadows.soft,
-  },
-  backBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: radii.pill,
-    backgroundColor: "#F4F2FA",
     alignItems: "center",
     justifyContent: "center",
+    ...shadows.soft,
   },
   topTextCol: { flex: 1, gap: 1 },
   topRouteTitle: {

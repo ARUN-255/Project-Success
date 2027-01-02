@@ -77,7 +77,7 @@ export function TrackingBottomSheet({
 
   // Fixed middle-box height keeps the map visible above and ad bar stationary below
   const cardBoxMaxH = showTimeline
-    ? Math.max(220, Math.min(340, Math.round(winH * 0.42)))
+    ? Math.max(190, Math.min(255, Math.round(winH * 0.34)))
     : undefined;
 
   return (
@@ -534,18 +534,15 @@ const styles = StyleSheet.create({
     color: colors.deepNavy,
   },
   bottomContainer: {
-    backgroundColor: colors.white,
-    borderTopLeftRadius: radii.sheet,
-    borderTopRightRadius: radii.sheet,
-    paddingHorizontal: spacing.pageMargin,
-    paddingTop: 12,
-    ...shadows.sheet,
+    backgroundColor: "transparent",
+    paddingHorizontal: spacing.md,
+    paddingTop: 0,
   },
   sheetInner: {
     width: "100%",
-    maxWidth: 560,
+    maxWidth: 460,
     alignSelf: "center",
-    gap: 8,
+    gap: 6,
   },
   cardBox: {
     borderRadius: radii.card,
@@ -553,6 +550,7 @@ const styles = StyleSheet.create({
     borderColor: colors.borderLight,
     backgroundColor: colors.white,
     overflow: "hidden",
+    ...shadows.soft,
   },
   boxScroll: {
     flex: 1,
@@ -772,9 +770,8 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
   pinnedAdWrap: {
-    borderTopWidth: 1,
-    borderTopColor: colors.borderLight,
-    paddingTop: 8,
+    borderRadius: radii.card,
+    overflow: "hidden",
   },
   notRunningBtn: {
     marginTop: 4,
