@@ -111,6 +111,7 @@ export default function TrackScreen() {
   const [recentSpeeds, setRecentSpeeds] = useState<number[]>([]);
 
   const [followBus, setFollowBus] = useState(true);
+  const [is3D, setIs3D] = useState(true);
   const [shareLocEnabled, setShareLocEnabled] = useState(false);
   const [requestLoading, setRequestLoading] = useState(false);
   const [requestError, setRequestError] = useState<string | null>(null);
@@ -735,6 +736,7 @@ export default function TrackScreen() {
     <GestureHandlerRootView style={styles.screen}>
       <View style={styles.mapWrap}>
         <LiveTrackingMap
+        is3D={is3D}
           pathPoints={pathPoints}
           cumDists={cumDists}
           stops={stops}
@@ -840,6 +842,8 @@ export default function TrackScreen() {
         followBus={followBus}
         showMyStop={Boolean(studentStop && !passedStudentStop && !tripEnded)}
         onRecenter={handleRecenter}
+        is3D={is3D}
+        onToggle3D={() => setIs3D((prev) => !prev)}
         onMyStop={handleMyStop}
         onBusNotRunning={!live && !tripEnded ? handleBusNotRunning : undefined}
         requestLoading={requestLoading}

@@ -6,6 +6,7 @@ import {
   Text,
   useWindowDimensions,
   View,
+  Alert,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
@@ -39,6 +40,8 @@ type Props = {
   followBus: boolean;
   showMyStop: boolean;
   onRecenter: () => void;
+  is3D?: boolean;
+  onToggle3D?: () => void;
   onMyStop: () => void;
   onBusNotRunning?: () => void;
   requestLoading?: boolean;
@@ -61,6 +64,8 @@ export function TrackingBottomSheet({
   followBus,
   showMyStop,
   onRecenter,
+  is3D = true,
+  onToggle3D,
   onMyStop,
   onBusNotRunning,
   requestLoading = false,
@@ -84,6 +89,26 @@ export function TrackingBottomSheet({
     <View style={styles.sheetOuter} pointerEvents="box-none">
       <View style={styles.floatingRow} pointerEvents="box-none">
         <View style={styles.leftSlot} pointerEvents="box-none">
+          {onToggle3D ? (
+            <Pressable
+              onPress={() => {
+                Haptics.selectionAsync();
+                onToggle3D();
+              }}
+              style={[styles.modeTogglePill, is3D && styles.modeTogglePill3D]}
+              accessibilityLabel={is3D ? "Switch to 2D map" : "Switch to 3D map"}
+            >
+              <Text
+                style={[
+                  styles.modeToggleText,
+                  { fontFamily: bodyFont },
+                  is3D && styles.modeToggleText3D,
+                ]}
+              >
+                {is3D ? "3D" : "2D"}
+              </Text>
+            </Pressable>
+          ) : null}
           {live && !tripEnded && !live.stale ? (
             <View
               style={[
@@ -138,6 +163,30 @@ export function TrackingBottomSheet({
         ]}
       >
         <View style={styles.sheetInner}>
+          <Pressable
+            onPress={() =>
+              Alert.alert(
+                "Map Attribution",
+                "© OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors\nPowered by MapLibre"
+              )
+            }
+            style={styles.mapBrandTab}
+            hitSlop={6}
+            accessibilityLabel="Map attribution"
+          >
+            <Svg width={12} height={12} viewBox="0 0 24 24" fill="none">
+              <Path
+                d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 110-5 2.5 2.5 0 010 5z"
+                fill="#1D4ED8"
+              />
+            </Svg>
+            <Text style={[styles.mapBrandText, { fontFamily: bodyFont }]}>
+              MapLibre
+            </Text>
+            <View style={styles.mapInfoCircle}>
+              <Text style={styles.mapInfoText}>i</Text>
+            </View>
+          </Pressable>
           {/* Zone 2: fixed-height scrollable white card box */}
           <View
             style={[
@@ -487,7 +536,81 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   leftSlot: {
-    alignItems: "flex-start",
+    alignItems: "center",
+    gap: 8,
+  },
+  modeTogglePill: {
+    minWidth: 48,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+    backgroundColor: colors.white,
+    borderWidth: 1.5,
+    borderColor: colors.borderLight,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  modeTogglePill3D: {
+    borderColor: colors.deepOrange,
+    backgroundColor: "#FFF7ED",
+  },
+  modeToggleText: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: colors.deepNavy,
+    letterSpacing: 0.4,
+  },
+  modeToggleText3D: {
+    color: colors.deepOrange,
+  },
+  mapBrandTab: {
+    alignSelf: "flex-end",
+    marginRight: 18,
+    marginBottom: -10,
+    zIndex: 4,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    backgroundColor: colors.white,
+    borderTopLeftRadius: 10,
+    borderTopRightRadius: 10,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+    borderWidth: 1,
+    borderBottomWidth: 0,
+    borderColor: "rgba(15, 23, 42, 0.08)",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: -2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  mapBrandText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: colors.deepNavy,
+  },
+  mapInfoCircle: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    borderWidth: 1.2,
+    borderColor: "#64748B",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  mapInfoText: {
+    fontSize: 9,
+    fontWeight: "700",
+    color: "#475569",
+    lineHeight: 11,
   },
   speedBadge: {
     width: 64,
@@ -516,7 +639,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   floatingControls: {
-    marginBottom: 44,
+    marginBottom: 16,
     gap: 8,
     alignItems: "flex-end",
   },

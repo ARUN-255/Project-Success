@@ -9,7 +9,6 @@ import {
 } from "@maplibre/maplibre-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type NativeSyntheticEvent, StyleSheet, Text, useWindowDimensions, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import type { LiveLocationResponse } from "@/api/location";
 import type { RouteStop } from "@/api/routes";
@@ -23,6 +22,7 @@ type MapRegionEvent = ViewStateChangeEvent & {
 };
 
 type Props = {
+  is3D?: boolean;
   pathPoints: LatLng[];
   cumDists: number[];
   stops: RouteStop[];
@@ -49,6 +49,7 @@ export function LiveTrackingMap({
   busProgressM,
   renderedBusPos,
   busBearingDeg,
+  is3D = true,
   followBus,
   onUserPan,
   yourStopLabel,
@@ -59,7 +60,6 @@ export function LiveTrackingMap({
   const [mapReady, setMapReady] = useState(false);
   const [mapBearing, setMapBearing] = useState(0);
   const { height: winH } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     if (!MAP_STYLE_URL || !mapReady || initialFittedRef.current || pathPoints.length < 2) return;
@@ -82,8 +82,8 @@ export function LiveTrackingMap({
       cameraRef.current?.easeTo({
         center: [renderedBusPos.lon, renderedBusPos.lat],
         zoom: 16.8,
-        bearing: busBearingDeg,
-        pitch: 45,
+        bearing: is3D ? busBearingDeg : 0,
+        pitch: is3D ? 45 : 0,
         padding: { top: 80, right: 0, bottom: 320, left: 0 },
         duration: 550,
       });
@@ -167,6 +167,20 @@ export function LiveTrackingMap({
     );
   }
 
+  // Smooth 2D/3D toggle
+  useEffect(() => {
+    if (!mapReady || !cameraRef.current) return;
+    try {
+      (cameraRef.current as any)?.setCamera?.({
+        bearing: is3D ? busBearingDeg : 0,
+        pitch: is3D ? 45 : 0,
+        duration: 350,
+      });
+    } catch {
+      // Ignore if camera isn't mounted yet
+    }
+  }, [is3D, mapReady]);
+
   const relativeBusDeg = ((busBearingDeg - mapBearing) % 360 + 360) % 360;
 
   return (
@@ -174,20 +188,8 @@ export function LiveTrackingMap({
       style={styles.map}
       mapStyle={MAP_STYLE_URL}
       compass={false}
-      logoPosition={{
-        bottom:
-          Math.max(190, Math.min(255, Math.round(winH * 0.34))) +
-          68 +
-          Math.max(10, insets.bottom),
-        right: 48,
-      }}
-      attributionPosition={{
-        bottom:
-          Math.max(190, Math.min(255, Math.round(winH * 0.34))) +
-          68 +
-          Math.max(10, insets.bottom),
-        right: 18,
-      }}
+      logo={false}
+      attribution={false}
       onRegionWillChange={handleRegionWillChange}
       onRegionIsChanging={handleRegionChange}
       onRegionDidChange={handleRegionChange}
