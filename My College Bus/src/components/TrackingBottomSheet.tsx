@@ -28,6 +28,7 @@ type Props = {
   studentStop: RouteStop | null;
   studentStopId: number | null;
   passedStudentStop: boolean;
+  passedMinsAgo?: number | null;
   reachedDestination: boolean;
   etaDetails: EtaDetails | null;
   stopEtas?: Record<number, EtaDetails>;
@@ -56,6 +57,7 @@ export function TrackingBottomSheet({
   studentStop,
   studentStopId,
   passedStudentStop,
+  passedMinsAgo = null,
   reachedDestination,
   etaDetails,
   stopEtas = {},
@@ -365,7 +367,16 @@ export function TrackingBottomSheet({
                         {t("trackUpdatedSuffix")}
                       </Text>
                     ) : passedStudentStop ? (
-                      <Text style={styles.passedText}>{t("trackPassedYourStop")}</Text>
+                      <>
+                        <Text style={styles.passedText}>{t("trackPassedYourStop")}</Text>
+                        {passedMinsAgo != null ? (
+                          <Text style={[styles.passedAgoText, { fontFamily: bodyFont }]}>
+                            {lang === "ta"
+                              ? `சுமார் ${passedMinsAgo} நிமிடங்களுக்கு முன்பு கடந்துவிட்டது`
+                              : `Crossed ~${passedMinsAgo} min ago`}
+                          </Text>
+                        ) : null}
+                      </>
                     ) : etaDetails ? (
                       <>
                         <View style={styles.etaRow}>
@@ -1057,6 +1068,12 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: colors.textSecondary,
     textAlign: "center",
+  },
+  passedAgoText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: colors.textSecondary,
+    marginTop: 2,
   },
   notRunningBtn: {
     marginTop: 4,

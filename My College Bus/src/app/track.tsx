@@ -542,6 +542,7 @@ export default function TrackScreen() {
     studentStopDistM != null &&
     busProgressM > studentStopDistM + 60;
 
+
   const remainingMeters =
     live != null && studentStopDistM != null
       ? Math.max(0, studentStopDistM - busProgressM)
@@ -551,6 +552,14 @@ export default function TrackScreen() {
     () => computeMedianSpeedKmh(recentSpeeds),
     [recentSpeeds]
   );
+
+  const passedMinsAgo = useMemo(() => {
+    if (!passedStudentStop || studentStopDistM == null || !live) return null;
+    const pastMeters = Math.max(0, busProgressM - studentStopDistM);
+    const speed = medianSpeedKmh > 3 ? medianSpeedKmh : live.speedKmh ?? 0;
+    if (speed < 3) return null;
+    return Math.max(1, Math.round(((pastMeters / 1000) / speed) * 60));
+  }, [passedStudentStop, studentStopDistM, busProgressM, medianSpeedKmh, live]);
 
   const etaDetails = useMemo(() => {
     if (!live || live.stale || passedStudentStop || remainingMeters == null || !studentStop) {
@@ -836,6 +845,7 @@ export default function TrackScreen() {
         studentStop={studentStop}
         studentStopId={studentStopId}
         passedStudentStop={passedStudentStop}
+        passedMinsAgo={passedMinsAgo}
         reachedDestination={reachedDestination}
         etaDetails={etaDetails}
         stopEtas={stopEtas}
