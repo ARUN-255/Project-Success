@@ -611,18 +611,23 @@ export function TrackingBottomSheet({
                     })}
 
                     <View style={styles.loveFooter}>
-                      <Text style={[styles.loveFooterText, { fontFamily: bodyFont }]}>
-                        Made with
+                      <Text style={styles.loveFooterHero}>
+                        {"Ride\non time!"}
                       </Text>
-                      <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
-                        <Path
-                          d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"
-                          fill="rgba(220, 38, 38, 0.55)"
-                        />
-                      </Svg>
-                      <Text style={[styles.loveFooterText, { fontFamily: bodyFont }]}>
-                        for students
-                      </Text>
+                      <View style={styles.loveFooterRow}>
+                        <Text style={[styles.loveFooterText, { fontFamily: bodyFont }]}>
+                          Made with
+                        </Text>
+                        <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
+                          <Path
+                            d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"
+                            fill="#EF4444"
+                          />
+                        </Svg>
+                        <Text style={[styles.loveFooterText, { fontFamily: bodyFont }]}>
+                          for students
+                        </Text>
+                      </View>
                     </View>
                   </View>
                 ) : null}
@@ -984,17 +989,29 @@ const styles = StyleSheet.create({
   etaAmber: { color: "#D97706" },
   etaGreen: { color: "#14B85A" },
   loveFooter: {
+    alignItems: "flex-start",
+    paddingHorizontal: 8,
+    paddingTop: 28,
+    paddingBottom: 18,
+    gap: 8,
+  },
+  loveFooterHero: {
+    fontSize: 38,
+    fontWeight: "900",
+    lineHeight: 40,
+    letterSpacing: -0.8,
+    color: "rgba(100, 116, 139, 0.42)",
+  },
+  loveFooterRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
     gap: 5,
-    paddingTop: 18,
-    paddingBottom: 10,
   },
   loveFooterText: {
-    fontSize: 12,
-    color: "rgba(100, 116, 139, 0.85)",
-    letterSpacing: 0.2,
+    fontSize: 14,
+    fontWeight: "600",
+    color: "rgba(100, 116, 139, 0.78)",
+    letterSpacing: 0.1,
   },
   pinnedAdWrap: {
     borderRadius: radii.card,
