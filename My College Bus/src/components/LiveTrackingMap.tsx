@@ -8,7 +8,7 @@ import {
   type ViewStateChangeEvent,
 } from "@maplibre/maplibre-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { type NativeSyntheticEvent, StyleSheet, Text, View } from "react-native";
+import { type NativeSyntheticEvent, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import type { LiveLocationResponse } from "@/api/location";
 import type { RouteStop } from "@/api/routes";
@@ -57,6 +57,7 @@ export function LiveTrackingMap({
   const initialFittedRef = useRef(false);
   const [mapReady, setMapReady] = useState(false);
   const [mapBearing, setMapBearing] = useState(0);
+  const { width: winW } = useWindowDimensions();
 
   useEffect(() => {
     if (!MAP_STYLE_URL || !mapReady || initialFittedRef.current || pathPoints.length < 2) return;
@@ -171,7 +172,8 @@ export function LiveTrackingMap({
       style={styles.map}
       mapStyle={MAP_STYLE_URL}
       compass={false}
-      attributionPosition={{ top: 108, left: 16 }}
+      logoPosition={{ top: 22, left: Math.max(72, Math.round(winW / 2 - 58)) }}
+      attributionPosition={{ top: 22, left: Math.max(170, Math.round(winW / 2 + 40)) }}
       onRegionWillChange={handleRegionWillChange}
       onRegionIsChanging={handleRegionChange}
       onRegionDidChange={handleRegionChange}
