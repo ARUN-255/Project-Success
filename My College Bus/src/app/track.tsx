@@ -153,11 +153,17 @@ export default function TrackScreen() {
       }
       const startTime = Date.now();
       const duration = 5200;
+      let lastEmit = 0;
       let lastTick = 0;
 
       const step = () => {
         const now = Date.now();
         const tNorm = Math.min(1, (now - startTime) / duration);
+        if (tNorm < 1 && now - lastEmit < 40) {
+          animFrameRef.current = requestAnimationFrame(step);
+          return;
+        }
+        lastEmit = now;
         const curProg = startProg + (targetProgressM - startProg) * tNorm;
         renderedProgressRef.current = curProg;
         if (now - lastTick >= 33 || tNorm >= 1) {

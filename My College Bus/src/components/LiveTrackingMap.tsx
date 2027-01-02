@@ -78,7 +78,7 @@ export function LiveTrackingMap({
   useEffect(() => {
     if (!MAP_STYLE_URL || !mapReady || !followBus || !renderedBusPos) return;
     const now = Date.now();
-    if (now - lastCamUpdateRef.current < 450) return;
+    if (now - lastCamUpdateRef.current < 300) return;
     lastCamUpdateRef.current = now;
     try {
       cameraRef.current?.easeTo({
@@ -87,18 +87,19 @@ export function LiveTrackingMap({
         bearing: busBearingDeg,
         pitch: 45,
         padding: { top: 80, right: 0, bottom: 320, left: 0 },
-        duration: 500,
+        duration: 650,
       });
     } catch {}
   }, [mapReady, followBus, renderedBusPos, busBearingDeg, cameraRef]);
 
+  const busBucket = Math.round(busProgressM / 15);
   const { travelled, upcoming } = useMemo(() => {
     if (pathPoints.length < 2 || cumDists.length < 2) {
       return { travelled: [] as [number, number][], upcoming: [] as [number, number][] };
     }
-    const quantizedDist = live ? Math.round(busProgressM / 5) * 5 : 0;
+    const quantizedDist = live ? busBucket * 15 : 0;
     return splitPolylineAtDistance(pathPoints, cumDists, quantizedDist);
-  }, [pathPoints, cumDists, live, Math.round(busProgressM / 5)]);
+  }, [pathPoints, cumDists, live, busBucket]);
 
   const travelledGeoJson = useMemo(
     () => ({
