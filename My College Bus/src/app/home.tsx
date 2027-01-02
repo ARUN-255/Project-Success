@@ -290,6 +290,32 @@ export default function HomeScreen() {
       data.userStop.latitude,
       data.userStop.longitude
     );
+
+    if (data.stops.length > 1 && meters > 100) {
+      const userIdx = data.stops.findIndex(
+        (s) => s.stopId === data.userStop!.stopId
+      );
+      if (userIdx >= 0) {
+        let nearestIdx = 0;
+        let nearestDist = Infinity;
+        for (let i = 0; i < data.stops.length; i++) {
+          const d = haversineDistanceMeters(
+            data.live.lat,
+            data.live.lon,
+            data.stops[i].latitude,
+            data.stops[i].longitude
+          );
+          if (d < nearestDist) {
+            nearestDist = d;
+            nearestIdx = i;
+          }
+        }
+        if (nearestIdx > userIdx) {
+          return t("trackPassedYourStop");
+        }
+      }
+    }
+
     if (meters >= 1000) {
       return `${(meters / 1000).toFixed(1)}${t("kmAwaySuffix")}`;
     }
