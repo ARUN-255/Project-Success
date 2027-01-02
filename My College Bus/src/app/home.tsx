@@ -26,6 +26,7 @@ import {
   getActiveTrip,
   getBuses,
   getMyRoutePref,
+  getRoutePath,
   getRoutes,
   getRouteStops,
   type RouteItem,
@@ -42,6 +43,13 @@ import {
   requestNotificationPermission,
   syncDeviceToken,
 } from "@/push/pushService";
+import {
+  computeEtaDetails,
+  cumulativeDistancesMeters,
+  decodePolyline,
+  snapToPath,
+  type LatLng,
+} from "@/utils/polyline";
 import {
   getLastSeenAnnouncementId,
   hasSeenPushExplainer,
@@ -65,6 +73,10 @@ type HomeData = {
   userStop: RouteStop | null;
   live: LiveLocationResponse | null;
   activeTrip: ActiveTripResponse | null;
+  tripType?: TripType;
+  pathPoints?: LatLng[];
+  cumDists?: number[];
+  stopDistMap?: Record<number, number>;
 };
 
 function getInitials(name: string): string {
@@ -193,6 +205,18 @@ export default function HomeScreen() {
           ? await getRouteStops(matchedRoute.id, activeTrip.tripType)
           : initialStopsList;
 
+      const effectiveTripType: TripType =
+        activePref && activeTrip?.tripType ? activeTrip.tripType : tripType;
+      const pathResp = await getRoutePath(matchedRoute.id, effectiveTripType).catch(() => null);
+      const pathPoints = pathResp?.polyline ? decodePolyline(pathResp.polyline) : [];
+      const cumDists = pathPoints.length >= 2 ? cumulativeDistancesMeters(pathPoints) : [];
+      const stopDistMap: Record<number, number> = {};
+      for (const sp of pathResp?.stops ?? []) {
+        if (sp.distanceAlongM != null) {
+          stopDistMap[sp.stopId] = sp.distanceAlongM;
+        }
+      }
+
       const sortedStops = [...stopsList].sort(
         (a, b) => a.sequenceOrder - b.sequenceOrder
       );
@@ -208,6 +232,10 @@ export default function HomeScreen() {
         userStop,
         live,
         activeTrip,
+        tripType: effectiveTripType,
+        pathPoints,
+        cumDists,
+        stopDistMap,
       });
       setErrorMsg(null);
       if (userStop && !pushCheckDoneRef.current) {
@@ -286,85 +314,66 @@ export default function HomeScreen() {
     if (!isRunning || !data.live || !data.userStop) {
       return { text: null as string | null, detail: null as string | null };
     }
+
+    const pts = data.pathPoints ?? [];
+    const cum = data.cumDists ?? [];
+    const distMap = data.stopDistMap ?? {};
+    const userDistM = distMap[data.userStop.stopId];
+    const hasPolyline = pts.length >= 2 && cum.length >= 2 && userDistM != null;
+
+    if (hasPolyline) {
+      const snapped = snapToPath(pts, cum, data.live.lat, data.live.lon, null);
+      const busProgM = snapped.progressM;
+      const nextStopObj =
+        data.stops.find((st) => (distMap[st.stopId] ?? 0) > busProgM + 30) ??
+        data.stops[data.stops.length - 1] ??
+        null;
+      const headingStop = nextStopObj?.stopName ?? null;
+
+      if (busProgM > userDistM + 60) {
+        const pastMeters = Math.max(0, busProgM - userDistM);
+        const speed = data.live.speedKmh ?? 0;
+        const minsAgo =
+          speed >= 3 ? Math.max(1, Math.round(((pastMeters / 1000) / speed) * 60)) : null;
+        const parts = [
+          minsAgo != null ? `~${minsAgo} min ago` : null,
+          headingStop ? `Heading to ${headingStop}` : null,
+        ].filter(Boolean);
+        return {
+          text: t("trackPassedYourStop"),
+          detail: parts.length > 0 ? parts.join(" · ") : null,
+        };
+      }
+
+      const remainingM = Math.max(0, userDistM - busProgM);
+      const sched =
+        data.tripType === "EVENING"
+          ? data.userStop.eveningTime
+          : data.userStop.morningTime;
+      const eta = computeEtaDetails(remainingM, data.live.speedKmh ?? 0, sched);
+      const text =
+        remainingM >= 1000
+          ? `${(remainingM / 1000).toFixed(1)}${t("kmAwaySuffix")}`
+          : `${Math.round(remainingM)}${t("mAwaySuffix")}`;
+      const detailParts = [
+        `est. ${eta.arrivalTimeLabel} (~${eta.minutes} min)`,
+        headingStop ? `Heading to ${headingStop}` : null,
+      ].filter(Boolean);
+      return { text, detail: detailParts.join(" · ") };
+    }
+
+    // Fallback when route path isn't available yet
     const meters = haversineDistanceMeters(
       data.live.lat,
       data.live.lon,
       data.userStop.latitude,
       data.userStop.longitude
     );
-
-    if (data.stops.length > 1 && meters > 100) {
-      const userIdx = data.stops.findIndex(
-        (s) => s.stopId === data.userStop!.stopId
-      );
-      if (userIdx >= 0) {
-        let nearestIdx = 0;
-        let nearestDist = Infinity;
-        for (let i = 0; i < data.stops.length; i++) {
-          const d = haversineDistanceMeters(
-            data.live.lat,
-            data.live.lon,
-            data.stops[i].latitude,
-            data.stops[i].longitude
-          );
-          if (d < nearestDist) {
-            nearestDist = d;
-            nearestIdx = i;
-          }
-        }
-        if (nearestIdx > userIdx) {
-          const headingIdx = Math.min(data.stops.length - 1, nearestIdx + (nearestDist < 120 ? 1 : 0));
-          const headingStop = data.stops[headingIdx]?.stopName;
-          const speed = data.live.speedKmh ?? 0;
-          const minsAgo =
-            speed >= 3 ? Math.max(1, Math.round((meters / 1000) / speed * 60)) : null;
-          const parts = [
-            minsAgo != null ? `~${minsAgo} min ago` : null,
-            headingStop ? `Heading to ${headingStop}` : null,
-          ].filter(Boolean);
-          return {
-            text: t("trackPassedYourStop"),
-            detail: parts.length > 0 ? parts.join(" · ") : null,
-          };
-        }
-      }
-    }
-
-    let approachingHeading: string | null = null;
-    if (data.stops.length > 0) {
-      let nearestIdx = 0;
-      let nearestDist = Infinity;
-      for (let i = 0; i < data.stops.length; i++) {
-        const d = haversineDistanceMeters(
-          data.live.lat,
-          data.live.lon,
-          data.stops[i].latitude,
-          data.stops[i].longitude
-        );
-        if (d < nearestDist) {
-          nearestDist = d;
-          nearestIdx = i;
-        }
-      }
-      const headingIdx = Math.min(
-        data.stops.length - 1,
-        nearestIdx + (nearestDist < 120 ? 1 : 0)
-      );
-      approachingHeading = data.stops[headingIdx]?.stopName ?? null;
-    }
-
-    const safeSpeed = Math.max(10, data.live.speedKmh ?? 0);
-    const etaMins = Math.max(1, Math.round(((meters / 1000) / safeSpeed) * 60));
-    const detailParts = [
-      `~${etaMins} min away`,
-      approachingHeading ? `Heading to ${approachingHeading}` : null,
-    ].filter(Boolean);
-
     const text =
       meters >= 1000
         ? `${(meters / 1000).toFixed(1)}${t("kmAwaySuffix")}`
         : `${Math.round(meters)}${t("mAwaySuffix")}`;
-    return { text, detail: detailParts.join(" · ") };
+    return { text, detail: null as string | null };
   })();
   const distanceText = distanceInfo.text;
   const passedDetailText = distanceInfo.detail;
