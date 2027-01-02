@@ -6,7 +6,7 @@ import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { useLanguage } from "@/i18n";
 import { colors, fonts, radii, shadows, spacing } from "@/theme";
 
-type TabName = "home" | "schedule" | "profile";
+type TabName = "home" | "schedule" | "creator" | "profile";
 
 type BottomTabBarProps = {
   active: TabName;
@@ -17,10 +17,13 @@ export function BottomTabBar({ active }: BottomTabBarProps) {
   const { lang, t } = useLanguage();
   const bodyFont = lang === "ta" ? fonts.bodyTa : fonts.bodyEn;
 
-  const go = (tab: TabName, path: "/home" | "/schedule" | "/profile") => {
+  const go = (
+    tab: TabName,
+    path: "/home" | "/schedule" | "/creator" | "/profile"
+  ) => {
     if (tab === active) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    router.replace(path);
+    router.replace(path as any);
   };
 
   return (
@@ -106,6 +109,42 @@ export function BottomTabBar({ active }: BottomTabBarProps) {
         </Pressable>
 
         <Pressable
+          onPress={() => go("creator", "/creator")}
+          accessibilityRole="tab"
+          accessibilityLabel={lang === "ta" ? "உருவாக்குநர்" : "Creator"}
+          accessibilityState={{ selected: active === "creator" }}
+          style={styles.tabItem}
+        >
+          <View
+            style={[styles.pill, active === "creator" && styles.pillActive]}
+          >
+            <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+              <Path
+                d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2L12 3z"
+                stroke={
+                  active === "creator"
+                    ? colors.deepOrange
+                    : colors.textSecondary
+                }
+                strokeWidth={1.8}
+                strokeLinejoin="round"
+                fill={active === "creator" ? colors.deepOrange : "none"}
+              />
+            </Svg>
+          </View>
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.label,
+              { fontFamily: bodyFont },
+              active === "creator" && styles.labelActive,
+            ]}
+          >
+            {lang === "ta" ? "உருவாக்கம்" : "Creator"}
+          </Text>
+        </Pressable>
+
+        <Pressable
           onPress={() => go("profile", "/profile")}
           accessibilityRole="tab"
           accessibilityLabel={t("tabProfile")}
@@ -166,7 +205,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-around",
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.sm,
     paddingVertical: spacing.sm,
   },
   tabItem: {
@@ -176,8 +215,8 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   pill: {
-    width: 56,
-    height: 32,
+    width: 48,
+    height: 30,
     borderRadius: radii.pill,
     alignItems: "center",
     justifyContent: "center",
@@ -186,8 +225,8 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFF3E8",
   },
   label: {
-    fontSize: 15,
-    lineHeight: 20,
+    fontSize: 13,
+    lineHeight: 18,
     color: colors.textSecondary,
   },
   labelActive: {
