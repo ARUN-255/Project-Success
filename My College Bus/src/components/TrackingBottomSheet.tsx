@@ -523,11 +523,27 @@ export function TrackingBottomSheet({
                                   />
                                 </Svg>
                               </View>
+                            ) : isPassed ? (
+                              <View
+                                style={[
+                                  styles.timelineDotPassedCheck,
+                                  isMine && styles.timelineDotMine,
+                                ]}
+                              >
+                                <Svg width={11} height={11} viewBox="0 0 24 24" fill="none">
+                                  <Path
+                                    d="M5.5 12.5L10 17L18.5 7.5"
+                                    stroke="#FFFFFF"
+                                    strokeWidth={3.2}
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                  />
+                                </Svg>
+                              </View>
                             ) : (
                               <View
                                 style={[
                                   styles.timelineDot,
-                                  isPassed && styles.timelineDotPassed,
                                   isMine && styles.timelineDotMine,
                                 ]}
                               />
@@ -891,6 +907,15 @@ const styles = StyleSheet.create({
     zIndex: 1,
   },
   timelineDotPassed: { borderColor: "#9CA3AF" },
+  timelineDotPassedCheck: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: "#14B85A",
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 1,
+  },
   timelineDotMine: { borderColor: colors.deepOrange, borderWidth: 3 },
   timelineDotNext: {
     width: 22,
