@@ -170,6 +170,8 @@ export function LiveTrackingMap({
     <MapLibreMap
       style={styles.map}
       mapStyle={MAP_STYLE_URL}
+      compass={false}
+      attributionPosition={{ top: 108, left: 16 }}
       onRegionWillChange={handleRegionWillChange}
       onRegionIsChanging={handleRegionChange}
       onRegionDidChange={handleRegionChange}
