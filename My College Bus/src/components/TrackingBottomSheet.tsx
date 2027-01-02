@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import * as Haptics from "expo-haptics";
 import {
   Pressable,
@@ -7,6 +8,8 @@ import {
   useWindowDimensions,
   View,
   Alert,
+  Animated,
+  Easing,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
@@ -53,6 +56,7 @@ export function TrackingBottomSheet({
   studentStop,
   studentStopId,
   passedStudentStop,
+  reachedDestination,
   etaDetails,
   stopEtas = {},
   finalStopEta = null,
@@ -68,6 +72,78 @@ export function TrackingBottomSheet({
 }: Props) {
   const { lang, t } = useLanguage();
   const bodyFont = lang === "ta" ? fonts.bodyTa : fonts.bodyEn;
+  const isArrived = reachedDestination || tripEnded;
+  const destName =
+    stops.length > 0
+      ? stops[stops.length - 1].stopName
+      : tripType === "MORNING"
+      ? lang === "ta"
+        ? "கல்லூரி"
+        : "college"
+      : lang === "ta"
+      ? "இலக்கு"
+      : "destination";
+
+  const arrivalScale = useRef(new Animated.Value(0.4)).current;
+  const arrivalOpacity = useRef(new Animated.Value(0)).current;
+  const arrivalSlide = useRef(new Animated.Value(12)).current;
+  const pulseScale = useRef(new Animated.Value(1)).current;
+  const pulseOpacity = useRef(new Animated.Value(0.55)).current;
+  const arrivedPlayedRef = useRef(false);
+
+  useEffect(() => {
+    if (!isArrived) {
+      arrivedPlayedRef.current = false;
+      arrivalScale.setValue(0.4);
+      arrivalOpacity.setValue(0);
+      arrivalSlide.setValue(12);
+      return;
+    }
+    if (arrivedPlayedRef.current) return;
+    arrivedPlayedRef.current = true;
+
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+
+    Animated.parallel([
+      Animated.spring(arrivalScale, {
+        toValue: 1,
+        friction: 5,
+        tension: 120,
+        useNativeDriver: true,
+      }),
+      Animated.timing(arrivalOpacity, {
+        toValue: 1,
+        duration: 320,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(arrivalSlide, {
+        toValue: 0,
+        duration: 360,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start();
+
+    Animated.loop(
+      Animated.parallel([
+        Animated.timing(pulseScale, {
+          toValue: 1.9,
+          duration: 1400,
+          easing: Easing.out(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulseOpacity, {
+          toValue: 0,
+          duration: 1400,
+          easing: Easing.out(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ]),
+      { iterations: 3 }
+    ).start();
+  }, [isArrived, arrivalOpacity, arrivalScale, arrivalSlide, pulseOpacity, pulseScale]);
+
   const { height: winH } = useWindowDimensions();
   const insets = useSafeAreaInsets();
 
@@ -171,25 +247,65 @@ export function TrackingBottomSheet({
               cardBoxMaxH !== undefined && { height: cardBoxMaxH },
             ]}
           >
-            {tripEnded ? (
-              <View style={styles.tripEndedRow}>
-                <View style={styles.tripEndedIcon}>
-                  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
-                    <Path
-                      d="M6 12.5L10 16.5L18 8.5"
-                      stroke="#14B85A"
-                      strokeWidth={2.6}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </Svg>
+            {isArrived ? (
+              <View style={styles.arrivedCard}>
+                <View style={styles.arrivedIconStage}>
+                  <Animated.View
+                    style={[
+                      styles.arrivedPulseRing,
+                      {
+                        transform: [{ scale: pulseScale }],
+                        opacity: pulseOpacity,
+                      },
+                    ]}
+                  />
+                  <Animated.View
+                    style={[
+                      styles.arrivedIconCircle,
+                      { transform: [{ scale: arrivalScale }] },
+                    ]}
+                  >
+                    <Svg width={28} height={28} viewBox="0 0 24 24" fill="none">
+                      <Path
+                        d="M5.5 12.5L10 17L18.5 7.5"
+                        stroke="#FFFFFF"
+                        strokeWidth={3}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </Svg>
+                  </Animated.View>
                 </View>
-                <View style={styles.tripEndedTextWrap}>
-                  <Text style={styles.sheetHeading}>{t("trackTripEndedTitle")}</Text>
-                  <Text style={[styles.sheetSub, { fontFamily: bodyFont }]}>
-                    {t("trackTripEndedSub")}
+                <Animated.View
+                  style={[
+                    styles.arrivedTextWrap,
+                    {
+                      opacity: arrivalOpacity,
+                      transform: [{ translateY: arrivalSlide }],
+                    },
+                  ]}
+                >
+                  <View style={styles.arrivedPill}>
+                    <View style={styles.arrivedPillDot} />
+                    <Text style={[styles.arrivedPillText, { fontFamily: bodyFont }]}>
+                      {lang === "ta" ? "பாதுகாப்பாக வந்தடைந்தது" : "Arrived safely"}
+                    </Text>
+                  </View>
+                  <Text style={styles.arrivedTitle}>
+                    {lang === "ta"
+                      ? `பேருந்து ${destName} அடைந்தது!`
+                      : `Bus reached ${destName}!`}
                   </Text>
-                </View>
+                  <Text style={[styles.arrivedSub, { fontFamily: bodyFont }]}>
+                    {tripType === "MORNING"
+                      ? lang === "ta"
+                        ? "இனிய நாளாக அமையட்டும்!"
+                        : "Have a great day ahead!"
+                      : lang === "ta"
+                      ? "நாளை சந்திப்போம்!"
+                      : "Drop-off complete · See you tomorrow!"}
+                  </Text>
+                </Animated.View>
               </View>
             ) : !live ? (
               <View style={styles.notStartedWrap}>
@@ -847,6 +963,75 @@ const styles = StyleSheet.create({
   pinnedAdWrap: {
     borderRadius: radii.card,
     overflow: "hidden",
+  },
+  arrivedCard: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 20,
+    paddingVertical: 18,
+    gap: 12,
+  },
+  arrivedIconStage: {
+    width: 64,
+    height: 64,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  arrivedPulseRing: {
+    position: "absolute",
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: "#14B85A",
+  },
+  arrivedIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: "#14B85A",
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#14B85A",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    elevation: 6,
+  },
+  arrivedTextWrap: {
+    alignItems: "center",
+    gap: 6,
+  },
+  arrivedPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: radii.pill,
+    backgroundColor: "#ECFDF5",
+  },
+  arrivedPillDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "#14B85A",
+  },
+  arrivedPillText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#059669",
+  },
+  arrivedTitle: {
+    fontSize: 20,
+    fontWeight: "800",
+    color: colors.deepNavy,
+    textAlign: "center",
+  },
+  arrivedSub: {
+    fontSize: 14,
+    color: colors.textSecondary,
+    textAlign: "center",
   },
   notRunningBtn: {
     marginTop: 4,
