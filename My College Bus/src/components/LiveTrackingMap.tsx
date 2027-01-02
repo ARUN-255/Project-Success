@@ -65,7 +65,7 @@ export function LiveTrackingMap({
     const bounds = computeBounds(pathPoints);
     if (!bounds) return;
     initialFittedRef.current = true;
-    setTimeout(() => {
+    const fitTimer = setTimeout(() => {
       try {
         cameraRef.current?.fitBounds(
           [bounds.sw[0], bounds.sw[1], bounds.ne[0], bounds.ne[1]],
@@ -73,6 +73,7 @@ export function LiveTrackingMap({
         );
       } catch {}
     }, 250);
+    return () => clearTimeout(fitTimer);
   }, [mapReady, pathPoints, cameraRef]);
 
   useEffect(() => {

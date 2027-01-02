@@ -295,10 +295,14 @@ export default function TrackScreen() {
       }
 
       const cum = cumulativeDistancesMeters(decoded);
-      if (Object.keys(distMap).length === 0 && cum.length > 0) {
+      if (cum.length > 0) {
         sortedStops.forEach((s) => {
-          const res = snapToPath(decoded, cum, s.latitude, s.longitude, 0, 0, 100000);
-          distMap[s.stopId] = Math.round(res.progressM);
+          if (distMap[s.stopId] == null || !Number.isFinite(distMap[s.stopId])) {
+            const res = snapToPath(decoded, cum, s.latitude, s.longitude, 0, 0, 100000);
+            if (Number.isFinite(res.progressM)) {
+              distMap[s.stopId] = Math.round(res.progressM);
+            }
+          }
         });
       }
 
@@ -557,7 +561,7 @@ export default function TrackScreen() {
     if (!passedStudentStop || studentStopDistM == null || !live) return null;
     const pastMeters = Math.max(0, busProgressM - studentStopDistM);
     const speed = medianSpeedKmh > 3 ? medianSpeedKmh : live.speedKmh ?? 0;
-    if (speed < 3) return null;
+    if (!Number.isFinite(pastMeters) || !Number.isFinite(speed) || speed < 3) return null;
     return Math.max(1, Math.round(((pastMeters / 1000) / speed) * 60));
   }, [passedStudentStop, studentStopDistM, busProgressM, medianSpeedKmh, live]);
 

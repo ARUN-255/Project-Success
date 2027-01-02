@@ -37,13 +37,17 @@ export default function BugReportScreen() {
 
   const handlePickImage = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      quality: 0.8,
-    });
-    if (!result.canceled && result.assets[0]) {
-      setImageUri(result.assets[0].uri);
-      setImageMime(result.assets[0].mimeType ?? "image/jpeg");
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        quality: 0.8,
+      });
+      if (!result.canceled && result.assets[0]) {
+        setImageUri(result.assets[0].uri);
+        setImageMime(result.assets[0].mimeType ?? "image/jpeg");
+      }
+    } catch {
+      setErrorMsg(t("trackErrorSub"));
     }
   };
 

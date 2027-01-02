@@ -315,65 +315,77 @@ export default function HomeScreen() {
       return { text: null as string | null, detail: null as string | null };
     }
 
+    const unavailable = {
+      text: lang === "ta" ? "தொலைவு கிடைக்கவில்லை" : "Distance unavailable",
+      detail: null as string | null,
+    };
+
     const pts = data.pathPoints ?? [];
     const cum = data.cumDists ?? [];
     const distMap = data.stopDistMap ?? {};
     const userDistM = distMap[data.userStop.stopId];
-    const hasPolyline = pts.length >= 2 && cum.length >= 2 && userDistM != null;
+    const hasPolyline =
+      pts.length >= 2 &&
+      cum.length >= 2 &&
+      userDistM != null &&
+      Number.isFinite(userDistM);
 
-    if (hasPolyline) {
-      const snapped = snapToPath(pts, cum, data.live.lat, data.live.lon, null);
-      const busProgM = snapped.progressM;
-      const nextStopObj =
-        data.stops.find((st) => (distMap[st.stopId] ?? 0) > busProgM + 30) ??
-        data.stops[data.stops.length - 1] ??
-        null;
-      const headingStop = nextStopObj?.stopName ?? null;
-
-      if (busProgM > userDistM + 60) {
-        const pastMeters = Math.max(0, busProgM - userDistM);
-        const speed = data.live.speedKmh ?? 0;
-        const minsAgo =
-          speed >= 3 ? Math.max(1, Math.round(((pastMeters / 1000) / speed) * 60)) : null;
-        const parts = [
-          minsAgo != null ? `~${minsAgo} min ago` : null,
-          headingStop ? `Heading to ${headingStop}` : null,
-        ].filter(Boolean);
-        return {
-          text: t("trackPassedYourStop"),
-          detail: parts.length > 0 ? parts.join(" · ") : null,
-        };
-      }
-
-      const remainingM = Math.max(0, userDistM - busProgM);
-      const sched =
-        data.tripType === "EVENING"
-          ? data.userStop.eveningTime
-          : data.userStop.morningTime;
-      const eta = computeEtaDetails(remainingM, data.live.speedKmh ?? 0, sched);
-      const text =
-        remainingM >= 1000
-          ? `${(remainingM / 1000).toFixed(1)}${t("kmAwaySuffix")}`
-          : `${Math.round(remainingM)}${t("mAwaySuffix")}`;
-      const detailParts = [
-        `est. ${eta.arrivalTimeLabel} (~${eta.minutes} min)`,
-        headingStop ? `Heading to ${headingStop}` : null,
-      ].filter(Boolean);
-      return { text, detail: detailParts.join(" · ") };
+    if (!hasPolyline) {
+      // Straight-line Haversine cannot distinguish approaching vs already passed
+      return unavailable;
     }
 
-    // Fallback when route path isn't available yet
-    const meters = haversineDistanceMeters(
-      data.live.lat,
-      data.live.lon,
-      data.userStop.latitude,
-      data.userStop.longitude
-    );
+    const snapped = snapToPath(pts, cum, data.live.lat, data.live.lon, null);
+    if (snapped.offRoute || !Number.isFinite(snapped.progressM)) {
+      return unavailable;
+    }
+
+    const busProgM = snapped.progressM;
+    const nextStopObj =
+      data.stops.find((st) => {
+        const d = distMap[st.stopId];
+        return d != null && Number.isFinite(d) && d > busProgM + 30;
+      }) ?? null;
+    const headingStop = nextStopObj?.stopName ?? null;
+
+    if (busProgM > userDistM + 60) {
+      const pastMeters = Math.max(0, busProgM - userDistM);
+      const rawSpeed = data.live.speedKmh ?? 0;
+      const speed = Number.isFinite(rawSpeed) ? rawSpeed : 0;
+      const minsAgo =
+        speed >= 3 && Number.isFinite(pastMeters)
+          ? Math.max(1, Math.round(((pastMeters / 1000) / speed) * 60))
+          : null;
+      const parts = [
+        minsAgo != null ? `~${minsAgo} min ago` : null,
+        headingStop ? `Heading to ${headingStop}` : null,
+      ].filter(Boolean);
+      return {
+        text: t("trackPassedYourStop"),
+        detail: parts.length > 0 ? parts.join(" · ") : null,
+      };
+    }
+
+    const remainingM = Math.max(0, userDistM - busProgM);
+    const speedKmh = data.live.speedKmh ?? 0;
+    if (!Number.isFinite(remainingM) || !Number.isFinite(speedKmh)) {
+      return unavailable;
+    }
+
+    const sched =
+      data.tripType === "EVENING"
+        ? data.userStop.eveningTime
+        : data.userStop.morningTime;
+    const eta = computeEtaDetails(remainingM, speedKmh, sched);
     const text =
-      meters >= 1000
-        ? `${(meters / 1000).toFixed(1)}${t("kmAwaySuffix")}`
-        : `${Math.round(meters)}${t("mAwaySuffix")}`;
-    return { text, detail: null as string | null };
+      remainingM >= 1000
+        ? `${(remainingM / 1000).toFixed(1)}${t("kmAwaySuffix")}`
+        : `${Math.round(remainingM)}${t("mAwaySuffix")}`;
+    const detailParts = [
+      `est. ${eta.arrivalTimeLabel} (~${eta.minutes} min)`,
+      headingStop ? `Heading to ${headingStop}` : null,
+    ].filter(Boolean);
+    return { text, detail: detailParts.join(" · ") };
   })();
   const distanceText = distanceInfo.text;
   const passedDetailText = distanceInfo.detail;
