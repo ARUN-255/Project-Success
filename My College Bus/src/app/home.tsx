@@ -173,17 +173,31 @@ export default function HomeScreen() {
       }
 
       const matchedBus = buses.find((b) => b.id === matchedRoute.busId);
-      const [stopsList, live, activeTrip] = await Promise.all([
+      const [initialStopsList, live, activeTrip] = await Promise.all([
         getRouteStops(matchedRoute.id, tripType),
         getLiveLocationByRoute(matchedRoute.id).catch(() => null),
         getActiveTrip(matchedRoute.id).catch(() => null),
       ]);
 
+      const activePref =
+        activeTrip?.tripType && activeTrip.tripType !== tripType
+          ? prefs.find(
+              (p) =>
+                p.tripType === activeTrip.tripType &&
+                p.routeId === matchedRoute.id
+            ) ?? null
+          : null;
+      const effectivePref = activePref ?? pref;
+      const stopsList =
+        activePref && activeTrip?.tripType
+          ? await getRouteStops(matchedRoute.id, activeTrip.tripType)
+          : initialStopsList;
+
       const sortedStops = [...stopsList].sort(
         (a, b) => a.sequenceOrder - b.sequenceOrder
       );
       const userStop =
-        sortedStops.find((s) => s.stopId === pref.stopId) ?? null;
+        sortedStops.find((s) => s.stopId === effectivePref.stopId) ?? null;
 
       activeRouteIdRef.current = userStop ? matchedRoute.id : null;
       setData({
@@ -542,7 +556,17 @@ export default function HomeScreen() {
                   <Pressable
                     onPress={() => {
                       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                      router.push("/track");
+                      router.push(
+                        data?.route
+                          ? {
+                              pathname: "/track",
+                              params: {
+                                routeId: String(data.route.id),
+                                trip: data.activeTrip?.tripType ?? getCurrentTripType(),
+                              },
+                            }
+                          : "/track"
+                      );
                     }}
                     onPressIn={() => animateBtn(0.97)}
                     onPressOut={() => animateBtn(1)}
@@ -627,7 +651,17 @@ export default function HomeScreen() {
                   <Pressable
                     onPress={() => {
                       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                      router.push("/track");
+                      router.push(
+                        data?.route
+                          ? {
+                              pathname: "/track",
+                              params: {
+                                routeId: String(data.route.id),
+                                trip: data.activeTrip?.tripType ?? getCurrentTripType(),
+                              },
+                            }
+                          : "/track"
+                      );
                     }}
                     onPressIn={() => animateBtn(0.97)}
                     onPressOut={() => animateBtn(1)}
@@ -711,7 +745,17 @@ export default function HomeScreen() {
                   <Pressable
                     onPress={() => {
                       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                      router.push("/track");
+                      router.push(
+                        data?.route
+                          ? {
+                              pathname: "/track",
+                              params: {
+                                routeId: String(data.route.id),
+                                trip: data.activeTrip?.tripType ?? getCurrentTripType(),
+                              },
+                            }
+                          : "/track"
+                      );
                     }}
                     onPressIn={() => animateBtn(0.97)}
                     onPressOut={() => animateBtn(1)}
