@@ -612,7 +612,7 @@ export function TrackingBottomSheet({
 
                     <View style={styles.loveFooter}>
                       <Text style={styles.loveFooterHero}>
-                        {"Ride\non time!"}
+                        {"Never miss\nyour bus"}
                       </Text>
                       <View style={styles.loveFooterRow}>
                         <Text style={[styles.loveFooterText, { fontFamily: bodyFont }]}>
