@@ -9,6 +9,7 @@ import {
 } from "@maplibre/maplibre-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type NativeSyntheticEvent, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import type { LiveLocationResponse } from "@/api/location";
 import type { RouteStop } from "@/api/routes";
@@ -58,6 +59,7 @@ export function LiveTrackingMap({
   const [mapReady, setMapReady] = useState(false);
   const [mapBearing, setMapBearing] = useState(0);
   const { height: winH } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     if (!MAP_STYLE_URL || !mapReady || initialFittedRef.current || pathPoints.length < 2) return;
@@ -172,8 +174,20 @@ export function LiveTrackingMap({
       style={styles.map}
       mapStyle={MAP_STYLE_URL}
       compass={false}
-      logoPosition={{ bottom: Math.max(190, Math.min(255, Math.round(winH * 0.34))) + 72, right: 44 }}
-      attributionPosition={{ bottom: Math.max(190, Math.min(255, Math.round(winH * 0.34))) + 72, right: 14 }}
+      logoPosition={{
+        bottom:
+          Math.max(190, Math.min(255, Math.round(winH * 0.34))) +
+          68 +
+          Math.max(10, insets.bottom),
+        right: 48,
+      }}
+      attributionPosition={{
+        bottom:
+          Math.max(190, Math.min(255, Math.round(winH * 0.34))) +
+          68 +
+          Math.max(10, insets.bottom),
+        right: 18,
+      }}
       onRegionWillChange={handleRegionWillChange}
       onRegionIsChanging={handleRegionChange}
       onRegionDidChange={handleRegionChange}

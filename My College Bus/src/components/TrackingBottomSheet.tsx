@@ -516,6 +516,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   floatingControls: {
+    marginBottom: 44,
     gap: 8,
     alignItems: "flex-end",
   },
